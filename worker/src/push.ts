@@ -4,7 +4,7 @@ import { syncWallet } from './sync'
 import type { Trade } from './trades'
 import { relabelAutoScouts, SUGGESTED_FOR_MS } from './scout-ideas'
 import { leaderNameSql, visibleSql } from './leader-name'
-import { EXIT_SHARE, exitSellSql, halfSoldSql } from './exits'
+import { EXIT_SHARE, exitsOf, halfSoldSql } from './exits'
 
 const EXPO_PUSH_URL = 'https://exp.host/--/api/v2/push/send'
 const NOTIFY_WINDOW_MS = 30 * 60_000
@@ -101,20 +101,35 @@ export async function notifyTailers(env: Env, wallet: string, recent: Trade[]) {
   if (!sells.length) return told
   const sold = [...new Set(sells.map((t) => t.tokenAddress))].slice(0, 90)
   // One row per tail and device. Not for someone who has already sold it since their own swap.
-  const rows = (
+  const candidates = (
     await env.DB.prepare(
-      `SELECT tl.tx_signature AS tail, p.token AS device, t.token_address, ${leaderNameSql('t.wallet', 'tl.wallet')} AS name
+      `SELECT tl.tx_signature AS tail, p.token AS device, t.id AS trade_id, t.wallet, t.block_ts, t.token_address,
+         ${leaderNameSql('t.wallet', 'tl.wallet')} AS name
        FROM tails tl JOIN trades t ON t.id = tl.trade_id JOIN push_tokens p ON p.wallet = tl.wallet
        WHERE t.wallet = ? AND t.side = 'buy' AND tl.created_at > ? AND tl.exit_alerted_at IS NULL
          AND t.token_address IN (${sold.map(() => '?').join(',')})
          AND ${visibleSql('t.wallet', 'tl.wallet')}
-         AND ${yourExitSql('block_ts')} IS NULL AND NOT ${YOU_SOLD_BY_TAIL_SQL}
-         -- Out, not trimming: they've sold at least half of what they bought.
-         AND ${exitSellSql('t', 's.id')} IS NOT NULL`,
+         AND ${yourExitSql('block_ts')} IS NULL AND NOT ${YOU_SOLD_BY_TAIL_SQL}`,
     )
       .bind(wallet, Date.now() - EXIT_ALERT_DAYS * 86_400_000, ...sold)
-      .all<{ tail: string; device: string; token_address: string; name: string | null }>()
+      .all<{
+        tail: string
+        device: string
+        trade_id: string
+        wallet: string
+        block_ts: number
+        token_address: string
+        name: string | null
+      }>()
   ).results
+  // Out, not trimming: they've sold at least half of what they bought.
+  const exits = candidates.length
+    ? await exitsOf(
+        env.DB,
+        candidates.map((r) => ({ block_ts: r.block_ts, id: r.trade_id, token_address: r.token_address, wallet: r.wallet })),
+      )
+    : new Map()
+  const rows = candidates.filter((r) => exits.has(r.trade_id))
   if (!rows.length) return told
   // Claim each tail's alert before sending: overlapping syncs of the same trader (each with a
   // different chunk of the sale) can't both push, and a tail is only ever alerted once.
