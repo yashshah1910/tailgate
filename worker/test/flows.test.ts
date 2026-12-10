@@ -316,6 +316,18 @@ describe('tails', () => {
     expect((await call('/tails', alice, { tradeId: 't2', signature: sig(1) })).status).toBe(409)
   })
 
+  it('refuses a buy as a tail once the trader had already sold out of it', async () => {
+    const { alice } = await setup()
+    await env.DB.prepare(
+      `INSERT INTO trades (id, wallet, block_ts, tx_hash, side, token_address, quote_address, token_amount, price_usd, volume_usd)
+       VALUES ('t1s', 'bob', ?, 'sigs', 'sell', 'Tok', 'So11111111111111111111111111111111111111112', 1, 1, 1)`,
+    )
+      .bind(Date.now() + 1000)
+      .run()
+    chainTx = swapInto('Tok')
+    expect((await call('/tails', alice, { tradeId: 't1', signature: sig(1) })).status).toBe(400)
+  })
+
   it('only counts tails from someone in a crew with the trader', async () => {
     await setup()
     await env.DB.prepare('INSERT INTO athletes (wallet, created_at) VALUES (?, ?)').bind('carol', Date.now()).run()

@@ -56,6 +56,15 @@ tails.post('/', async (c) => {
   const check = checkTailTx(tx, c.var.wallet, trade)
   // Not indexed yet is worth retrying (503); anything else is final (400).
   if (!check.ok) throw new HTTPException(tx ? 400 : 503, { message: check.reason })
+  // A buy the trader had already got out of (half sold, the feed's rule) before your swap isn't a
+  // tail of their move: the app opens it as a plain buy, and the server holds the same line.
+  if (trade.side === 'buy') {
+    const out = await c.env.DB.prepare(`SELECT ${exitSellSql('t', 's.block_ts')} AS at FROM trades t WHERE t.id = ?`)
+      .bind(body.tradeId)
+      .first<{ at: number | null }>()
+    if (out?.at != null && out.at <= Number(tx!.blockTime) * 1000)
+      throw new HTTPException(400, { message: "They'd already sold most of it, so this buy isn't a tail of theirs." })
+  }
 
   const inserted = await c.env.DB.prepare('INSERT OR IGNORE INTO tails (tx_signature, wallet, trade_id, created_at) VALUES (?, ?, ?, ?)')
     .bind(body.signature, c.var.wallet, body.tradeId, Date.now())
