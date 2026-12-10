@@ -1,5 +1,5 @@
 import Ionicons from '@expo/vector-icons/Ionicons'
-import { useMutation, useQuery } from '@tanstack/react-query'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useMobileWallet } from '@wallet-ui/react-native-kit'
 import Constants from 'expo-constants'
 import { useRouter } from 'expo-router'
@@ -14,6 +14,7 @@ import { SectionTitle } from '@/features/ui/components'
 
 export function MeScreen() {
   const { athlete, token, clearSession } = useRequiredSession()
+  const queryClient = useQueryClient()
   const wallet = useMobileWallet()
   const router = useRouter()
   const me = useQuery({
@@ -63,7 +64,13 @@ export function MeScreen() {
               danger
               icon="log-out-outline"
               onPress={async () => {
+                // Revoke the token on the server too; never let a slow network block signing out.
+                await Promise.race([
+                  apiFetch('/auth/logout', { method: 'POST', token }).catch(() => undefined),
+                  new Promise((resolve) => setTimeout(resolve, 3000)),
+                ])
                 await wallet.disconnect().catch(() => undefined)
+                queryClient.clear()
                 clearSession()
               }}
               title="Sign out"
