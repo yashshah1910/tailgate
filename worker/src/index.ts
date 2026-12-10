@@ -7,6 +7,7 @@ import { athletes } from './routes/athletes'
 import { auth } from './routes/auth'
 import { crews } from './routes/crews'
 import { kudos } from './routes/kudos'
+import { league } from './routes/league'
 import { token } from './routes/token'
 import type { AppEnv } from './session'
 
@@ -18,6 +19,7 @@ app.route('/auth', auth)
 app.route('/athletes', athletes)
 app.route('/crews', crews)
 app.route('/kudos', kudos)
+app.route('/league', league)
 app.route('/token', token)
 
 app.onError((err, c) => {
