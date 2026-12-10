@@ -134,7 +134,7 @@ export async function notifyCrewmates(env: Env, wallet: string, trades: Trade[])
         body: shown.length === 1 ? 'Tap to see the chart, or tail it.' : 'Tap to see the latest, or open your feed.',
         // The Android channel the app creates; users can mute it on its own.
         channelId: 'crew-trades',
-        data: { crewId: r.crew_id, tradeId: focus.id, token: focus.tokenAddress, side: focus.side },
+        data: { at: focus.blockTs, crewId: r.crew_id, side: focus.side, token: focus.tokenAddress, tradeId: focus.id },
       }
     }),
   )

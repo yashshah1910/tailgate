@@ -20,13 +20,16 @@ tails.post('/', async (c) => {
     .first<{ wallet: string; token_address: string; side: string; block_ts: number }>()
   if (!trade) throw new HTTPException(404, { message: 'Trade not found.' })
   if (trade.wallet === c.var.wallet) throw new HTTPException(400, { message: "You can't tail your own trade." })
-  // Tails are a crew signal: only someone who shares a crew with the trader can add one.
+  // Tails are a crew signal: only someone who shares a crew with the trader can add one. The tailer
+  // must really be in the crew; the trader may be a member or a wallet it scouts. The public demo
+  // crew is everyone's, so its traders can be tailed (and scored) by anyone.
   const shared = await c.env.DB.prepare(
-    // The tailer must really be in the crew; the trader may be a member or a wallet it scouts.
     `SELECT 1 FROM crew_members a JOIN crew_members b ON a.crew_id = b.crew_id
-     WHERE a.wallet = ? AND a.scouted_by IS NULL AND b.wallet = ? LIMIT 1`,
+     WHERE a.wallet = ? AND a.scouted_by IS NULL AND b.wallet = ?
+     UNION ALL SELECT 1 FROM crew_members m JOIN crews k ON k.id = m.crew_id WHERE k.is_demo = 1 AND m.wallet = ?
+     LIMIT 1`,
   )
-    .bind(c.var.wallet, trade.wallet)
+    .bind(c.var.wallet, trade.wallet, trade.wallet)
     .first()
   if (!shared) throw new HTTPException(403, { message: 'You can only tail trades from your crews.' })
 
@@ -78,11 +81,13 @@ tails.get('/mine', async (c) => {
     await c.env.DB.prepare(
       `SELECT tl.trade_id, tl.created_at, t.wallet AS leader, t.side, t.price_usd AS their_price, t.token_address,
          k.symbol, k.name AS token_name, k.image_url,
-         (SELECT m.price_usd FROM trades m WHERE m.tx_hash = tl.tx_signature AND m.wallet = tl.wallet LIMIT 1) AS your_price,
+         (SELECT m.price_usd FROM trades m WHERE m.tx_hash = tl.tx_signature AND m.wallet = tl.wallet
+            AND m.token_address = t.token_address LIMIT 1) AS your_price,
          -- The name you know them by: your crew's nickname for a scout, or a crewmate's .skr name.
          COALESCE(
            (SELECT label FROM crew_members WHERE wallet = t.wallet AND label IS NOT NULL
-              AND crew_id IN (SELECT crew_id FROM crew_members WHERE wallet = ? AND scouted_by IS NULL) LIMIT 1),
+              AND (crew_id IN (SELECT crew_id FROM crew_members WHERE wallet = ? AND scouted_by IS NULL)
+                OR crew_id IN (SELECT id FROM crews WHERE is_demo = 1)) LIMIT 1),
            (SELECT a.skr_name FROM athletes a WHERE a.wallet = t.wallet AND EXISTS (
               SELECT 1 FROM crew_members x JOIN crew_members y ON x.crew_id = y.crew_id
               WHERE x.wallet = ? AND x.scouted_by IS NULL AND y.wallet = t.wallet AND y.scouted_by IS NULL))
@@ -126,14 +131,21 @@ tails.get('/mine', async (c) => {
       theirResultPct: signed(move(r.their_price)),
     }
   })
-  const scored = items.filter((i) => i.resultPct != null).map((i) => i.resultPct!)
-  return c.json({
-    items,
-    summary: {
-      tails: items.length,
-      scored: scored.length,
-      paid: scored.filter((p) => p > 0).length,
-      averagePct: scored.length ? scored.reduce((a, b) => a + b, 0) / scored.length : null,
-    },
-  })
+  // Whose calls are worth copying: the same tally per trader, the most-tailed first.
+  const byLeader = new Map<string, typeof items>()
+  for (const i of items) byLeader.set(i.leader.wallet, [...(byLeader.get(i.leader.wallet) ?? []), i])
+  const leaders = [...byLeader.values()]
+    .map((own) => ({ wallet: own[0]!.leader.wallet, name: own[0]!.leader.name, ...tally(own) }))
+    .sort((a, b) => b.tails - a.tails || (b.averagePct ?? -Infinity) - (a.averagePct ?? -Infinity))
+  return c.json({ items, leaders, summary: tally(items) })
 })
+
+function tally(items: { resultPct: number | null }[]) {
+  const scored = items.filter((i) => i.resultPct != null).map((i) => i.resultPct!)
+  return {
+    tails: items.length,
+    scored: scored.length,
+    paid: scored.filter((p) => p > 0).length,
+    averagePct: scored.length ? scored.reduce((a, b) => a + b, 0) / scored.length : null,
+  }
+}

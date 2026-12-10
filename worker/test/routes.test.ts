@@ -751,6 +751,7 @@ describe('pushes about a scout', () => {
     expect(mine.items[0].resultPct).toBeCloseTo(60)
     expect(mine.items[0].theirResultPct).toBeCloseTo(100)
     expect(mine.summary).toMatchObject({ paid: 1, scored: 1, tails: 1 })
+    expect(mine.leaders).toEqual([{ averagePct: expect.closeTo(60), name: null, paid: 1, scored: 1, tails: 1, wallet: 'bob' }])
     expect((await call('/tails/mine', await athlete('carol'))).body.items).toEqual([])
   })
 

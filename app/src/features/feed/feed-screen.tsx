@@ -134,18 +134,31 @@ export function FeedScreen() {
             </Pressable>
           )
         const item = row.entry
-        const openTrade = () =>
+        const openTrade = (moved?: boolean) =>
           router.push({
-            params: { at: String(item.at), crew: active.id, mint: item.token.address, side: item.side, trade: item.id },
+            params: {
+              at: String(item.at),
+              crew: active.id,
+              mint: item.token.address,
+              side: item.side,
+              trade: item.id,
+              ...(moved ? { moved: '1' } : {}),
+            },
             pathname: '/token/[mint]',
           })
         return (
           <FeedCard
             // A scout isn't a crewmate, so no kudos: the one thing to do with their move is copy it,
             // while it's fresh and near their price (see scoutChip).
-            action={item.athlete.isScout ? <ScoutChip item={item} onPress={openTrade} /> : <KudosButton item={item} />}
+            action={
+              item.athlete.isScout ? (
+                <ScoutChip item={item} onPress={(kind) => openTrade(kind === 'moved')} />
+              ) : (
+                <KudosButton item={item} />
+              )
+            }
             item={item}
-            onPress={openTrade}
+            onPress={() => openTrade(item.athlete.isScout && scoutChip(item) === 'moved')}
             onPressAthlete={() =>
               router.push({ params: { wallet: item.athlete.wallet }, pathname: '/athlete/[wallet]' })
             }
@@ -156,18 +169,20 @@ export function FeedScreen() {
   )
 }
 
-function ScoutChip({ item, onPress }: { item: FeedItem; onPress: () => void }) {
+function ScoutChip({ item, onPress }: { item: FeedItem; onPress: (kind: 'tail' | 'moved') => void }) {
   const kind = scoutChip(item)
   if (!kind) return null
   const pct = Math.round(Math.abs(item.changePct ?? 0))
   const moved = `${(item.changePct ?? 0) > 0 ? 'Up' : 'Down'} ${pct}% since`
   return (
     <Pressable
-      accessibilityHint={kind === 'tail' ? 'Opens the token with a quote to make the same trade' : 'Opens the token'}
+      accessibilityHint={
+        kind === 'tail' ? 'Opens the token with a quote to make the same trade' : 'Opens the token as a plain buy'
+      }
       accessibilityLabel={kind === 'tail' ? 'Tail this buy' : `Too far to copy: ${moved.toLowerCase()} they bought`}
       accessibilityRole="button"
       hitSlop={10}
-      onPress={onPress}
+      onPress={() => onPress(kind)}
       style={({ pressed }) => ({ opacity: pressed ? 0.7 : 1 })}
     >
       {kind === 'tail' ? (
@@ -187,7 +202,7 @@ function ScoutChip({ item, onPress }: { item: FeedItem; onPress: () => void }) {
         >
           <Ionicons color={BRAND.graphite} name="time-outline" size={14} />
           <Text className="text-xs font-semibold" style={{ color: BRAND.graphite }}>
-            Too far to copy
+            {`Too far to copy: ${moved.toLowerCase()}`}
           </Text>
         </View>
       )}

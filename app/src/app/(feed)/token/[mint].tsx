@@ -5,15 +5,17 @@ import { canTail } from '@/features/tail/tail-rules'
 import { TokenScreen } from '@/features/token/token-screen'
 
 export default function Token() {
-  const { mint, crew, side, trade, at } = useLocalSearchParams<{
+  const { mint, crew, side, trade, at, moved } = useLocalSearchParams<{
     mint: string
     crew?: string
     side?: string
     trade?: string
-    /** When the trade happened: past the tail window it opens as a plain buy, not a tail. */
+    /** When the trade happened: past the tail window, or unknown, it opens as a plain buy. */
     at?: string
+    /** Set when the price has moved too far since the trade to copy it at their price. */
+    moved?: string
   }>()
-  const following = trade && (!at || canTail(Number(at))) ? trade : undefined
+  const following = trade && at && !moved && canTail(Number(at)) ? trade : undefined
   return (
     <TokenScreen
       crewId={crew}

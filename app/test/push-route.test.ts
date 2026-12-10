@@ -19,4 +19,12 @@ describe('routeForNotification', () => {
     expect(routeForNotification({ side: 'sell', token: 'Mint1' })?.params).toEqual({ mint: 'Mint1', side: 'sell' })
     expect(routeForNotification({})).toBeNull()
   })
+
+  it('carries the trade time, so a late tap opens a plain buy', async () => {
+    const { routeForNotification } = await import('@/features/push/push')
+    expect(routeForNotification({ at: 1700000000000, token: 'Mint1', tradeId: 't9' })?.params).toMatchObject({
+      at: '1700000000000',
+      trade: 't9',
+    })
+  })
 })

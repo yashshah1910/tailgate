@@ -254,6 +254,28 @@ describe('tails', () => {
     expect(item).toMatchObject({ tails: 1, youTailed: false })
   })
 
+  it("counts a tail of the demo crew's traders, which nobody joins, but not of a stranger", async () => {
+    const { alice } = await setup()
+    const now = Date.now()
+    await env.DB.prepare(
+      "INSERT INTO crews (id, name, invite_code, created_by, created_at, is_demo) VALUES ('d', 'Open', 'DEMODM', 'x', 0, 1)",
+    ).run()
+    await env.DB.prepare("INSERT INTO crew_members (crew_id, wallet, joined_at) VALUES ('d', 'pro', 0)").run()
+    for (const [id, w] of [
+      ['p1', 'pro'],
+      ['s1', 'stranger'],
+    ])
+      await env.DB.prepare(
+        `INSERT INTO trades (id, wallet, block_ts, tx_hash, side, token_address, quote_address, token_amount, price_usd, volume_usd)
+         VALUES (?, ?, ?, 'x', 'buy', 'Tok', 'So11111111111111111111111111111111111111112', 1, 1, 1)`,
+      )
+        .bind(id, w, now)
+        .run()
+    chainTx = swapInto('Tok')
+    expect((await call('/tails', alice, { tradeId: 'p1', signature: sig(1) })).status).toBe(200)
+    expect((await call('/tails', alice, { tradeId: 's1', signature: sig(2) })).status).toBe(403)
+  })
+
   it('refuses a swap of a different token, or one someone else signed', async () => {
     const { alice } = await setup()
     chainTx = swapInto('Other')
