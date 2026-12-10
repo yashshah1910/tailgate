@@ -354,14 +354,43 @@ crews.get('/:id', async (c) => {
 /** Trades per feed page; the app asks for the next page when one comes back full. */
 const FEED_PAGE = 40
 
+/** Which trades are on the demo crew's first page, per isolate, briefly (see the feed). */
+const demoHeads = new TtlCache<string[]>(20)
+const DEMO_HEADS_TTL_MS = 20_000
+
+/**
+ * The ids on a feed page, newest first: each wallet's newest from its own index, merged here.
+ * One query over the whole crew would read and sort every trade they ever made to keep forty.
+ */
+async function feedPage(db: D1Database, wallets: string[], before: number, afterId: string) {
+  const heads = await db.batch(
+    wallets.map((w) =>
+      db
+        .prepare(
+          `SELECT id, block_ts FROM trades WHERE wallet = ?
+             AND (block_ts < ? OR (block_ts = ? AND ? != '' AND id < ?))
+           ORDER BY block_ts DESC, id DESC LIMIT ${FEED_PAGE}`,
+        )
+        .bind(w, before, before, afterId, afterId),
+    ),
+  )
+  return heads
+    .flatMap((h) => (h.results ?? []) as { id: string; block_ts: number }[])
+    .sort((a, b) => b.block_ts - a.block_ts || (a.id < b.id ? 1 : a.id > b.id ? -1 : 0))
+    .slice(0, FEED_PAGE)
+    .map((r) => r.id)
+}
+
 crews.get('/:id/feed', async (c) => {
-  const { members } = await loadCrew(c, c.req.param('id'), c.var.wallet)
+  const { crew, members } = await loadCrew(c, c.req.param('id'), c.var.wallet)
   // Older pages are already in D1; only the first page waits on fresh trades.
-  if (!c.req.query('before'))
-    await syncMembers(
-      c,
-      members.filter((m) => m.live === 1).map((m) => m.wallet),
-    )
+  const first = !c.req.query('before')
+  const gotNew = first
+    ? await syncMembers(
+        c,
+        members.filter((m) => m.live === 1).map((m) => m.wallet),
+      )
+    : false
 
   // Cursor "time:id" (older clients send just a time). Ties on time are broken by id.
   const [beforeTs, beforeId] = (c.req.query('before') ?? '').split(':')
@@ -370,22 +399,13 @@ crews.get('/:id/feed', async (c) => {
   // A quiet scout's trades never show (see liveRow).
   const wallets = members.filter((m) => m.live === 1).map((m) => m.wallet)
   if (!wallets.length) return c.json({ items: [] })
-  // The page's trades, each wallet's newest from its own index and merged here: one query over the
-  // whole crew would read and sort every trade they ever made to keep forty.
-  const heads = await c.env.DB.batch(
-    wallets.map((w) =>
-      c.env.DB.prepare(
-        `SELECT id, block_ts FROM trades WHERE wallet = ?
-           AND (block_ts < ? OR (block_ts = ? AND ? != '' AND id < ?))
-         ORDER BY block_ts DESC, id DESC LIMIT ${FEED_PAGE}`,
-      ).bind(w, before, before, afterId, afterId),
-    ),
-  )
-  const pageIds = heads
-    .flatMap((h) => (h.results ?? []) as { id: string; block_ts: number }[])
-    .sort((a, b) => b.block_ts - a.block_ts || (a.id < b.id ? 1 : a.id > b.id ? -1 : 0))
-    .slice(0, FEED_PAGE)
-    .map((r) => r.id)
+  // The demo crew's first page is the same for everyone who opens the app: which trades are on it
+  // is kept for a few seconds, unless a sync just brought new ones. Who cheered or tailed is per viewer.
+  const shared = first && crew.is_demo === 1
+  const headsKey = `${crew.id}|${wallets.join(',')}`
+  const kept = shared && !gotNew ? demoHeads.get(headsKey) : undefined
+  const pageIds = kept ?? (await feedPage(c.env.DB, wallets, before, afterId))
+  if (shared && !kept) demoHeads.set(headsKey, pageIds, DEMO_HEADS_TTL_MS)
   if (!pageIds.length) return c.json({ items: [] })
   const rows = (
     await c.env.DB.prepare(
@@ -471,6 +491,7 @@ const CREW_TABLE_TTL_MS = 60_000
 /** For tests: forget computed crew tables. */
 export function clearCrewTables() {
   crewScores.clear()
+  demoHeads.clear()
 }
 
 type Ctx = Parameters<typeof syncMembers>[0]
