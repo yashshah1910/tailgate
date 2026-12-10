@@ -43,7 +43,12 @@ function stubCoinGecko() {
         })
       if (url.includes('/balances'))
         return Response.json({
-          data: { attributes: { total_value_usd: '300', balances: [{ address: TOKEN, symbol: 'TOK', name: 'Tok', value_usd: '300', h24_price_change_percentage: '5' }] } },
+          data: {
+            attributes: {
+              total_value_usd: '300',
+              balances: [{ address: TOKEN, symbol: 'TOK', name: 'Tok', value_usd: '300', h24_price_change_percentage: '5' }],
+            },
+          },
         })
       return Response.json({ data: [] })
     }),
@@ -124,7 +129,9 @@ describe('crew access', () => {
 
   it('never hands out the invite code of the demo crew', async () => {
     const t = await athlete('alice')
-    await env.DB.prepare("INSERT INTO crews (id, name, invite_code, created_by, is_demo, created_at) VALUES ('demo', 'Open Market', 'DEMO00', 't', 1, 0)").run()
+    await env.DB.prepare(
+      "INSERT INTO crews (id, name, invite_code, created_by, is_demo, created_at) VALUES ('demo', 'Open Market', 'DEMO00', 't', 1, 0)",
+    ).run()
     const res = await call('/crews/demo', t)
     expect(res.status).toBe(200)
     expect(res.body.inviteCode).toBeNull()
@@ -138,7 +145,11 @@ describe('crew access', () => {
 
   it('refuses to join a full crew', async () => {
     const t = await athlete('late')
-    await crew('big', Array.from({ length: 50 }, (_, i) => `w${i}`), 'BIGBIG')
+    await crew(
+      'big',
+      Array.from({ length: 50 }, (_, i) => `w${i}`),
+      'BIGBIG',
+    )
     const res = await call('/crews/join', t, { method: 'POST', body: JSON.stringify({ code: 'BIGBIG' }) })
     expect(res.status).toBe(409)
   })

@@ -9,7 +9,10 @@ import { DatabaseSync } from 'node:sqlite'
 export function createTestD1(): D1Database {
   const db = new DatabaseSync(':memory:')
   const dir = fileURLToPath(new URL('../../migrations/', import.meta.url).href)
-  for (const f of readdirSync(dir).filter((n) => n.endsWith('.sql')).sort()) db.exec(String(readFileSync(dir + f)))
+  for (const f of readdirSync(dir)
+    .filter((n) => n.endsWith('.sql'))
+    .sort())
+    db.exec(String(readFileSync(dir + f)))
 
   const statement = (sql: string, params: unknown[] = []) => {
     const args = () => params.map((p) => (p === undefined ? null : typeof p === 'boolean' ? Number(p) : p))
@@ -29,7 +32,10 @@ export function createTestD1(): D1Database {
         return { results: [], success: true, meta: { changes: Number(r.changes) } }
       },
       async raw() {
-        return db.prepare(sql).all(...args()).map((r) => Object.values(r))
+        return db
+          .prepare(sql)
+          .all(...args())
+          .map((r) => Object.values(r))
       },
     }
   }

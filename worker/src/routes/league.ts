@@ -1,6 +1,6 @@
 import { Hono } from 'hono'
 import { CoinGecko } from '../coingecko'
-import { rankScores, scoreWeek, tradesByWallet, weekRange } from '../scoring'
+import { RANK_RULES, rankScores, scoreWeek, tradesByWallet, weekRange } from '../scoring'
 import { requireSession, type AppEnv } from '../session'
 import { rowToTrade, type TradeRow } from '../sync'
 import { TtlCache } from '../ttl-cache'
@@ -29,7 +29,10 @@ league.get('/seekers', async (c) => {
 
 async function seekerTable(env: AppEnv['Bindings'], range: { start: number; end: number }) {
   const athletes = (
-    await env.DB.prepare('SELECT wallet, skr_name FROM athletes WHERE sgt_mint IS NOT NULL AND in_seeker_league = 1').all<{ wallet: string; skr_name: string | null }>()
+    await env.DB.prepare('SELECT wallet, skr_name FROM athletes WHERE sgt_mint IS NOT NULL AND in_seeker_league = 1').all<{
+      wallet: string
+      skr_name: string | null
+    }>()
   ).results
   const trades = (
     await env.DB.prepare(
@@ -41,12 +44,11 @@ async function seekerTable(env: AppEnv['Bindings'], range: { start: number; end:
   const marks = trades.length ? await new CoinGecko(env).tokenMarks(trades.map((t) => t.tokenAddress)) : {}
   const names = new Map(athletes.map((a) => [a.wallet, a.skr_name]))
   const own = tradesByWallet(trades)
-  const scores = rankScores(athletes.map((a) => scoreWeek(a.wallet, own.get(a.wallet) ?? [], marks, range))).filter(
-    (s) => s.ranked,
-  )
+  const scores = rankScores(athletes.map((a) => scoreWeek(a.wallet, own.get(a.wallet) ?? [], marks, range))).filter((s) => s.ranked)
   return {
     weekStart: range.start,
     weekEnd: range.end,
+    rules: RANK_RULES,
     athletes: athletes.length,
     rows: scores.slice(0, 100).map((s, i) => ({
       rank: i + 1,
@@ -79,7 +81,14 @@ async function pulse(env: AppEnv['Bindings']) {
        LIMIT 15`,
     )
       .bind(since)
-      .all<{ token_address: string; symbol: string | null; name: string | null; image_url: string | null; buyers: number; sellers: number }>()
+      .all<{
+        token_address: string
+        symbol: string | null
+        name: string | null
+        image_url: string | null
+        buyers: number
+        sellers: number
+      }>()
   ).results
   const prices = rows.length ? await new CoinGecko(env).tokenPrices(rows.map((r) => r.token_address)) : {}
   return {

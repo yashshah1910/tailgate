@@ -10,7 +10,9 @@
     "test": "vitest run",
     "typecheck": "tsc --noEmit",
     "smoke": "node scripts/smoke.mjs",
-    "mock-rpc": "node scripts/mock-rpc.mjs"
+    "mock-rpc": "node scripts/mock-rpc.mjs",
+    "format": "prettier --write src test scripts",
+    "format:check": "prettier --check src test scripts"
   },
   "dependencies": {
     "@solana-mobile/skr-domain": "^1.1.1",
@@ -22,6 +24,7 @@
   "devDependencies": {
     "@cloudflare/workers-types": "^5.20261208.1",
     "@noble/curves": "^1.9.7",
+    "prettier": "^3.10.2",
     "typescript": "^7.0.2",
     "vitest": "^5.1.2",
     "wrangler": "^4.172.1"

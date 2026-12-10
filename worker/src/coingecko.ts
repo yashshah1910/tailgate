@@ -49,11 +49,7 @@ export class CoinGecko {
   constructor(private readonly env: Pick<Env, 'COINGECKO_API_KEY' | 'COINGECKO_BASE_URL'>) {}
 
   /** GET a CoinGecko path. With `ttlMs`, identical calls within that window reuse one response. */
-  private get<T>(
-    path: string,
-    query: Record<string, string | number | boolean | undefined> = {},
-    ttlMs = 0,
-  ): Promise<T> {
+  private get<T>(path: string, query: Record<string, string | number | boolean | undefined> = {}, ttlMs = 0): Promise<T> {
     const url = new URL(this.env.COINGECKO_BASE_URL + path)
     for (const [k, v] of Object.entries(query)) if (v !== undefined) url.searchParams.set(k, String(v))
     if (!ttlMs) return this.fetchJson<T>(url, path)
@@ -76,8 +72,7 @@ export class CoinGecko {
   async walletTrades(wallet: string, opts: { from?: Date; to?: Date; maxPages?: number } = {}): Promise<WalletTrade[]> {
     const out: WalletTrade[] = []
     let cursor: string | undefined
-    const range =
-      opts.from && opts.to ? { from: toIsoMinute(opts.from), to: toIsoMinute(opts.to) } : { from: undefined, to: undefined }
+    const range = opts.from && opts.to ? { from: toIsoMinute(opts.from), to: toIsoMinute(opts.to) } : { from: undefined, to: undefined }
     for (let page = 0; page < (opts.maxPages ?? 5); page++) {
       const res = await this.get<{ data: WalletTrade[]; meta: { next_cursor: string | null } }>(
         `/onchain/networks/solana/wallets/${wallet}/trades`,
@@ -91,19 +86,27 @@ export class CoinGecko {
   }
 
   walletPnl(wallet: string) {
-    return this.get<{ data: { attributes: WalletPnlAttributes } }>(`/onchain/wallets/${wallet}/pnl`, {
-      networks: 'solana',
-      sort: 'realized_pnl_usd_desc',
-      per_page: 50,
-    }, 120_000)
+    return this.get<{ data: { attributes: WalletPnlAttributes } }>(
+      `/onchain/wallets/${wallet}/pnl`,
+      {
+        networks: 'solana',
+        sort: 'realized_pnl_usd_desc',
+        per_page: 50,
+      },
+      120_000,
+    )
   }
 
   walletBalances(wallet: string) {
-    return this.get<{ data: { attributes: WalletBalancesAttributes } }>(`/onchain/wallets/${wallet}/balances`, {
-      networks: 'solana',
-      value_usd_min: 1,
-      per_page: 50,
-    }, 120_000)
+    return this.get<{ data: { attributes: WalletBalancesAttributes } }>(
+      `/onchain/wallets/${wallet}/balances`,
+      {
+        networks: 'solana',
+        value_usd_min: 1,
+        per_page: 50,
+      },
+      120_000,
+    )
   }
 
   /** Current USD prices for Solana tokens, cached per token for 30 s. */
@@ -181,11 +184,12 @@ export class CoinGecko {
   }
 
   tokenPools(address: string) {
-    return this.get<{ data: { attributes: { address: string; name: string; reserve_in_usd: string; volume_usd: { h24: string } }; relationships?: unknown }[] }>(
-      `/onchain/networks/solana/tokens/${address}/pools`,
-      { sort: 'h24_volume_usd_liquidity_desc' },
-      60_000,
-    )
+    return this.get<{
+      data: {
+        attributes: { address: string; name: string; reserve_in_usd: string; volume_usd: { h24: string } }
+        relationships?: unknown
+      }[]
+    }>(`/onchain/networks/solana/tokens/${address}/pools`, { sort: 'h24_volume_usd_liquidity_desc' }, 60_000)
   }
 
   /** OHLCV rows as [unix seconds, open, high, low, close, volume], oldest first. */

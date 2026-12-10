@@ -69,12 +69,7 @@ describe('scoreWeek', () => {
   })
 
   it('excludes anomalous trades, other wallets and other weeks', () => {
-    const trades = [
-      t({ isAnomalous: true }),
-      t({ wallet: 'bob' }),
-      t({ blockTs: MON - 1 }),
-      t({ blockTs: range.end }),
-    ]
+    const trades = [t({ isAnomalous: true }), t({ wallet: 'bob' }), t({ blockTs: MON - 1 }), t({ blockTs: range.end })]
     expect(scoreWeek('alice', trades, { A: 2 }, range).trades).toBe(0)
   })
 

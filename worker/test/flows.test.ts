@@ -122,8 +122,7 @@ describe('sign in with Solana', () => {
 describe('kudos', () => {
   async function setup() {
     const now = Date.now()
-    for (const w of ['alice', 'bob'])
-      await env.DB.prepare('INSERT INTO athletes (wallet, created_at) VALUES (?, ?)').bind(w, now).run()
+    for (const w of ['alice', 'bob']) await env.DB.prepare('INSERT INTO athletes (wallet, created_at) VALUES (?, ?)').bind(w, now).run()
     await env.DB.prepare("INSERT INTO crews (id, name, invite_code, created_by, created_at) VALUES ('c', 'c', 'CCCCCC', 'alice', ?)")
       .bind(now)
       .run()
@@ -195,8 +194,7 @@ describe('kudos', () => {
 describe('tails', () => {
   async function setup() {
     const now = Date.now()
-    for (const w of ['alice', 'bob'])
-      await env.DB.prepare('INSERT INTO athletes (wallet, created_at) VALUES (?, ?)').bind(w, now).run()
+    for (const w of ['alice', 'bob']) await env.DB.prepare('INSERT INTO athletes (wallet, created_at) VALUES (?, ?)').bind(w, now).run()
     await env.DB.prepare("INSERT INTO crews (id, name, invite_code, created_by, created_at) VALUES ('c', 'c', 'CCCCCC', 'alice', ?)")
       .bind(now)
       .run()
@@ -209,8 +207,7 @@ describe('tails', () => {
       .bind(now)
       .run()
     // Fresh sync marks, so reading the feed doesn't call CoinGecko.
-    for (const w of ['alice', 'bob'])
-      await env.DB.prepare('INSERT INTO wallet_sync (wallet, synced_at) VALUES (?, ?)').bind(w, now).run()
+    for (const w of ['alice', 'bob']) await env.DB.prepare('INSERT INTO wallet_sync (wallet, synced_at) VALUES (?, ?)').bind(w, now).run()
     return { alice: await createSession(env.DB, 'alice'), bob: await createSession(env.DB, 'bob') }
   }
 
@@ -236,16 +233,12 @@ describe('tails', () => {
     const res = await call('/tails', alice, { tradeId: 't1', signature: sig(1) })
     expect(res.body).toMatchObject({ ok: true, tails: 1 })
     await call('/tails', alice, { tradeId: 't1', signature: sig(2) })
-    const feed = await worker.fetch(
-      new Request('https://api.test/crews/c/feed', { headers: { authorization: `Bearer ${bob}` } }),
-      env,
-      ctx,
-    )
+    const feed = await worker.fetch(new Request('https://api.test/crews/c/feed', { headers: { authorization: `Bearer ${bob}` } }), env, ctx)
     const item = ((await feed.json()) as any).items[0]
     expect(item).toMatchObject({ tails: 1, youTailed: false })
   })
 
-  it("refuses a swap of a different token, or one someone else signed", async () => {
+  it('refuses a swap of a different token, or one someone else signed', async () => {
     const { alice } = await setup()
     chainTx = swapInto('Other')
     expect((await call('/tails', alice, { tradeId: 't1', signature: sig(1) })).status).toBe(400)

@@ -11,7 +11,11 @@ const TOKENS = {
   JUP: 'JUPyiwrYJFskUPiHa7hkeR8VUtAeFoSYbKedZNsDvCN',
   POPCAT: '7GCihgDB8fe6KNjn2MYtkzZcRjQy3t9GHdC8uHYmW2hr',
 }
-const QUOTES = new Set(['So11111111111111111111111111111111111111112', 'EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v', 'Es9vMFrzaCERmJfrF4H2FYD4KCoNkY11McCe8BenwNYB'])
+const QUOTES = new Set([
+  'So11111111111111111111111111111111111111112',
+  'EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v',
+  'Es9vMFrzaCERmJfrF4H2FYD4KCoNkY11McCe8BenwNYB',
+])
 
 async function get(path) {
   const res = await fetch(BASE + path, { headers: { accept: 'application/json', 'x-cg-pro-api-key': KEY } })
@@ -54,7 +58,14 @@ for (const [wallet, via] of [...[...bots].map(([w, s]) => [w, `bot:${s}`]), ...[
   const latest = Math.max(...trades.map((t) => Date.parse(t.block_timestamp)))
   const usd = trades.map((t) => Number(t.volume_in_usd ?? 0)).sort((a, b) => a - b)
   const tokens = new Set(trades.flatMap((t) => [t.from_token_address, t.to_token_address]).filter((a) => !QUOTES.has(a)))
-  rows.push({ wallet, via, trades7d: trades.length, latestMinAgo: Math.round((Date.now() - latest) / 60000), medianUsd: Math.round(usd[Math.floor(usd.length / 2)]), tokens: tokens.size })
+  rows.push({
+    wallet,
+    via,
+    trades7d: trades.length,
+    latestMinAgo: Math.round((Date.now() - latest) / 60000),
+    medianUsd: Math.round(usd[Math.floor(usd.length / 2)]),
+    tokens: tokens.size,
+  })
 }
 rows.sort((a, b) => a.latestMinAgo - b.latestMinAgo)
 console.table(rows.filter((r) => r.via.startsWith('bot:')))

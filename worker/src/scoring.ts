@@ -5,6 +5,9 @@ export const MIN_RANKED_VOLUME_USD = 50
 export const MIN_RANKED_POSITIONS = 2
 const WEEK_MS = 7 * 24 * 3600 * 1000
 
+/** What it takes to rank, sent with every table so the app's wording always matches the scoring. */
+export const RANK_RULES = { minStakeUsd: MIN_RANKED_VOLUME_USD, minTokens: MIN_RANKED_POSITIONS } as const
+
 /** Monday 00:00 UTC of the week containing `ts`. */
 export function weekStart(ts: number): number {
   const d = new Date(ts)

@@ -19,9 +19,7 @@ export function tradeHeadline(name: string, trade: Pick<Trade, 'side' | 'volumeU
   return showAmounts ? `${name} ${verb} ${formatUsd(trade.volumeUsd)} of ${symbol}` : `${name} ${verb} ${symbol}`
 }
 
-async function sendPushes(
-  messages: { to: string; title: string; body: string; data: Record<string, unknown>; channelId?: string }[],
-) {
+async function sendPushes(messages: { to: string; title: string; body: string; data: Record<string, unknown>; channelId?: string }[]) {
   for (let i = 0; i < messages.length; i += 100) {
     const res = await fetch(EXPO_PUSH_URL, {
       method: 'POST',

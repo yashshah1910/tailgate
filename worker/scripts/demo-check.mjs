@@ -6,7 +6,11 @@ import { createSignInMessage } from '@solana/wallet-standard-util'
 
 const base = process.argv[2] ?? 'http://localhost:8787'
 const post = (path, body) =>
-  fetch(base + path, { body: body ? JSON.stringify(body) : undefined, headers: { 'content-type': 'application/json' }, method: 'POST' }).then((r) => r.json())
+  fetch(base + path, {
+    body: body ? JSON.stringify(body) : undefined,
+    headers: { 'content-type': 'application/json' },
+    method: 'POST',
+  }).then((r) => r.json())
 
 const secret = ed25519.utils.randomPrivateKey()
 const address = getBase58Decoder().decode(ed25519.getPublicKey(secret))
@@ -33,4 +37,5 @@ for (const i of (feed.items ?? []).slice(0, 8)) {
 }
 const league = await get('/crews/demo/league')
 console.log('league:')
-for (const r of league.rows ?? []) console.log(`  ${String(r.rank ?? '-').padEnd(3)} ${r.athlete.name.padEnd(14)} ROI ${r.roiPct.toFixed(1)}%  trades ${r.trades}`)
+for (const r of league.rows ?? [])
+  console.log(`  ${String(r.rank ?? '-').padEnd(3)} ${r.athlete.name.padEnd(14)} ROI ${r.roiPct.toFixed(1)}%  trades ${r.trades}`)

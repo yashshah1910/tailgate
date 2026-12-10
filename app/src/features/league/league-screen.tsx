@@ -105,7 +105,10 @@ function CrewTable() {
   const q = useQuery({
     enabled: !!active,
     queryFn: () =>
-      apiFetch<{ weekStart: number; weekEnd: number; rows: CrewLeagueRow[] }>(`/crews/${active!.id}/league`, { token }),
+      apiFetch<{ weekStart: number; weekEnd: number; rules?: RankRules; rows: CrewLeagueRow[] }>(
+        `/crews/${active!.id}/league`,
+        { token },
+      ),
     queryKey: ['crew-league', active?.id, token],
   })
   if (crews.isLoading || q.isLoading) return <Loading label="Scoring the week…" />
@@ -185,8 +188,7 @@ function CrewTable() {
         </Table>
       ) : null}
       <Text className="px-4 text-xs leading-5" style={{ color: BRAND.graphite }}>
-        Ranked by return on what each athlete put in this week. To rank, put $50 or more into two or more tokens. Coins
-        with thin pools count at what you paid.
+        {`Ranked by return on what each athlete put in this week. To rank, ${rankRule(q.data.rules)}. Coins with thin pools count at what you paid.`}
       </Text>
       <DataByCoinGecko />
     </ScrollView>
@@ -301,9 +303,12 @@ function SeekerLeague() {
   const openAthlete = useOpenAthlete()
   const q = useQuery({
     queryFn: () =>
-      apiFetch<{ weekStart: number; weekEnd: number; athletes: number; rows: SeekerLeagueRow[] }>('/league/seekers', {
-        token,
-      }),
+      apiFetch<{ weekStart: number; weekEnd: number; rules?: RankRules; athletes: number; rows: SeekerLeagueRow[] }>(
+        '/league/seekers',
+        {
+          token,
+        },
+      ),
     queryKey: ['seeker-league', token],
   })
   if (q.isLoading) return <Loading />
@@ -330,7 +335,7 @@ function SeekerLeague() {
       </View>
       {q.data.rows.length === 0 ? (
         <EmptyState
-          body="Nobody has ranked yet this week. Put $50 or more into two or more tokens to get on the board."
+          body={`Nobody has ranked yet this week. To get on the board, ${rankRule(q.data.rules)}.`}
           icon="trophy-outline"
           title="The board is open"
         />
@@ -426,4 +431,17 @@ function Pulse() {
       <DataByCoinGecko />
     </ScrollView>
   )
+}
+
+export interface RankRules {
+  minStakeUsd: number
+  minTokens: number
+}
+
+const COUNT_WORDS = ['no', 'one', 'two', 'three', 'four', 'five']
+
+/** The ranking rule as the server scores it, e.g. "put $50 or more into two or more tokens". */
+export function rankRule(rules: RankRules = { minStakeUsd: 50, minTokens: 2 }) {
+  const n = COUNT_WORDS[rules.minTokens] ?? String(rules.minTokens)
+  return `put $${rules.minStakeUsd} or more into ${n} or more ${rules.minTokens === 1 ? 'token' : 'tokens'}`
 }

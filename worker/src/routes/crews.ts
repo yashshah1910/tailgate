@@ -2,7 +2,7 @@ import { Hono } from 'hono'
 import { HTTPException } from 'hono/http-exception'
 import { CoinGecko } from '../coingecko'
 import { notifyCrewmates } from '../push'
-import { publicScore, rankScores, scoreWeek, tradesByWallet, weekRange } from '../scoring'
+import { publicScore, rankScores, scoreWeek, tradesByWallet, weekRange, RANK_RULES } from '../scoring'
 import { requireSession, type AppEnv } from '../session'
 import { rowToTrade, syncWallet, type TradeRow } from '../sync'
 import { changeSinceTrade } from '../trades'
@@ -92,7 +92,13 @@ crews.post('/', async (c) => {
   const code = inviteCode()
   const now = Date.now()
   await c.env.DB.batch([
-    c.env.DB.prepare('INSERT INTO crews (id, name, invite_code, created_by, created_at) VALUES (?, ?, ?, ?, ?)').bind(id, clean, code, c.var.wallet, now),
+    c.env.DB.prepare('INSERT INTO crews (id, name, invite_code, created_by, created_at) VALUES (?, ?, ?, ?, ?)').bind(
+      id,
+      clean,
+      code,
+      c.var.wallet,
+      now,
+    ),
     c.env.DB.prepare('INSERT INTO crew_members (crew_id, wallet, joined_at) VALUES (?, ?, ?)').bind(id, c.var.wallet, now),
   ])
   return c.json({ id, name: clean, inviteCode: code }, 201)
@@ -180,7 +186,11 @@ crews.get('/:id', async (c) => {
 crews.get('/:id/feed', async (c) => {
   const { members } = await loadCrew(c, c.req.param('id'), c.var.wallet)
   // Older pages are already in D1; only the first page waits on fresh trades.
-  if (!c.req.query('before')) await syncMembers(c, members.map((m) => m.wallet))
+  if (!c.req.query('before'))
+    await syncMembers(
+      c,
+      members.map((m) => m.wallet),
+    )
 
   // Cursor "time:id" (older clients send just a time). Ties on time are broken by id.
   const [beforeTs, beforeId] = (c.req.query('before') ?? '').split(':')
@@ -201,7 +211,17 @@ crews.get('/:id/feed', async (c) => {
        ORDER BY t.block_ts DESC, t.id DESC LIMIT 40`,
     )
       .bind(c.var.wallet, c.var.wallet, ...wallets, before, before, afterId, afterId)
-      .all<TradeRow & { symbol: string | null; token_name: string | null; image_url: string | null; kudos: number; you_gave: number; tails: number; you_tailed: number }>()
+      .all<
+        TradeRow & {
+          symbol: string | null
+          token_name: string | null
+          image_url: string | null
+          kudos: number
+          you_gave: number
+          tails: number
+          you_tailed: number
+        }
+      >()
   ).results
 
   // Current prices only add the "since they bought" move; the feed still shows if CoinGecko is down.
@@ -254,12 +274,14 @@ crews.get('/:id/league', async (c) => {
   const { members } = await loadCrew(c, c.req.param('id'), c.var.wallet)
   const range = weekRange(Date.now())
   const wallets = members.map((m) => m.wallet)
-  if (!wallets.length) return c.json({ weekStart: range.start, weekEnd: range.end, rows: [] })
+  if (!wallets.length) return c.json({ weekStart: range.start, weekEnd: range.end, rules: RANK_RULES, rows: [] })
   const key = `${c.req.param('id')}:${range.start}:${[...wallets].sort().join(',')}`
   const scores = await crewScores.wrap(key, CREW_TABLE_TTL_MS, async () => {
     await syncMembers(c, wallets)
     const trades = (
-      await c.env.DB.prepare(`SELECT * FROM trades WHERE wallet IN (${wallets.map(() => '?').join(',')}) AND block_ts >= ? AND block_ts < ?`)
+      await c.env.DB.prepare(
+        `SELECT * FROM trades WHERE wallet IN (${wallets.map(() => '?').join(',')}) AND block_ts >= ? AND block_ts < ?`,
+      )
         .bind(...wallets, range.start, range.end)
         .all<TradeRow>()
     ).results.map(rowToTrade)
@@ -271,6 +293,7 @@ crews.get('/:id/league', async (c) => {
   return c.json({
     weekStart: range.start,
     weekEnd: range.end,
+    rules: RANK_RULES,
     rows: scores.map((s, i) => {
       const m = byWallet.get(s.wallet)!
       const hideAmounts = m.show_amounts === 0 && m.wallet !== c.var.wallet

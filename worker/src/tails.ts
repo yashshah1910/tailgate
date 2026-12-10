@@ -5,7 +5,11 @@ import type { ParsedTx } from './kudos'
  * it, and a token account of `wallet`'s holds `mint` afterwards or held it before. That is enough
  * to show a tail; the app never asks the server to move anything.
  */
-export function checkTailTx(tx: (ParsedTx & { meta: { preTokenBalances?: { mint: string; owner?: string }[] } | null }) | null, wallet: string, mint: string) {
+export function checkTailTx(
+  tx: (ParsedTx & { meta: { preTokenBalances?: { mint: string; owner?: string }[] } | null }) | null,
+  wallet: string,
+  mint: string,
+) {
   if (!tx) return { ok: false as const, reason: 'Transaction not found yet.' }
   if (tx.meta?.err) return { ok: false as const, reason: 'Transaction failed.' }
   const signers = tx.transaction.message.accountKeys.filter((k) => k.signer).map((k) => String(k.pubkey))

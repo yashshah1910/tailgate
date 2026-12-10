@@ -25,10 +25,14 @@ athletes.get('/me', async (c) => {
 athletes.patch('/me', async (c) => {
   const { showAmounts, inSeekerLeague } = await c.req.json<{ showAmounts?: boolean; inSeekerLeague?: boolean }>()
   if (typeof showAmounts === 'boolean') {
-    await c.env.DB.prepare('UPDATE athletes SET show_amounts = ? WHERE wallet = ?').bind(showAmounts ? 1 : 0, c.var.wallet).run()
+    await c.env.DB.prepare('UPDATE athletes SET show_amounts = ? WHERE wallet = ?')
+      .bind(showAmounts ? 1 : 0, c.var.wallet)
+      .run()
   }
   if (typeof inSeekerLeague === 'boolean') {
-    await c.env.DB.prepare('UPDATE athletes SET in_seeker_league = ? WHERE wallet = ?').bind(inSeekerLeague ? 1 : 0, c.var.wallet).run()
+    await c.env.DB.prepare('UPDATE athletes SET in_seeker_league = ? WHERE wallet = ?')
+      .bind(inSeekerLeague ? 1 : 0, c.var.wallet)
+      .run()
   }
   return c.json({ ok: true })
 })
@@ -81,9 +85,10 @@ athletes.get('/:wallet', async (c) => {
   const shown = b.balances.slice(0, 10)
   // Logos for the calls and holdings, in one request; the card still works without them.
   const images = new Map(
-    (await cg.tokensMeta([...picked.map(({ t }) => t.address), ...shown.map((h) => h.address)]).catch(() => [])).map(
-      (m) => [m.address, m.imageUrl],
-    ),
+    (await cg.tokensMeta([...picked.map(({ t }) => t.address), ...shown.map((h) => h.address)]).catch(() => [])).map((m) => [
+      m.address,
+      m.imageUrl,
+    ]),
   )
 
   return c.json({

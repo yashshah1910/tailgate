@@ -36,13 +36,31 @@ export async function syncWallet(env: Env, wallet: string, opts: { force?: boole
     env.DB.prepare(
       `INSERT OR IGNORE INTO trades (id, wallet, block_ts, tx_hash, side, token_address, quote_address,
         token_amount, price_usd, volume_usd, pool_dex, is_anomalous) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-    ).bind(t.id, t.wallet, t.blockTs, t.txHash, t.side, t.tokenAddress, t.quoteAddress, t.tokenAmount, t.priceUsd, t.volumeUsd, t.poolDex, t.isAnomalous ? 1 : 0),
+    ).bind(
+      t.id,
+      t.wallet,
+      t.blockTs,
+      t.txHash,
+      t.side,
+      t.tokenAddress,
+      t.quoteAddress,
+      t.tokenAmount,
+      t.priceUsd,
+      t.volumeUsd,
+      t.poolDex,
+      t.isAnomalous ? 1 : 0,
+    ),
   )
   stmts.push(
-    env.DB.prepare('INSERT INTO wallet_sync (wallet, synced_at) VALUES (?, ?) ON CONFLICT (wallet) DO UPDATE SET synced_at = excluded.synced_at').bind(wallet, now),
+    env.DB.prepare(
+      'INSERT INTO wallet_sync (wallet, synced_at) VALUES (?, ?) ON CONFLICT (wallet) DO UPDATE SET synced_at = excluded.synced_at',
+    ).bind(wallet, now),
   )
   await env.DB.batch(stmts)
-  await ensureTokenMeta(env, fresh.map((t) => t.tokenAddress))
+  await ensureTokenMeta(
+    env,
+    fresh.map((t) => t.tokenAddress),
+  )
   return fresh
 }
 
