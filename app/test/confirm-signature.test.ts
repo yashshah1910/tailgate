@@ -3,10 +3,10 @@ import { describe, expect, it } from 'vitest'
 import type { SolanaClient } from '@/features/cluster/data-access/create-solana-client'
 import {
   confirmSignature,
+  findTokenTxSince,
   TxExpiredError,
   TxFailedError,
   TxPendingError,
-  TxUnknownError,
   waitForBlockhashExpiry,
 } from '@/features/wallet/util/confirm-signature'
 
@@ -63,13 +63,51 @@ describe('confirmSignature', () => {
 })
 
 describe('waitForBlockhashExpiry', () => {
-  it('waits until the chain passes the blockhash, then asks the user to check', async () => {
+  it('returns once the chain passes the blockhash', async () => {
     const { client } = rpc({ heights: [19n, 20n, 21n], recent: [null] })
-    await expect(waitForBlockhashExpiry(client, 20n, 5, 0)).rejects.toBeInstanceOf(TxUnknownError)
+    await expect(waitForBlockhashExpiry(client, 20n, 5, 0)).resolves.toBeUndefined()
   })
 
   it('stays pending while the blockhash could still land', async () => {
     const { client } = rpc({ heights: [10n], recent: [null] })
     await expect(waitForBlockhashExpiry(client, 20n, 3, 0)).rejects.toBeInstanceOf(TxPendingError)
+  })
+})
+
+const ME = 'FUjVQNbNQ88GLm7LXq6aJXtJr2McjgN8JWdobzK77Swc'
+
+describe('findTokenTxSince', () => {
+  type Row = { mint: string; owner: string }
+  function history(sigs: { signature: string; blockTime: number; err?: unknown }[], txs: Record<string, Row[]>) {
+    const send = <T>(value: T) => ({ send: async () => value })
+    return {
+      rpc: {
+        getSignaturesForAddress: () =>
+          send(sigs.map((s) => ({ ...s, blockTime: BigInt(s.blockTime), err: s.err ?? null }))),
+        getTransaction: (sig: string) => send({ meta: { postTokenBalances: txs[sig] ?? [], preTokenBalances: [] } }),
+      },
+    } as unknown as SolanaClient
+  }
+
+  it('finds the swap of that token the owner signed after the record', async () => {
+    const client = history(
+      [
+        { blockTime: 1_000, signature: 'new' },
+        { blockTime: 1_000, signature: 'other' },
+      ],
+      { new: [{ mint: 'TOK', owner: ME }], other: [{ mint: 'X', owner: ME }] },
+    )
+    expect(await findTokenTxSince(client, ME, 'TOK', 1_000_000)).toBe('new')
+  })
+
+  it('ignores older and failed transactions, and says null when nothing went out', async () => {
+    const client = history(
+      [
+        { blockTime: 900, signature: 'old' },
+        { blockTime: 1_000, err: 'boom', signature: 'failed' },
+      ],
+      { failed: [{ mint: 'TOK', owner: ME }], old: [{ mint: 'TOK', owner: ME }] },
+    )
+    expect(await findTokenTxSince(client, ME, 'TOK', 1_000_000)).toBeNull()
   })
 })

@@ -22,6 +22,9 @@ import {
   quoteWorsened,
   signingTail,
   slippageBps,
+  estimatedImpactPct,
+  tailMode,
+  walletSentNothing,
 } from '@/features/tail/tail-rules'
 import { buyBlock, CONFIRM_IMPACT_PCT, safetyFlags, UNVETTED_POOL_USD } from '@/features/token/safety'
 import {
@@ -29,6 +32,8 @@ import {
   TxExpiredError,
   TxFailedError,
   TxPendingError,
+  findTokenTxSince,
+  TxNotSentError,
   TxUnknownError,
   waitForBlockhashExpiry,
 } from '@/features/wallet/util/confirm-signature'
@@ -39,8 +44,8 @@ const SHARES = [25, 50, 100]
 /** A quote older than this is refreshed before signing. */
 const MAX_QUOTE_AGE_MS = 25_000
 
-/** A wallet that says the user said no: nothing was sent. */
-const DECLINED = /declin|reject|cancel|denied/i
+/** A market-price estimate this far above the quote blocks a buy on its own. */
+const FELT_BLOCK_IMPACT_PCT = 25
 
 /**
  * Follow a crewmate's move through Jupiter, signed in the user's wallet. Never automatic.
@@ -69,16 +74,25 @@ export function TailPanel({
     queryFn: () => tokenBalance(client, owner!, sheet.address),
     queryKey: ['holding', sheet.address, owner],
   })
-  const held = holding.data ?? 0n
-  const mode: 'buy' | 'sell' = side === 'sell' && held > 0n ? 'sell' : 'buy'
+  const held = holding.data?.amount ?? 0n
+  // Fixed once the user taps, so a balance refresh mid-tail (or after selling it all) can't
+  // turn a sell into a buy offer or change the wording of the result.
+  const [locked, setLocked] = useState<'buy' | 'sell' | null>(null)
+  const mode = locked ?? tailMode(side, { amount: holding.data?.amount, status: holding.status }, !!owner)
+  const tradeMode = mode === 'buy' || mode === 'sell' ? mode : null
 
   const [usd, setUsd] = useState(10)
   const [share, setShare] = useState(50)
   const [coin, setCoin] = useState<'USDC' | 'SOL'>('USDC')
   const coinMint = coin === 'USDC' ? USDC_MINT : SOL_MINT
-  const amount = mode === 'buy' ? toInputAmount(usd, coin, sheet.solPriceUsd) : (held * BigInt(share)) / 100n || null
-  const inputMint = mode === 'buy' ? coinMint : sheet.address
-  const outputMint = mode === 'buy' ? sheet.address : coinMint
+  const amount =
+    tradeMode === 'buy'
+      ? toInputAmount(usd, coin, sheet.solPriceUsd)
+      : tradeMode === 'sell'
+        ? (held * BigInt(share)) / 100n || null
+        : null
+  const inputMint = tradeMode === 'sell' ? sheet.address : coinMint
+  const outputMint = tradeMode === 'sell' ? coinMint : sheet.address
   const slippage = slippageBps(sheet.pool?.reserveUsd)
   const quoteKey = ['jup-quote', inputMint, outputMint, String(amount), slippage]
   const fetchQuote = () => getQuote({ amount: amount!, inputMint, outputMint, slippageBps: slippage })
@@ -100,7 +114,7 @@ export function TailPanel({
     mutationFn: async (shown: JupiterQuote) => {
       const account = wallet.account ?? (await wallet.connect())
       const me = account.address.toString()
-      if (mode === 'buy') await assertCanPay(client, me, coin, BigInt(shown.inAmount))
+      if (tradeMode === 'buy') await assertCanPay(client, me, coin, BigInt(shown.inAmount))
       else await assertCanSell(client, me, sheet.address, BigInt(shown.inAmount))
       let q = shown
       if (isQuoteStale(quote.dataUpdatedAt, MAX_QUOTE_AGE_MS)) {
@@ -115,14 +129,14 @@ export function TailPanel({
       const slot = await client.rpc.getSlot({ commitment: 'confirmed' }).send()
       // Recorded before the wallet opens: if the app dies in there, the next visit still knows a
       // swap may be out, and blocks another until its blockhash has expired.
-      const signing = signingTail(lastValidBlockHeight)
+      const signing = signingTail(lastValidBlockHeight, me)
       savePendingTail(sheet.address, signing)
       setInFlight(signing)
       let signature: string
       try {
         signature = getBase58Decoder().decode(await wallet.signAndSendTransaction(tx, slot))
       } catch (err) {
-        if (err instanceof Error && DECLINED.test(err.message)) {
+        if (walletSentNothing(err)) {
           clearPendingTail(sheet.address)
           setInFlight(null)
           throw err
@@ -135,18 +149,21 @@ export function TailPanel({
       setInFlight(sent)
       return settle(sent)
     },
-    onSuccess: (signature) => landed(signature),
+    onMutate: () => setLocked(tradeMode),
+    onSuccess: (signature) => landed(signature, tradeMode),
   })
 
   const resume = useMutation({
     mutationFn: (sent: PendingTail) => settle(sent),
-    onSuccess: (signature) => landed(signature),
+    // A swap resumed after a restart: its direction isn't known here, so it isn't reported.
+    onSuccess: (signature) => landed(signature, null),
   })
 
   /** A tail confirmed: refresh what you hold, and let the crew see you followed the move. */
-  function landed(signature: string) {
+  function landed(signature: string, did: 'buy' | 'sell' | null) {
     void queryClient.invalidateQueries({ queryKey: ['holding', sheet.address] })
-    if (tradeId && signature)
+    // Only a move in the same direction counts as tailing it: buying after their sell doesn't.
+    if (tradeId && signature && did === side)
       void reportTail(token, tradeId, signature).then(() => queryClient.invalidateQueries({ queryKey: ['feed'] }))
   }
   useEffect(() => {
@@ -158,10 +175,26 @@ export function TailPanel({
   /** Waits for a sent swap to land or provably drop. Only then may the user tail again. */
   async function settle(sent: PendingTail) {
     try {
-      if (!sent.signature) await waitForBlockhashExpiry(client, BigInt(sent.lastValidBlockHeight))
+      if (!sent.signature) {
+        // We never got the signature back. Once the blockhash expires nothing more can land, so
+        // the wallet's own history says whether it went out.
+        await waitForBlockhashExpiry(client, BigInt(sent.lastValidBlockHeight))
+        const found = sent.owner
+          ? await findTokenTxSince(client, sent.owner, sheet.address, sent.at).catch(() => undefined)
+          : undefined
+        clearPendingTail(sheet.address)
+        setInFlight(null)
+        if (found) return found
+        throw found === null ? new TxNotSentError() : new TxUnknownError()
+      }
       await confirmSignature(client, sent.signature, BigInt(sent.lastValidBlockHeight))
     } catch (err) {
-      if (err instanceof TxFailedError || err instanceof TxExpiredError || err instanceof TxUnknownError) {
+      if (
+        err instanceof TxFailedError ||
+        err instanceof TxExpiredError ||
+        err instanceof TxUnknownError ||
+        err instanceof TxNotSentError
+      ) {
         clearPendingTail(sheet.address)
         setInFlight(null)
       }
@@ -175,9 +208,11 @@ export function TailPanel({
   const settleError = [tail.error, resume.error].find((e) => e instanceof TxPendingError)
   const shownError = [tail.error, resume.error].find((e) => e && !(e instanceof TxPendingError))
 
-  const decimals = sheet.decimals ?? guessDecimals(quote.data, sheet)
+  // The mint's decimals: from the chain read, else your token account, else inferred from a buy quote.
+  const decimals =
+    sheet.decimals ?? holding.data?.decimals ?? (tradeMode === 'buy' ? guessDecimals(quote.data, sheet) : null)
   const outAmount = quote.data
-    ? mode === 'buy'
+    ? tradeMode !== 'sell'
       ? decimals != null
         ? `${formatAmount(Number(quote.data.outAmount) / 10 ** decimals)} ${symbol}`
         : `… ${symbol}`
@@ -185,9 +220,21 @@ export function TailPanel({
         ? formatUsd(Number(quote.data.outAmount) / 1e6)
         : `${formatAmount(Number(quote.data.outAmount) / 1e9)} SOL`
     : null
-  const impact = quote.data ? Number(quote.data.priceImpactPct) * 100 : null
-  // Selling what you hold is always your call; buying something nothing vouches for is not.
-  const block = mode === 'buy' ? buyBlock(sheet, impact) : null
+  const quotedImpact = quote.data ? Number(quote.data.priceImpactPct) * 100 : null
+  // Jupiter's own figure can read near zero on a thin pool, so also compare what the tokens are
+  // worth at the market price with what goes in, and go by the worse of the two.
+  const feltImpact =
+    tradeMode === 'buy' && quote.data && decimals != null
+      ? estimatedImpactPct(usd, Number(quote.data.outAmount) / 10 ** decimals, sheet.priceUsd)
+      : null
+  const impact =
+    quotedImpact == null ? feltImpact : feltImpact == null ? quotedImpact : Math.max(quotedImpact, feltImpact)
+  // Selling what you hold is always your call; buying something nothing vouches for is not. The
+  // market-price estimate only blocks when far off, since CoinGecko's price can lag a little.
+  const block =
+    tradeMode === 'buy'
+      ? (buyBlock(sheet, quotedImpact) ?? (feltImpact != null && feltImpact > FELT_BLOCK_IMPACT_PCT ? 'impact' : null))
+      : null
 
   if (!isMainnet) {
     return (
@@ -200,24 +247,28 @@ export function TailPanel({
   }
 
   const heldTokens = decimals != null ? formatAmount(Number(held) / 10 ** decimals) : null
-  const title = mode === 'sell' ? 'Tail this sell' : side === 'sell' ? `Buy ${symbol}` : 'Tail this move'
+  const title = side === 'buy' ? 'Tail this move' : mode === 'buy' ? `Buy ${symbol}` : 'Tail this sell'
   const actionLabel = tail.isPending
     ? inFlight
       ? 'Waiting for your wallet…'
       : 'Checking your balance…'
-    : block === 'honeypot'
-      ? 'Flagged as a honeypot'
-      : block === 'unvetted'
-        ? 'Too risky to tail'
-        : block === 'impact'
-          ? `Price impact ${impact!.toFixed(1)}% is too high`
-          : mode === 'sell'
-            ? share === 100
-              ? `Sell all your ${symbol}`
-              : `Sell ${share}% of your ${symbol}`
-            : side === 'sell'
-              ? `Buy ${formatUsd(usd)}`
-              : `Tail ${formatUsd(usd)}`
+    : mode === 'checking'
+      ? 'Checking what you hold…'
+      : mode === 'unknown'
+        ? "Couldn't read your balance"
+        : block === 'honeypot'
+          ? 'Flagged as a honeypot'
+          : block === 'unvetted'
+            ? 'Too risky to tail'
+            : block === 'impact'
+              ? `Price impact ${impact!.toFixed(1)}% is too high`
+              : mode === 'sell'
+                ? share === 100
+                  ? `Sell all your ${symbol}`
+                  : `Sell ${share}% of your ${symbol}`
+                : side === 'sell'
+                  ? `Buy ${formatUsd(usd)}`
+                  : `Tail ${formatUsd(usd)}`
 
   const confirmAndGo = (shown: JupiterQuote) => {
     // What the sheet flagged is what the user is asked about, all at once, before the wallet opens.
@@ -243,11 +294,24 @@ export function TailPanel({
       <SectionTitle>{title}</SectionTitle>
       <Card className="gap-4">
         {side === 'sell' ? (
-          <Text className="text-sm leading-5" style={{ color: BRAND.graphite }}>
-            {mode === 'sell'
-              ? `They sold. You hold ${heldTokens ?? 'some'} ${symbol}: sell some of it the same way.`
-              : `They sold. You don't hold any ${symbol}, so there's nothing of yours to sell. You can still buy it.`}
+          <Text accessibilityLiveRegion="polite" className="text-sm leading-5" style={{ color: BRAND.graphite }}>
+            {mode === 'checking'
+              ? `They sold. Checking how much ${symbol} you hold…`
+              : mode === 'unknown'
+                ? `They sold. Tailgate couldn't read your ${symbol} balance, so it can't offer to sell yours yet.`
+                : mode === 'sell'
+                  ? `They sold. You hold ${heldTokens ?? 'some'} ${symbol}: sell some of it the same way.`
+                  : `They sold. You don't hold any ${symbol}, so there's nothing of yours to sell. You can still buy it.`}
           </Text>
+        ) : null}
+        {mode === 'unknown' ? (
+          <ActionButton
+            label="Try again"
+            loading={holding.isFetching}
+            onPress={() => void holding.refetch()}
+            size="sm"
+            variant="secondary"
+          />
         ) : null}
         {block === 'honeypot' ? (
           <Text className="text-sm font-semibold leading-5" style={{ color: BRAND.down }}>
@@ -258,7 +322,7 @@ export function TailPanel({
             {`No honeypot reading and under $${UNVETTED_POOL_USD.toLocaleString('en-US')} of liquidity: nothing vouches for this token, so Tailgate won't tail it.`}
           </Text>
         ) : null}
-        {block === 'honeypot' || block === 'unvetted' ? null : (
+        {block === 'honeypot' || block === 'unvetted' || !tradeMode ? null : (
           <>
             <View className="gap-2">
               <Text className="text-xs" style={{ color: BRAND.graphite }}>
@@ -325,11 +389,11 @@ export function TailPanel({
 
         {inFlight && !done ? (
           <View className="gap-2">
-            <Text className="font-semibold" style={{ color: BRAND.ink }}>
+            <Text accessibilityLiveRegion="polite" className="font-semibold" style={{ color: BRAND.ink }}>
               {!inFlight.signature
                 ? tail.isPending
                   ? 'Finish in your wallet.'
-                  : 'Checking whether your last tail went out. This takes up to a minute…'
+                  : 'Checking whether your last tail went out. This takes up to a minute and a half…'
                 : settleError
                   ? 'Your tail was sent but is not confirmed yet. Check it on Solscan before trying again.'
                   : 'Your tail is on its way. Confirming on Solana…'}
@@ -355,8 +419,9 @@ export function TailPanel({
           </View>
         ) : done ? (
           <View className="gap-2">
-            <Text className="font-semibold" style={{ color: BRAND.up }}>
-              {mode === 'sell' ? 'Sold.' : 'Tailed.'} It will show in your crew&apos;s feed in a minute or two.
+            <Text accessibilityLiveRegion="polite" className="font-semibold" style={{ color: BRAND.up }}>
+              {locked === 'sell' ? 'Sold.' : side === 'sell' ? 'Bought.' : 'Tailed.'} It will show in your crew&apos;s
+              feed in a minute or two.
             </Text>
             <ActionButton
               icon="open-outline"
@@ -368,7 +433,7 @@ export function TailPanel({
           </View>
         ) : (
           <ActionButton
-            disabled={!quote.data || !!block}
+            disabled={!quote.data || !!block || !tradeMode}
             label={actionLabel}
             loading={tail.isPending}
             onPress={() => quote.data && confirmAndGo(quote.data)}
@@ -376,7 +441,18 @@ export function TailPanel({
           />
         )}
         {shownError ? (
-          <Text className="text-sm" style={{ color: shownError instanceof TxUnknownError ? BRAND.warn : BRAND.down }}>
+          <Text
+            accessibilityLiveRegion="assertive"
+            className="text-sm"
+            style={{
+              color:
+                shownError instanceof TxUnknownError
+                  ? BRAND.warn
+                  : shownError instanceof TxNotSentError
+                    ? BRAND.graphite
+                    : BRAND.down,
+            }}
+          >
             {formatError(shownError)}
           </Text>
         ) : null}

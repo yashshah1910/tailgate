@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 
 import type { SolanaClient } from '@/features/cluster/data-access/create-solana-client'
-import { assertCanPay, SOL_FEE_RESERVE_LAMPORTS } from '@/features/tail/can-pay'
+import { assertCanPay, SOL_FEE_RESERVE_LAMPORTS, tokenBalance } from '@/features/tail/can-pay'
 
 const OWNER = 'So11111111111111111111111111111111111111112'
 
@@ -11,7 +11,9 @@ function client(lamports: bigint, usdc: string[] = []) {
     rpc: {
       getBalance: () => send(lamports),
       getTokenAccountsByOwner: () =>
-        send(usdc.map((amount) => ({ account: { data: { parsed: { info: { tokenAmount: { amount } } } } } }))),
+        send(
+          usdc.map((amount) => ({ account: { data: { parsed: { info: { tokenAmount: { amount, decimals: 6 } } } } } })),
+        ),
     },
   } as unknown as SolanaClient
 }
@@ -32,5 +34,15 @@ describe('assertCanPay', () => {
     const c = client(SOL_FEE_RESERVE_LAMPORTS, ['3000000', '2000000'])
     await expect(assertCanPay(c, OWNER, 'USDC', 5_000_000n)).resolves.toBeUndefined()
     await expect(assertCanPay(c, OWNER, 'USDC', 5_000_001n)).rejects.toThrow(/Not enough USDC/)
+  })
+})
+
+describe('tokenBalance', () => {
+  it('sums every account and reads the decimals from the chain', async () => {
+    expect(await tokenBalance(client(0n, ['3', '4']), OWNER, OWNER)).toEqual({ amount: 7n, decimals: 6 })
+  })
+
+  it('has no decimals when you hold no account', async () => {
+    expect(await tokenBalance(client(0n, []), OWNER, OWNER)).toEqual({ amount: 0n, decimals: null })
   })
 })

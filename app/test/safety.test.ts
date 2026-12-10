@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 
 import type { TokenSheet } from '@/features/api/api-types'
-import { signingTail, slippageBps } from '@/features/tail/tail-rules'
+import { estimatedImpactPct, signingTail, slippageBps, tailMode, walletSentNothing } from '@/features/tail/tail-rules'
 import { buyBlock, safetyFlags, safetyTally } from '@/features/token/safety'
 
 function sheet(over: Partial<TokenSheet['safety']> = {}, reserveUsd: number | null = 1_000_000): TokenSheet {
@@ -68,6 +68,58 @@ describe('tail rules for thin pools and the wallet handoff', () => {
   })
 
   it('records a swap with no signature yet while the wallet is open', () => {
-    expect(signingTail(99n, 7)).toEqual({ at: 7, lastValidBlockHeight: '99', signature: '' })
+    expect(signingTail(99n, 'me', 7)).toEqual({ at: 7, lastValidBlockHeight: '99', owner: 'me', signature: '' })
+  })
+})
+
+describe('tailMode', () => {
+  it('tails a buy by buying, whatever you hold', () => {
+    expect(tailMode('buy', { status: 'pending' }, true)).toBe('buy')
+  })
+
+  it('makes no offer on a sell until your balance is known', () => {
+    expect(tailMode('sell', { status: 'pending' }, true)).toBe('checking')
+    expect(tailMode('sell', { status: 'error' }, true)).toBe('unknown')
+  })
+
+  it('sells yours when you hold some, and offers a buy when you hold none', () => {
+    expect(tailMode('sell', { amount: 5n, status: 'success' }, true)).toBe('sell')
+    expect(tailMode('sell', { amount: 0n, status: 'success' }, true)).toBe('buy')
+    expect(tailMode('sell', { status: 'pending' }, false)).toBe('buy')
+  })
+})
+
+describe('walletSentNothing', () => {
+  const err = (code: unknown, message = 'x') => Object.assign(new Error(message), { code })
+
+  it('trusts the wallet adapter codes for a decline or a wallet that never opened', () => {
+    expect(walletSentNothing(err(-3))).toBe(true)
+    expect(walletSentNothing(err('ERROR_NOT_SIGNED'))).toBe(true)
+    expect(walletSentNothing(err('ERROR_WALLET_NOT_FOUND'))).toBe(true)
+    expect(walletSentNothing(err('ERROR_ASSOCIATION_CANCELLED'))).toBe(true)
+  })
+
+  it('treats a dropped session or a failed submit as possibly sent, whatever the text says', () => {
+    expect(walletSentNothing(err('ERROR_SESSION_CLOSED', 'cancelled'))).toBe(false)
+    expect(walletSentNothing(err(-4, 'declined'))).toBe(false)
+  })
+
+  it('falls back to the wording when there is no code', () => {
+    expect(walletSentNothing(new Error('User declined the request'))).toBe(true)
+    expect(walletSentNothing(new Error('Network request failed'))).toBe(false)
+    expect(walletSentNothing('declined')).toBe(false)
+  })
+})
+
+describe('estimatedImpactPct', () => {
+  it('compares what the tokens are worth with what goes in', () => {
+    expect(estimatedImpactPct(10, 9, 1)).toBeCloseTo(10)
+    expect(estimatedImpactPct(10, 11, 1)).toBe(0)
+  })
+
+  it('has no estimate without a price or an amount', () => {
+    expect(estimatedImpactPct(10, 9, null)).toBeNull()
+    expect(estimatedImpactPct(0, 9, 1)).toBeNull()
+    expect(estimatedImpactPct(10, null, 1)).toBeNull()
   })
 })

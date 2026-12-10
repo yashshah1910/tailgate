@@ -6,6 +6,8 @@ export interface PendingTail {
   /** The blockhash's last valid block height, as a decimal string. */
   lastValidBlockHeight: string
   at: number
+  /** The wallet that signs it, so a lost signature can be looked up in its history. */
+  owner?: string
 }
 
 export function newPendingTail(
@@ -27,8 +29,68 @@ export function quoteWorsened(shownOut: string, freshOut: string) {
 }
 
 /** Recorded before the wallet opens, so a crash mid-wallet still blocks a second tail. */
-export function signingTail(lastValidBlockHeight: number | bigint, now = Date.now()): PendingTail {
-  return newPendingTail('', lastValidBlockHeight, now)
+export function signingTail(lastValidBlockHeight: number | bigint, owner: string, now = Date.now()): PendingTail {
+  return { ...newPendingTail('', lastValidBlockHeight, now), owner }
+}
+
+/** Mobile Wallet Adapter answers that mean the wallet never sent anything. */
+const NOT_SENT_CODES = new Set<string | number>([
+  -1, // authorization failed
+  -2, // invalid payloads
+  -3, // not signed: the user declined
+  -5, // too many payloads
+  -100, // origin attestation failed
+  'ERROR_AUTHORIZATION_FAILED',
+  'ERROR_INVALID_PAYLOADS',
+  'ERROR_NOT_SIGNED',
+  'ERROR_TOO_MANY_PAYLOADS',
+  'ERROR_WALLET_NOT_FOUND',
+  'ERROR_ASSOCIATION_CANCELLED',
+  'ERROR_SESSION_TIMEOUT',
+  'ERROR_SECURE_CONTEXT_REQUIRED',
+])
+const DECLINED_TEXT = /declin|reject|cancel|denied|not signed/i
+
+/**
+ * True when a wallet error proves nothing was sent, so the tail can be unlocked at once.
+ * Anything else (a dropped session, "not submitted") might have gone out, so the caller waits
+ * for the blockhash to expire instead.
+ */
+export function walletSentNothing(err: unknown) {
+  if (!(err instanceof Error)) return false
+  const code = (err as { code?: unknown }).code
+  if (typeof code === 'string' || typeof code === 'number') {
+    if (NOT_SENT_CODES.has(code)) return true
+    if (code === 'ERROR_SESSION_CLOSED' || code === -4 || code === 'ERROR_NOT_SUBMITTED') return false
+  }
+  return DECLINED_TEXT.test(err.message)
+}
+
+export type TailMode = 'buy' | 'sell' | 'checking' | 'unknown'
+
+/**
+ * What tailing a trade means for you. A buy is tailed by buying. A sell is tailed by selling what
+ * you hold, so until your balance is known there is no honest offer to make.
+ */
+export function tailMode(
+  side: 'buy' | 'sell',
+  holding: { status: 'pending' | 'error' | 'success'; amount?: bigint },
+  connected: boolean,
+): TailMode {
+  if (side === 'buy') return 'buy'
+  if (!connected) return 'buy'
+  if (holding.status === 'pending') return 'checking'
+  if (holding.status === 'error') return 'unknown'
+  return (holding.amount ?? 0n) > 0n ? 'sell' : 'buy'
+}
+
+/**
+ * Price impact as the user feels it: what the tokens are worth at the market price versus what
+ * goes in. Catches a quote whose reported impact is implausibly low. Null without a price.
+ */
+export function estimatedImpactPct(inUsd: number, outTokens: number | null, priceUsd: number | null) {
+  if (!(inUsd > 0) || outTokens == null || priceUsd == null || !(priceUsd > 0)) return null
+  return Math.max(0, (1 - (outTokens * priceUsd) / inUsd) * 100)
 }
 
 /** Slippage allowed for a swap: thin pools move more between quote and landing, so allow more. */

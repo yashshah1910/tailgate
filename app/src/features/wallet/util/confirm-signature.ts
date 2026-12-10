@@ -1,4 +1,4 @@
-import type { Signature } from '@solana/kit'
+import { address, type Signature } from '@solana/kit'
 
 import type { SolanaClient } from '@/features/cluster/data-access/create-solana-client'
 import { txOutcome } from '@/features/wallet/util/tx-outcome'
@@ -68,21 +68,56 @@ export class TxUnknownError extends Error {
   }
 }
 
+/** The wallet history shows no such transaction once its blockhash expired: nothing was spent. */
+export class TxNotSentError extends Error {
+  constructor() {
+    super("Your last tail didn't go out, so nothing was spent. You can tail again.")
+  }
+}
+
 /**
- * For a transaction whose signature we never got back: waits until its blockhash expires, after
- * which it can't land any more, then throws TxUnknownError so the user checks their wallet.
- * Throws TxPendingError if the blockhash is still valid after `maxPolls`.
+ * Waits until the chain passes a blockhash's last valid height, after which a transaction built on
+ * it can no longer land. Throws TxPendingError if it is still valid after `maxPolls`.
  */
 export async function waitForBlockhashExpiry(
   client: SolanaClient,
   lastValidBlockHeight: bigint,
   maxPolls = 80,
   pollMs = 1500,
-): Promise<never> {
+) {
   for (let i = 0; i < maxPolls; i++) {
     const height = await client.rpc.getBlockHeight().send()
-    if (height > lastValidBlockHeight) throw new TxUnknownError()
+    if (height > lastValidBlockHeight) return
     await new Promise((r) => setTimeout(r, pollMs))
   }
   throw new TxPendingError()
+}
+
+interface TokenBalanceRow {
+  mint: string
+  owner?: string
+}
+
+/**
+ * The newest successful transaction `owner` signed since `sinceMs` that touched their `mint`
+ * balance, or null if there is none. Used to find a tail whose signature the app never got back.
+ */
+export async function findTokenTxSince(client: SolanaClient, owner: string, mint: string, sinceMs: number, limit = 10) {
+  const sigs = await client.rpc.getSignaturesForAddress(address(owner), { limit }).send()
+  // A little slack: the record is written a moment before the wallet opens.
+  const recent = sigs.filter((s) => !s.err && s.blockTime != null && Number(s.blockTime) * 1000 >= sinceMs - 10_000)
+  for (const s of recent) {
+    const tx = (await client.rpc
+      .getTransaction(s.signature, {
+        commitment: 'confirmed',
+        encoding: 'jsonParsed',
+        maxSupportedTransactionVersion: 0,
+      })
+      .send()) as unknown as {
+      meta: { preTokenBalances?: TokenBalanceRow[]; postTokenBalances?: TokenBalanceRow[] } | null
+    } | null
+    const rows = [...(tx?.meta?.preTokenBalances ?? []), ...(tx?.meta?.postTokenBalances ?? [])]
+    if (rows.some((b) => b.mint === mint && b.owner === owner)) return String(s.signature)
+  }
+  return null
 }

@@ -21,7 +21,7 @@ export async function assertCanPay(client: SolanaClient, owner: string, payWith:
   }
   if (lamports < SOL_FEE_RESERVE_LAMPORTS)
     throw new Error(`You need about ${fmt(SOL_FEE_RESERVE_LAMPORTS, 9)} SOL for network fees.`)
-  const usdc = await tokenBalance(client, owner, USDC_MINT)
+  const { amount: usdc } = await tokenBalance(client, owner, USDC_MINT)
   if (usdc < inAmount)
     throw new Error(`Not enough USDC: you have $${fmt(usdc, 6)}. Try a smaller amount or pay with SOL.`)
 }
@@ -30,15 +30,23 @@ function fmt(units: bigint, decimals: number) {
   return (Number(units) / 10 ** decimals).toLocaleString('en-US', { maximumFractionDigits: decimals === 6 ? 2 : 4 })
 }
 
-/** All of `owner`'s balance of `mint`, in the token's smallest unit, across its token accounts. */
+/**
+ * All of `owner`'s balance of `mint`, in the token's smallest unit, across its token accounts,
+ * with the mint's decimals as the chain reports them (null when there is no account).
+ */
 export async function tokenBalance(client: SolanaClient, owner: string, mint: string) {
   const { value: accounts } = await client.rpc
     .getTokenAccountsByOwner(address(owner), { mint: address(mint) }, { encoding: 'jsonParsed' })
     .send()
-  return accounts.reduce((sum, a) => {
-    const info = (a.account.data as { parsed?: { info?: { tokenAmount?: { amount?: string } } } }).parsed?.info
-    return sum + BigInt(info?.tokenAmount?.amount ?? '0')
-  }, 0n)
+  let amount = 0n
+  let decimals: number | null = null
+  for (const a of accounts) {
+    const info = (a.account.data as { parsed?: { info?: { tokenAmount?: { amount?: string; decimals?: number } } } })
+      .parsed?.info
+    amount += BigInt(info?.tokenAmount?.amount ?? '0')
+    decimals ??= info?.tokenAmount?.decimals ?? null
+  }
+  return { amount, decimals }
 }
 
 /** Checks a sell can go ahead: enough of the token, and SOL left for fees. */
@@ -46,6 +54,6 @@ export async function assertCanSell(client: SolanaClient, owner: string, mint: s
   const { value: lamports } = await client.rpc.getBalance(address(owner)).send()
   if (lamports < SOL_FEE_RESERVE_LAMPORTS)
     throw new Error(`You need about ${fmt(SOL_FEE_RESERVE_LAMPORTS, 9)} SOL for network fees.`)
-  if ((await tokenBalance(client, owner, mint)) < inAmount)
+  if ((await tokenBalance(client, owner, mint)).amount < inAmount)
     throw new Error('You hold less of this token than when the quote was made. Pull to refresh and try again.')
 }
