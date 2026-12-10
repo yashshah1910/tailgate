@@ -55,11 +55,13 @@ export function FeedScreen() {
       return page
     },
     queryKey: ['feed', active?.id, token],
-    refetchInterval: 60_000,
+    // Every loaded page is reloaded on a refetch: a minute's refresh is for the top of the feed, so
+    // it pauses once someone has scrolled well back (a pull still refreshes everything).
+    refetchInterval: (q) => ((q.state.data?.pages.length ?? 1) > 2 ? false : 60_000),
   })
   // Still on what was saved last time (a cold start, the first refresh not back yet): say so
   // from the start, not only once the retries have given up.
-  const fromSaved = feed.dataUpdatedAt > 0 && feed.dataUpdatedAt === readSnapshot(feedKey)?.at && feed.isFetching
+  const fromSaved = feed.dataUpdatedAt > 0 && !feed.isFetchedAfterMount && feed.isFetching
   // Only a pull shows the spinner; the minute-by-minute background refetch stays silent.
   const [pulling, setPulling] = useState(false)
   const onPull = () => {
