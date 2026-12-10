@@ -1,23 +1,40 @@
 import { describe, expect, it } from 'vitest'
 import { checkKudosTx, kudosMemo, SKR_MINT, type ParsedTx } from '../src/kudos'
 
-function tx(over: { err?: unknown; signer?: string; memo?: string; skr?: boolean } = {}): ParsedTx {
+/** alice tips; bobAta is the SKR account receiving it, owned by `owner` (bob unless overridden). */
+function tx(over: { err?: unknown; signer?: string; memo?: string; skr?: boolean; owner?: string } = {}): ParsedTx {
   const instructions: ParsedTx['transaction']['message']['instructions'] = [
     { program: 'spl-memo', parsed: over.memo ?? kudosMemo('trade1') },
   ]
-  if (over.skr) instructions.push({ program: 'spl-token', parsed: { type: 'transferChecked', info: { mint: SKR_MINT, authority: 'alice' } } })
+  if (over.skr)
+    instructions.push({
+      program: 'spl-token',
+      parsed: { type: 'transferChecked', info: { mint: SKR_MINT, authority: 'alice', destination: 'bobAta' } },
+    })
   return {
-    meta: { err: over.err ?? null },
-    transaction: { message: { accountKeys: [{ pubkey: over.signer ?? 'alice', signer: true }, { pubkey: 'bob', signer: false }], instructions } },
+    meta: { err: over.err ?? null, postTokenBalances: [{ accountIndex: 2, mint: SKR_MINT, owner: over.owner ?? 'bob' }] },
+    transaction: {
+      message: {
+        accountKeys: [
+          { pubkey: over.signer ?? 'alice', signer: true },
+          { pubkey: 'bob', signer: false },
+          { pubkey: 'bobAta', signer: false },
+        ],
+        instructions,
+      },
+    },
   }
 }
 
 describe('checkKudosTx', () => {
-  it('accepts a memo kudos signed by the sender', () => {
-    expect(checkKudosTx(tx(), 'alice', 'bob', 'trade1')).toEqual({ ok: true, skr: false, to: 'bob' })
+  it('accepts a memo kudos signed by the sender, without SKR', () => {
+    expect(checkKudosTx(tx(), 'alice', 'bob', 'trade1')).toEqual({ ok: true, skr: false })
   })
-  it('notices an SKR tip', () => {
-    expect(checkKudosTx(tx({ skr: true }), 'alice', 'bob', 'trade1')).toMatchObject({ ok: true, skr: true })
+  it('counts SKR that reached the trader', () => {
+    expect(checkKudosTx(tx({ skr: true }), 'alice', 'bob', 'trade1')).toEqual({ ok: true, skr: true })
+  })
+  it('does not count SKR sent to someone else', () => {
+    expect(checkKudosTx(tx({ skr: true, owner: 'mallory' }), 'alice', 'bob', 'trade1')).toEqual({ ok: true, skr: false })
   })
   it('rejects failed, foreign or unrelated transactions', () => {
     expect(checkKudosTx(null, 'alice', 'bob', 'trade1').ok).toBe(false)

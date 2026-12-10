@@ -122,13 +122,14 @@ crews.get('/:id/feed', async (c) => {
   const rows = (
     await c.env.DB.prepare(
       `SELECT t.*, k.symbol, k.name AS token_name, k.image_url,
-         (SELECT COUNT(*) FROM kudos WHERE trade_id = t.id) AS kudos
+         (SELECT COUNT(*) FROM kudos WHERE trade_id = t.id AND counted = 1) AS kudos,
+         EXISTS (SELECT 1 FROM kudos WHERE trade_id = t.id AND from_wallet = ?) AS you_gave
        FROM trades t LEFT JOIN tokens k ON k.address = t.token_address
        WHERE t.wallet IN (${wallets.map(() => '?').join(',')}) AND t.block_ts < ?
        ORDER BY t.block_ts DESC LIMIT 40`,
     )
-      .bind(...wallets, before)
-      .all<TradeRow & { symbol: string | null; token_name: string | null; image_url: string | null; kudos: number }>()
+      .bind(c.var.wallet, ...wallets, before)
+      .all<TradeRow & { symbol: string | null; token_name: string | null; image_url: string | null; kudos: number; you_gave: number }>()
   ).results
 
   const prices = rows.length ? await new CoinGecko(c.env).tokenPrices(rows.map((r) => r.token_address)) : {}
@@ -152,6 +153,7 @@ crews.get('/:id/feed', async (c) => {
         at: r.block_ts,
         isAnomalous: r.is_anomalous === 1,
         kudos: r.kudos,
+        youGaveKudos: r.you_gave === 1,
       }
     }),
   })

@@ -10,7 +10,10 @@ interface ParsedInstruction {
 }
 
 export interface ParsedTx {
-  meta: { err: unknown } | null
+  meta: {
+    err: unknown
+    postTokenBalances?: { accountIndex: number; mint: string; owner?: string }[]
+  } | null
   transaction: {
     message: {
       accountKeys: { pubkey: string; signer: boolean }[]
@@ -22,7 +25,7 @@ export interface ParsedTx {
 /**
  * Checks that a confirmed transaction is a kudos from `from` for `tradeId`:
  * it succeeded, `from` signed it, and it carries the kudos memo.
- * Reports whether it also moved SKR to `to`.
+ * Reports whether it also moved SKR into a token account owned by `to`.
  */
 export function checkKudosTx(tx: ParsedTx | null, from: string, to: string, tradeId: string) {
   if (!tx) return { ok: false as const, reason: 'Transaction not found yet.' }
@@ -32,10 +35,16 @@ export function checkKudosTx(tx: ParsedTx | null, from: string, to: string, trad
   const ixs = tx.transaction.message.instructions
   const hasMemo = ixs.some((ix) => ix.program === 'spl-memo' && ix.parsed === kudosMemo(tradeId))
   if (!hasMemo) return { ok: false as const, reason: 'Kudos memo missing.' }
+  // SKR counts only if it landed in a token account owned by the trader.
+  const keys = tx.transaction.message.accountKeys.map((k) => String(k.pubkey))
+  const ownerOf = (account: string | undefined) => {
+    const i = account ? keys.indexOf(account) : -1
+    return tx.meta?.postTokenBalances?.find((b) => b.accountIndex === i && b.mint === SKR_MINT)?.owner
+  }
   const skr = ixs.some((ix) => {
     if (ix.program !== 'spl-token' || typeof ix.parsed !== 'object' || ix.parsed == null) return false
-    const p = ix.parsed as { type?: string; info?: { mint?: string; authority?: string } }
-    return p.type === 'transferChecked' && p.info?.mint === SKR_MINT && p.info.authority === from
+    const p = ix.parsed as { type?: string; info?: { mint?: string; authority?: string; destination?: string } }
+    return p.type === 'transferChecked' && p.info?.mint === SKR_MINT && p.info.authority === from && ownerOf(p.info.destination) === to
   })
-  return { ok: true as const, skr, to }
+  return { ok: true as const, skr }
 }

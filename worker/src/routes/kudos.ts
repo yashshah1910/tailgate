@@ -32,9 +32,21 @@ kudos.post('/', async (c) => {
   const check = checkKudosTx(tx, c.var.wallet, trade.wallet, body.tradeId)
   if (!check.ok) throw new HTTPException(400, { message: check.reason })
 
-  await c.env.DB.prepare('INSERT OR IGNORE INTO kudos (tx_signature, from_wallet, to_wallet, trade_id, created_at) VALUES (?, ?, ?, ?, ?)')
-    .bind(body.signature, c.var.wallet, trade.wallet, body.tradeId, Date.now())
+  // Practice kudos (devnet, or no SKR reached the trader) are recorded but never counted.
+  const counted = body.cluster !== 'devnet' && check.skr
+  if (counted) {
+    const already = await c.env.DB.prepare('SELECT 1 FROM kudos WHERE from_wallet = ? AND trade_id = ? AND counted = 1')
+      .bind(c.var.wallet, body.tradeId)
+      .first()
+    if (already) throw new HTTPException(409, { message: 'You already gave kudos for this trade.' })
+  }
+  await c.env.DB.prepare(
+    'INSERT OR IGNORE INTO kudos (tx_signature, from_wallet, to_wallet, trade_id, created_at, counted) VALUES (?, ?, ?, ?, ?, ?)',
+  )
+    .bind(body.signature, c.var.wallet, trade.wallet, body.tradeId, Date.now(), counted ? 1 : 0)
     .run()
-  const count = await c.env.DB.prepare('SELECT COUNT(*) AS n FROM kudos WHERE trade_id = ?').bind(body.tradeId).first<{ n: number }>()
-  return c.json({ ok: true, skr: check.skr, kudos: count?.n ?? 1 })
+  const count = await c.env.DB.prepare('SELECT COUNT(*) AS n FROM kudos WHERE trade_id = ? AND counted = 1')
+    .bind(body.tradeId)
+    .first<{ n: number }>()
+  return c.json({ ok: true, skr: check.skr, counted, kudos: count?.n ?? 0 })
 })
