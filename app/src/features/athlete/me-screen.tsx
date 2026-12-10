@@ -54,7 +54,7 @@ export function MeScreen() {
             />
             <SettingRow
               icon="globe-outline"
-              onPress={() => router.navigate('/settings')}
+              onPress={() => router.push('/me/network')}
               right={<Ionicons color={BRAND.muted} name="chevron-forward" size={18} />}
               subtitle="Solana cluster and RPC"
               title="Network"

@@ -72,7 +72,6 @@ function AppTabs() {
       <Tabs.Screen name="league" options={tab('League', 'trophy-outline', 'trophy')} />
       <Tabs.Screen name="crews" options={tab('Crews', 'people-outline', 'people')} />
       <Tabs.Screen name="me" options={tab('Me', 'person-circle-outline', 'person-circle')} />
-      <Tabs.Screen name="settings" options={{ href: null, title: 'Settings' }} />
     </Tabs>
   )
 }

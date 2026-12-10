@@ -17,6 +17,8 @@ export function NetworkScreen() {
   const [draft, setDraft] = useState<Record<string, string>>({})
   const [status, setStatus] = useState<{ ok: boolean; text: string } | null>(null)
   const url = draft[selected.id] ?? selected.url
+  // Mainnet is where tailing happens, so it leads the list.
+  const ordered = [...clusters].sort((a, b) => Number(b.id === 'solana:mainnet') - Number(a.id === 'solana:mainnet'))
 
   return (
     <ScrollView contentContainerClassName="gap-4 px-4 pb-10" keyboardShouldPersistTaps="handled">
@@ -25,7 +27,7 @@ export function NetworkScreen() {
       </Text>
 
       <View className="rounded-2xl" style={{ backgroundColor: BRAND.card, borderColor: BRAND.border, borderWidth: 1 }}>
-        {clusters.map((c, i) => {
+        {ordered.map((c, i) => {
           const isActive = c.id === active.id
           return (
             <Pressable
