@@ -26,12 +26,14 @@ export interface Trade {
  * Turns a CoinGecko wallet trade into a buy or sell of one token.
  * Paying SOL/USDC/USDT for a token is a buy of that token; receiving them is a sell.
  * A swap between two non-quote tokens counts as a buy of the token received.
- * Returns null when the trade has no usable USD price.
+ * Returns null for swaps between two quote tokens and trades without a usable USD price.
  */
 export function normalizeTrade(wallet: string, t: WalletTrade): Trade | null {
   const a = t.attributes
   const fromIsQuote = QUOTE_TOKENS.has(a.from_token_address)
   const toIsQuote = QUOTE_TOKENS.has(a.to_token_address)
+  // SOL <-> USDC and similar is moving cash around, not taking a position.
+  if (fromIsQuote && toIsQuote) return null
   const isSell = toIsQuote && !fromIsQuote
 
   const tokenAddress = isSell ? a.from_token_address : a.to_token_address

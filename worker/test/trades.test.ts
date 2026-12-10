@@ -63,6 +63,10 @@ describe('normalizeTrade', () => {
     expect(t.tokenAddress).toBe(BONK)
   })
 
+  it('drops swaps between two quote tokens', () => {
+    expect(normalizeTrade('w', trade({ from_token_address: USDC, to_token_address: SOL }))).toBeNull()
+  })
+
   it('drops trades without a USD price', () => {
     expect(normalizeTrade('w', trade({ price_to_in_usd: null }))).toBeNull()
   })
