@@ -10,7 +10,7 @@ Friends who trade together live in group chats full of PnL screenshots. Screensh
 
 ## Try it in three minutes
 
-1. **Connect and sign** with your Seeker wallet (Mobile Wallet Adapter, one prompt). No crew yet? The Feed opens on _Open Market_, a demo crew of public wallets making real trades.
+1. **Connect and sign** with your Seeker wallet (Mobile Wallet Adapter, one prompt). No crew yet? The Feed opens on _Open Market_, a demo crew of public wallets making real trades, with _Your first three plays_ on top: tail a buy, see if it paid, check the league. Each play ticks itself when you've done it.
 2. **Tail a fresh buy**: tap _Tail this buy_ on a demo trader's card, check the safety strip, review the Jupiter quote and sign. Buys that ran 30% past their price, or that the trader already got out of, say so instead of offering a tail.
 3. **See it scored on Me** under _Did tailing pay?_: your result against the trader's own, and your record copying each trader.
 4. **Get told when they're out.** When that trader sells at least half, you get a push and a red banner on the Feed: _The Closer sold SCAT_. Tap it to sell too (scored as a tail of their sell) or _Keep holding_.
@@ -19,6 +19,7 @@ Friends who trade together live in group chats full of PnL screenshots. Screensh
 
 - **Did tailing pay?** Every copy you make is scored: a round trip at your own sale, an open position at CoinGecko's live price, always next to the trader's own result. Each trader you've copied gets a record ("You've tailed them 4 times: 3 paid, +11% on average"), on Me and on their card. Copying becomes a choice with a track record, not a reflex.
 - **Told when they're out.** A trader is out of a buy once they've sold at least half of everything they bought since; a trim isn't an exit. Then whoever tailed that buy gets one push (per tail, however many chunks they sell in) and an in-app banner that works without push. Buys already exited show "They sold 5 min later" and the trader's round trip instead of a Tail button.
+- **Round trips, told once.** When a trader sells their way out of a buy, the buy and the sale become one card: in at one price, out at another, and what they made. Who tailed the buy carries over.
 - **Automatic feed.** Every swap your crewmates make on Solana appears in the crew feed within minutes, priced by CoinGecko. Nobody posts anything, so nobody can pick only their wins.
 - **Scouts: useful on day one, alone.** Follow any Solana wallet or `.skr` name you rate, no invite needed, or a verified athlete straight from the Seeker League. Their swaps land in your feed and weekly table like a crewmate's, so you can tail them before a single friend joins. The form suggests winning traders buying today's trending tokens: net buyers from CoinGecko's pool trades, kept only if their wallet PnL shows realized profit. Tap one to see their card (profit, best and worst calls, holdings) before you scout them. Someone with no crew yet sees the top three on the Feed itself: one tap scouts all three into a crew of their own, and the feed fills with their real trades. A crew scouts up to 10 wallets. Scouted Seekers on the public board show in percentages only. Other Tailgate athletes can't be followed: a scout row for one stays on the roster but never shows their trades, notes, name or badge, and looks like any public wallet that hasn't traded, so scouting can't be used to find out who uses Tailgate.
 - **One Seeker, one athlete.** Sign-in checks the wallet for a Seeker Genesis Token on the server. The token's mint is the athlete's identity, so the Seeker League can't be farmed with side wallets. Wallets without one join crews as guests.
@@ -29,7 +30,9 @@ Friends who trade together live in group chats full of PnL screenshots. Screensh
 - **Kudos in SKR.** A real transaction: a memo naming the trade plus 1 SKR to the trader on mainnet. The API counts it only after checking it on chain.
 - **Seeker League and Pulse.** A global table of verified athletes. Pulse shows what verified Seeker owners bought and sold in the last 24 hours (counts of people, never amounts, and only once three or more traded a token), plus what's trending across Solana.
 - **Tokenized stocks done right.** xStocks tokens are recognised from the chain (Token-2022 mint whose mint and freeze authorities are both the issuer's), so the issuer's normal controls aren't shown as rug flags. Token-2022 extensions that can move, block or tax tokens are flagged on every other token.
+- **Share my scoreboard.** Your tail record goes out as a message, in percentages only ("3 of my 4 tails paid, +12.5% on average; the traders I copied made +9%"), with an invite to your crew.
 - **Share my week.** One tap sends your place and return (never dollars) with your crew's invite link. The link's page and preview show that snapshot, so the brag is the invite.
+- **Works through an outage.** The last crew list and feed you saw are kept on the phone (never your session token), so a cold start with the server unreachable still opens on your feed, marked with how old it is.
 - **Privacy.** Crews are private and invite-only. A %-only mode hides your dollar amounts from crewmates.
 
 ## How the CoinGecko API is used
