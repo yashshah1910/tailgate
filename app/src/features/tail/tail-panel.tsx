@@ -23,20 +23,14 @@ import {
   signingTail,
   slippageBps,
   estimatedImpactPct,
+  impactLine,
+  resultWord,
   tailMode,
   walletSentNothing,
 } from '@/features/tail/tail-rules'
 import { buyBlock, CONFIRM_IMPACT_PCT, safetyFlags, UNVETTED_POOL_USD } from '@/features/token/safety'
-import {
-  confirmSignature,
-  TxExpiredError,
-  TxFailedError,
-  TxPendingError,
-  findTokenTxSince,
-  TxNotSentError,
-  TxUnknownError,
-  waitForBlockhashExpiry,
-} from '@/features/wallet/util/confirm-signature'
+import { settleTail } from '@/features/tail/settle-tail'
+import { TxNotSentError, TxPendingError, TxUnknownError } from '@/features/wallet/util/confirm-signature'
 import { formatError } from '@/features/wallet/util/format-error'
 
 const AMOUNTS = [5, 10, 25, 50]
@@ -181,37 +175,11 @@ export function TailPanel({
   }, [])
 
   /** Waits for a sent swap to land or provably drop. Only then may the user tail again. */
-  async function settle(sent: PendingTail) {
-    try {
-      if (!sent.signature) {
-        // We never got the signature back. Once the blockhash expires nothing more can land, so
-        // the wallet's own history says whether it went out.
-        await waitForBlockhashExpiry(client, BigInt(sent.lastValidBlockHeight))
-        const found =
-          sent.owner && sent.minSlot
-            ? await findTokenTxSince(client, sent.owner, sheet.address, BigInt(sent.minSlot)).catch(() => undefined)
-            : undefined
-        clearPendingTail(sheet.address)
-        setInFlight(null)
-        if (found) return { mode: sent.mode, signature: found, tradeId: sent.tradeId }
-        throw found === null ? new TxNotSentError() : new TxUnknownError()
-      }
-      await confirmSignature(client, sent.signature, BigInt(sent.lastValidBlockHeight))
-    } catch (err) {
-      if (
-        err instanceof TxFailedError ||
-        err instanceof TxExpiredError ||
-        err instanceof TxUnknownError ||
-        err instanceof TxNotSentError
-      ) {
-        clearPendingTail(sheet.address)
-        setInFlight(null)
-      }
-      throw err
-    }
-    clearPendingTail(sheet.address)
-    setInFlight(null)
-    return { mode: sent.mode, signature: sent.signature, tradeId: sent.tradeId }
+  function settle(sent: PendingTail) {
+    return settleTail(client, sheet.address, sent, () => {
+      clearPendingTail(sheet.address)
+      setInFlight(null)
+    })
   }
   const done = tail.data ?? resume.data
   const settleError = [tail.error, resume.error].find((e) => e instanceof TxPendingError)
@@ -498,17 +466,4 @@ function guessDecimals(
   const tokens = inUsd / sheet.priceUsd
   if (!(tokens > 0)) return null
   return Math.round(Math.log10(Number(quote.outAmount) / tokens))
-}
-
-/** The result line's first word, from what the swap did rather than what the panel shows now. */
-function resultWord(did: 'buy' | 'sell' | null | undefined, side: 'buy' | 'sell') {
-  if (did === 'sell') return 'Sold.'
-  if (did === 'buy' && side === 'sell') return 'Bought.'
-  return 'Tailed.'
-}
-
-/** Jupiter's own impact figure, plus the market-price estimate only when it says something more. */
-function impactLine(quoted: number | null, felt: number | null, slippageBps: number) {
-  const base = `Price impact ${quoted != null ? `${quoted.toFixed(2)}%` : '—'}, max slippage ${slippageBps / 100}%`
-  return felt != null && felt > (quoted ?? 0) + 2 ? `${base}. About ${felt.toFixed(0)}% above CoinGecko's price.` : base
 }

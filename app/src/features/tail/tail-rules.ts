@@ -116,3 +116,16 @@ export function slippageBps(poolUsd: number | null | undefined) {
   if (poolUsd < 500_000) return 150
   return 100
 }
+
+/** The result line's first word, from what the swap did rather than what the panel shows now. */
+export function resultWord(did: 'buy' | 'sell' | null | undefined, side: 'buy' | 'sell') {
+  if (did === 'sell') return 'Sold.'
+  if (did === 'buy' && side === 'sell') return 'Bought.'
+  return 'Tailed.'
+}
+
+/** Jupiter's own impact figure, plus the market-price estimate only when it says something more. */
+export function impactLine(quoted: number | null, felt: number | null, slippageBps: number) {
+  const base = `Price impact ${quoted != null ? `${quoted.toFixed(2)}%` : '—'}, max slippage ${slippageBps / 100}%`
+  return felt != null && felt > (quoted ?? 0) + 2 ? `${base}. About ${felt.toFixed(0)}% above CoinGecko's price.` : base
+}
