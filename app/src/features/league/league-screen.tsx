@@ -412,7 +412,7 @@ function TrendingTable({ tokens }: { tokens: TrendingToken[] }) {
   const router = useRouter()
   if (!tokens.length) return null
   return (
-    <Table caption="Each token's top pool, last 24 hours" title="Trending on Solana">
+    <Table caption="Top pool, 24 hours" title="Trending on Solana">
       {tokens.map((t, i) => {
         const symbol = displaySymbol(t.symbol) ?? t.address.slice(0, 4)
         const up = (t.change24hPct ?? 0) >= 0
