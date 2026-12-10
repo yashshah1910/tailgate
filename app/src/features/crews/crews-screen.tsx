@@ -1,10 +1,10 @@
 import Ionicons from '@/features/ui/ionicons'
-import { useMutation, useQueryClient } from '@tanstack/react-query'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router'
 import { useCallback, useState } from 'react'
 import { Pressable, ScrollView, Text, TextInput, View } from 'react-native'
 
-import { apiFetch } from '@/features/api/api-client'
+import { ApiError, apiFetch } from '@/features/api/api-client'
 import { parseInviteCode, takePendingInvite } from '@/features/crews/pending-invite'
 import { useActiveCrew } from '@/features/crews/use-crews'
 import { useRequiredSession } from '@/features/session/session-provider'
@@ -45,6 +45,18 @@ export function CrewsScreen() {
       void onJoined(c.id)
     },
   })
+  // Name the crew before joining, so a code typo or a stale invite shows up before the tap.
+  const preview = useQuery({
+    enabled: code.length === 6,
+    queryFn: () =>
+      apiFetch<{ id: string; name: string; members: number; joined: boolean; full: boolean }>(
+        `/crews/preview?code=${code}`,
+        { token },
+      ),
+    queryKey: ['crew-preview', code],
+    retry: false,
+  })
+  const notFound = preview.error instanceof ApiError && preview.error.status === 404
   const join = useMutation({
     mutationFn: () => apiFetch<{ id: string }>('/crews/join', { body: { code: code.trim() }, token }),
     onSuccess: (c) => {
@@ -153,13 +165,38 @@ export function CrewsScreen() {
           }}
           value={code}
         />
-        <ActionButton
-          disabled={code.length < 6}
-          label="Join crew"
-          loading={join.isPending}
-          onPress={() => join.mutate()}
-          variant={code.length < 6 ? 'secondary' : 'primary'}
-        />
+        {code.length === 6 && preview.data ? (
+          <View className="flex-row items-center gap-3">
+            <CrewCrest id={preview.data.id} name={preview.data.name} size={36} />
+            <View className="flex-1">
+              <Text className="font-semibold" numberOfLines={1} style={{ color: BRAND.chalk }}>
+                {preview.data.name}
+              </Text>
+              <Text className="text-xs" style={{ color: BRAND.muted }}>
+                {preview.data.joined
+                  ? "You're already in this crew."
+                  : preview.data.full
+                    ? 'This crew is full.'
+                    : `${preview.data.members} ${preview.data.members === 1 ? 'athlete' : 'athletes'}`}
+              </Text>
+            </View>
+          </View>
+        ) : code.length === 6 && notFound ? (
+          <Text className="text-sm" style={{ color: BRAND.warn }}>
+            No crew has that code. Check it with whoever sent it.
+          </Text>
+        ) : null}
+        {preview.data?.joined ? (
+          <ActionButton label="Open crew" onPress={() => void onJoined(preview.data!.id)} />
+        ) : (
+          <ActionButton
+            disabled={code.length < 6 || notFound || !!preview.data?.full}
+            label={preview.data ? `Join ${preview.data.name}` : 'Join crew'}
+            loading={join.isPending}
+            onPress={() => join.mutate()}
+            variant={code.length < 6 || notFound ? 'secondary' : 'primary'}
+          />
+        )}
         {join.error ? (
           <Text className="text-sm" style={{ color: BRAND.down }}>
             {formatError(join.error)}

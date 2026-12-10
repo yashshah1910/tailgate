@@ -4,7 +4,7 @@ import { Stack, useRouter } from 'expo-router'
 import { inviteLink } from '@/features/crews/pending-invite'
 import { Alert, Pressable, ScrollView, Share, Text, View } from 'react-native'
 
-import { apiFetch } from '@/features/api/api-client'
+import { API_URL, apiFetch } from '@/features/api/api-client'
 import { useCrew } from '@/features/crews/use-crews'
 import { useRequiredSession } from '@/features/session/session-provider'
 import { BRAND } from '@/features/ui/brand'
@@ -80,7 +80,7 @@ export function CrewDetailScreen({ id }: { id: string }) {
               onPress={() => {
                 const code = c.inviteCode ?? ''
                 void Share.share({
-                  message: `Join my crew "${c.name}" on Tailgate: our real trades, straight from the chain.\n\nOpen ${inviteLink(code)} or enter code ${code} in Crews.`,
+                  message: `Join my crew "${c.name}" on Tailgate: our real trades, straight from the chain.\n\nOpen ${inviteLink(code, API_URL)} or enter code ${code} in Crews.`,
                 })
               }}
               size="sm"
