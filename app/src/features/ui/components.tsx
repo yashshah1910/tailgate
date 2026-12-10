@@ -2,7 +2,7 @@ import Ionicons from '@/features/ui/ionicons'
 import { Spinner } from 'heroui-native/spinner'
 import { type ReactNode, useState } from 'react'
 import { Image, Pressable, Text, type TextStyle, View } from 'react-native'
-import Svg, { Line, Path } from 'react-native-svg'
+import Svg, { Path } from 'react-native-svg'
 
 import { BRAND, FONT, JERSEYS } from '@/features/ui/brand'
 import { formatPct, shortAddress, spokenPct } from '@/features/ui/format'
@@ -306,11 +306,14 @@ export function AthleteName({
   wallet,
   verified,
   className = '',
+  color = BRAND.ink,
 }: {
   name: string | null
   wallet: string
   verified: boolean
   className?: string
+  /** Text colour; the scoreboard sets its own. */
+  color?: string
 }) {
   return (
     <View
@@ -318,7 +321,7 @@ export function AthleteName({
       accessible
       className="shrink flex-row items-center gap-1"
     >
-      <Text className={`shrink font-semibold ${className}`} numberOfLines={1} style={{ color: BRAND.ink }}>
+      <Text className={`shrink font-semibold ${className}`} numberOfLines={1} style={{ color }}>
         {name ?? shortAddress(wallet)}
       </Text>
       {verified ? <Ionicons color={BRAND.accent} name="checkmark-circle" size={14} /> : null}

@@ -29,6 +29,8 @@ export const BRAND = {
   boardText: '#F2F3F5',
   boardDim: '#8B91A0',
   boardLamp: '#FFB020',
+  boardUp: '#3DDC97',
+  boardDown: '#FF6B5E',
 } as const
 
 /** Big Shoulders Display: condensed stadium-signage type for scores, ranks, names and titles. */
