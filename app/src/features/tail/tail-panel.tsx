@@ -67,9 +67,12 @@ export function TailPanel({
   side = 'buy',
   tradeId,
   note,
+  guide = false,
 }: {
   sheet: TokenSheet
   side?: 'buy' | 'sell'
+  /** Opened from the first-run guide's "Show me one": the panel says which step this is. */
+  guide?: boolean
   /** The crewmate's trade being followed, so the feed can show who tailed it. */
   tradeId?: string
   /** Why a move opened from the feed is a plain trade here rather than a tail. */
@@ -377,6 +380,26 @@ export function TailPanel({
   return (
     <View className="gap-3">
       <SectionTitle>{title}</SectionTitle>
+      {guide && tradeId && !done && !note ? (
+        <View
+          accessibilityLabel="Step 1 of 3. Check the quote, then tail it and sign in your wallet."
+          accessible
+          className="flex-row items-center gap-2 rounded-xl px-3 py-2"
+          style={{ backgroundColor: BRAND.accentSoft }}
+        >
+          <View
+            className="items-center justify-center"
+            style={{ backgroundColor: BRAND.accent, borderRadius: 11, height: 22, width: 22 }}
+          >
+            <Text className="text-xs font-bold" style={{ color: BRAND.onAccent }}>
+              1
+            </Text>
+          </View>
+          <Text className="flex-1 text-sm leading-5" style={{ color: BRAND.ink }}>
+            Check the quote, then tail it and sign in your wallet.
+          </Text>
+        </View>
+      ) : null}
       {note ? (
         <View className="flex-row gap-2 rounded-xl px-3 py-2" style={{ backgroundColor: BRAND.warnSoft }}>
           <Ionicons color={BRAND.warn} name="information-circle-outline" size={18} />
@@ -536,7 +559,7 @@ export function TailPanel({
             {done.tradeId && counted !== 'no' ? (
               <ActionButton
                 icon="stats-chart-outline"
-                label="See how it does"
+                label={guide ? 'Next: see if it paid' : 'See how it does'}
                 onPress={() => router.navigate('/me')}
                 size="sm"
               />

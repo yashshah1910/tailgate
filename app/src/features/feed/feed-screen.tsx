@@ -63,7 +63,7 @@ export function FeedScreen() {
   // Why a move opens as a plain trade, when it does: the sheet says which.
   // Read once here: the compiler would otherwise read active.id ahead of the null check below.
   const crewId = active?.id
-  const openTrade = (item: FeedItem, kind?: 'tail' | 'moved' | 'out' | null) =>
+  const openTrade = (item: FeedItem, kind?: 'tail' | 'moved' | 'out' | null, guide = false) =>
     router.push({
       params: {
         at: String(item.at),
@@ -74,11 +74,14 @@ export function FeedScreen() {
         side: item.side,
         trade: item.id,
         ...(kind === 'moved' ? { moved: '1' } : kind === 'out' ? { out: '1' } : {}),
+        ...(guide ? { guide: '1' } : {}),
       },
       pathname: '/token/[mint]',
     })
   // The newest buy you could copy at its price now: what "Show me one" opens.
   const tailable = items.find((i) => i.athlete.wallet !== me.wallet && scoutChip(i) === 'tail')
+  // Nothing to copy here right now: the demo crew trades all day, so the guide offers it instead.
+  const demo = (crews.data ?? []).find((c) => c.isDemo && c.id !== crewId)
 
   if (crews.isLoading) return <Loading />
   if (crews.error) return <ErrorState error={crews.error} onRetry={() => crews.refetch()} />
@@ -121,7 +124,10 @@ export function FeedScreen() {
             <Kickoff
               demoCrew={active.isDemo ? active.name : undefined}
               onDismiss={() => markKickoff(me.wallet, 'dismissed')}
-              onTail={tailable ? () => openTrade(tailable, 'tail') : undefined}
+              elsewhere={
+                !tailable && demo && !feed.isLoading ? { name: demo.name, open: () => setActive(demo.id) } : undefined
+              }
+              onTail={tailable ? () => openTrade(tailable, 'tail', true) : undefined}
               state={kickoff}
             />
           ) : null}

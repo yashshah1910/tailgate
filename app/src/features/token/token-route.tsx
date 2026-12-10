@@ -9,7 +9,7 @@ import { timeAgo } from '@/features/ui/format'
 
 /** The token screen as a route: shared by the feed and Me stacks. */
 export function TokenRoute() {
-  const { mint, crew, side, trade, at, moved, out, price, exit } = useLocalSearchParams<{
+  const { mint, crew, side, trade, at, moved, out, price, exit, guide } = useLocalSearchParams<{
     mint: string
     crew?: string
     side?: string
@@ -24,6 +24,8 @@ export function TokenRoute() {
     price?: string
     /** Opened from a trader's exit you're holding through: the screen reads as a sale. */
     exit?: string
+    /** Opened from the first-run guide's "Show me one". */
+    guide?: string
   }>()
   const candidate = trade && at && !moved && !out && canTail(Number(at)) ? trade : undefined
   // Why this move, opened from the feed, can't be tailed: shown above the panel so a plain buy
@@ -70,6 +72,7 @@ export function TokenRoute() {
       mint={mint}
       tailButton={(sheet) => (
         <TailPanel
+          guide={guide === '1'}
           note={decide(sheet).reason}
           sheet={sheet}
           side={side === 'sell' ? 'sell' : 'buy'}

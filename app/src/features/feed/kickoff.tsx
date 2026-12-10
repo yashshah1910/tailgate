@@ -30,7 +30,7 @@ const PLAYS: Record<
 > = {
   tail: {
     icon: 'copy-outline',
-    body: 'Copy a trader’s buy at their price, routed by Jupiter. You sign it in your wallet.',
+    body: 'Copy a trader’s buy while it’s still near their price, routed by Jupiter. You sign it in your wallet.',
     cta: 'Show me one',
     title: 'Tail a buy',
   },
@@ -55,12 +55,15 @@ const PLAYS: Record<
 export function Kickoff({
   state,
   onTail,
+  elsewhere,
   demoCrew,
   onDismiss,
 }: {
   state: ReturnType<typeof kickoffState>
   /** Opens a buy you can tail now; absent when nothing in the feed is close to its price. */
   onTail?: () => void
+  /** With nothing to tail here: another feed (the demo crew) that has moves to copy. */
+  elsewhere?: { name: string; open: () => void }
   /** The demo crew's name, when that's what you're watching. */
   demoCrew?: string
   onDismiss: () => void
@@ -69,33 +72,38 @@ export function Kickoff({
   const go: Record<KickoffPlay, (() => void) | undefined> = {
     league: () => router.navigate('/league'),
     scored: () => router.navigate('/me'),
-    tail: onTail,
+    tail: onTail ?? elsewhere?.open,
   }
 
   if (!state.next) {
     // All three done: one line on what happens next, then out of the way for good.
     return (
       <Animated.View
-        className="mx-3 mb-3 flex-row items-center gap-3 p-4"
+        className="mx-3 mb-3 gap-3 p-4"
         entering={ZoomIn.springify().damping(16)}
         exiting={FadeOut}
         style={{ backgroundColor: BRAND.stock, borderRadius: 12 }}
       >
-        <View
-          className="items-center justify-center"
-          style={{ backgroundColor: BRAND.up, borderRadius: 16, height: 32, width: 32 }}
-        >
-          <Ionicons color="#FFFFFF" name="checkmark" size={20} />
+        <View className="flex-row items-center gap-3">
+          <View
+            className="items-center justify-center"
+            style={{ backgroundColor: BRAND.up, borderRadius: 16, height: 32, width: 32 }}
+          >
+            <Ionicons color="#FFFFFF" name="checkmark" size={20} />
+          </View>
+          <View className="flex-1">
+            <Display size={20} weight="black">
+              You’re set
+            </Display>
+            <Text className="text-sm leading-5" style={{ color: BRAND.graphite }}>
+              When a trader you tailed sells, this shows up right here.
+            </Text>
+          </View>
         </View>
-        <View className="flex-1">
-          <Display size={20} weight="black">
-            You’re set
-          </Display>
-          <Text className="text-sm leading-5" style={{ color: BRAND.graphite }}>
-            When a trader you tailed sells, the Final whistle shows up right here.
-          </Text>
+        <WhistleSample />
+        <View className="flex-row">
+          <ActionButton label="Done" onPress={onDismiss} size="sm" variant="secondary" />
         </View>
-        <ActionButton label="Done" onPress={onDismiss} size="sm" variant="secondary" />
       </Animated.View>
     )
   }
@@ -184,15 +192,22 @@ export function Kickoff({
               {current ? (
                 <View className="gap-3 pt-1">
                   <Text className="text-sm leading-5" style={{ color: BRAND.graphite }}>
-                    {play === 'tail' && !action
-                      ? 'Nothing in this feed is close to its buy price right now. New moves show up as they trade.'
-                      : play === 'tail' && demoCrew
-                        ? `${p.body} These are ${demoCrew}’s real trades.`
-                        : p.body}
+                    {play === 'tail' && !onTail && elsewhere
+                      ? `Nothing here is near its buy price right now. ${elsewhere.name} trades all day: tail one of theirs.`
+                      : play === 'tail' && !action
+                        ? 'Nothing in this feed is close to its buy price right now. New moves show up as they trade.'
+                        : play === 'tail' && demoCrew
+                          ? `${p.body} These are ${demoCrew}’s real trades.`
+                          : p.body}
                   </Text>
                   {action ? (
                     <View className="flex-row">
-                      <ActionButton icon={p.icon} label={p.cta} onPress={action} size="sm" />
+                      <ActionButton
+                        icon={play === 'tail' && !onTail ? 'swap-horizontal' : p.icon}
+                        label={play === 'tail' && !onTail && elsewhere ? `Watch ${elsewhere.name}` : p.cta}
+                        onPress={action}
+                        size="sm"
+                      />
                     </View>
                   ) : null}
                 </View>
@@ -202,5 +217,58 @@ export function Kickoff({
         )
       })}
     </Animated.View>
+  )
+}
+
+/**
+ * What the Final whistle looks like, drawn small and marked as a sample: the payoff of tailing is
+ * being told when they get out, and a first run shouldn't end on a sentence about it.
+ */
+function WhistleSample() {
+  return (
+    <View
+      accessibilityLabel="Sample: Final whistle. The trader is out of the token. Them at the exit, plus 24 percent. You so far, plus 19 percent. Sell too, or keep holding."
+      accessible
+      className="gap-2 rounded-xl p-3"
+      style={{ backgroundColor: BRAND.board }}
+    >
+      <View className="flex-row items-center gap-2">
+        <View style={{ backgroundColor: BRAND.boardLamp, borderRadius: 3, height: 6, width: 6 }} />
+        <Display color={BRAND.boardLamp} size={13} weight="bold">
+          Final whistle
+        </Display>
+        <View className="flex-1" />
+        <Text className="text-xs" style={{ color: BRAND.boardDim }}>
+          Sample
+        </Text>
+      </View>
+      <Display color={BRAND.boardText} size={20} weight="black">
+        Keen Comet is out of BONK
+      </Display>
+      <View className="flex-row items-end gap-4">
+        <View>
+          <Text className="text-xs" style={{ color: BRAND.boardDim }}>
+            Them, at the exit
+          </Text>
+          <Display color={BRAND.boardUp} size={24} weight="black">
+            +24%
+          </Display>
+        </View>
+        <View>
+          <Text className="text-xs" style={{ color: BRAND.boardDim }}>
+            You, so far
+          </Text>
+          <Display color={BRAND.boardUp} size={24} weight="black">
+            +19%
+          </Display>
+        </View>
+        <View className="flex-1" />
+        <View className="rounded-lg px-3 py-1.5" style={{ backgroundColor: BRAND.accent }}>
+          <Display color={BRAND.onAccent} size={15} weight="bold">
+            Sell too
+          </Display>
+        </View>
+      </View>
+    </View>
   )
 }
