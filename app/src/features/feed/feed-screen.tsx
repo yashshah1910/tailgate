@@ -1,7 +1,7 @@
 import { useInfiniteQuery } from '@tanstack/react-query'
 import Ionicons from '@expo/vector-icons/Ionicons'
 import { useRouter } from 'expo-router'
-import { useMemo } from 'react'
+import { useMemo, useState } from 'react'
 import { FlatList, Pressable, RefreshControl, Text, View } from 'react-native'
 
 import { apiFetch } from '@/features/api/api-client'
@@ -23,14 +23,28 @@ export function FeedScreen() {
 
   const feed = useInfiniteQuery({
     enabled: !!active,
-    getNextPageParam: (last: { items: FeedItem[] }) =>
-      last.items.length < 40 ? undefined : last.items[last.items.length - 1]?.at,
-    initialPageParam: undefined as number | undefined,
+    getNextPageParam: (last: { items: FeedItem[] }) => {
+      const tail = last.items[last.items.length - 1]
+      // (time, id) cursor, so trades sharing a timestamp across a page break are not skipped.
+      return last.items.length < 40 || !tail ? undefined : `${tail.at}:${tail.id}`
+    },
+    initialPageParam: undefined as string | undefined,
+    // Background refetches reload every loaded page, so keep at most five.
+    maxPages: 5,
     queryFn: ({ pageParam }) =>
-      apiFetch<{ items: FeedItem[] }>(`/crews/${active!.id}/feed${pageParam ? `?before=${pageParam}` : ''}`, { token }),
+      apiFetch<{ items: FeedItem[] }>(
+        `/crews/${active!.id}/feed${pageParam ? `?before=${encodeURIComponent(pageParam)}` : ''}`,
+        { token },
+      ),
     queryKey: ['feed', active?.id, token],
     refetchInterval: 60_000,
   })
+  // Only a pull shows the spinner; the minute-by-minute background refetch stays silent.
+  const [pulling, setPulling] = useState(false)
+  const onPull = () => {
+    setPulling(true)
+    void feed.refetch().finally(() => setPulling(false))
+  }
 
   const items = useMemo(() => groupFeed(feed.data?.pages.flatMap((p) => p.items) ?? []), [feed.data])
 
@@ -90,7 +104,7 @@ export function FeedScreen() {
         if (feed.hasNextPage && !feed.isFetchingNextPage) void feed.fetchNextPage()
       }}
       refreshControl={
-        <RefreshControl onRefresh={() => void feed.refetch()} refreshing={feed.isRefetching} tintColor={BRAND.accent} />
+        <RefreshControl onRefresh={onPull} refreshing={pulling} tintColor={BRAND.accent} />
       }
       renderItem={({ item }) => (
         <FeedCard
