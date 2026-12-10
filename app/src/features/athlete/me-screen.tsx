@@ -71,7 +71,7 @@ export function MeScreen() {
                 title="Appear in the Seeker League"
               />
             ) : null}
-            {push.data === 'unavailable' ? null : (
+            {
               <SettingRow
                 icon="notifications-outline"
                 onPress={push.data === 'denied' ? () => void Linking.openSettings() : undefined}
@@ -82,14 +82,16 @@ export function MeScreen() {
                 }
                 subtitle={
                   push.data === 'on'
-                    ? "On. You'll hear when a crewmate trades."
+                    ? "On. You'll hear when a crewmate trades, and when a trader you tailed sells."
                     : push.data === 'denied'
                       ? 'Off. Tap to allow them in system settings.'
-                      : 'Checking…'
+                      : push.data === 'unavailable'
+                        ? "Not on this build. When a trader you tailed sells, it's on your Feed and here instead."
+                        : 'Checking…'
                 }
-                title="Crew trade notifications"
+                title="Trade and exit alerts"
               />
-            )}
+            }
             <SettingRow
               icon="globe-outline"
               onPress={() => router.push('/me/network')}
