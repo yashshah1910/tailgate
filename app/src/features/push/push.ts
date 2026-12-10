@@ -71,10 +71,14 @@ export async function registerForPush(sessionToken: string): Promise<PushStatus>
 
 /** Where a notification about a crewmate's trade should open. */
 export function routeForNotification(data: unknown) {
-  const d = data as { token?: unknown; crewId?: unknown } | undefined
+  const d = data as { token?: unknown; crewId?: unknown; side?: unknown } | undefined
   if (typeof d?.token !== 'string') return null
   return {
-    params: { mint: d.token, ...(typeof d.crewId === 'string' ? { crew: d.crewId } : {}) },
+    params: {
+      mint: d.token,
+      ...(typeof d.crewId === 'string' ? { crew: d.crewId } : {}),
+      ...(d.side === 'sell' ? { side: 'sell' } : {}),
+    },
     pathname: '/token/[mint]' as const,
   }
 }

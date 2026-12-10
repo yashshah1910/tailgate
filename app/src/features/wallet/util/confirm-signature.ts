@@ -34,6 +34,7 @@ export async function confirmSignature(
   signature: string,
   lastValidBlockHeight: bigint | null = null,
   maxPolls = 80,
+  pollMs = 1500,
 ) {
   for (let i = 0; i < maxPolls; i++) {
     const { value } = await client.rpc
@@ -53,7 +54,35 @@ export async function confirmSignature(
       if (final === 'failed') throw new TxFailedError()
       throw new TxExpiredError()
     }
-    await new Promise((r) => setTimeout(r, 1500))
+    await new Promise((r) => setTimeout(r, pollMs))
+  }
+  throw new TxPendingError()
+}
+
+/** We don't know whether a transaction was sent (the app lost track mid-wallet). */
+export class TxUnknownError extends Error {
+  constructor() {
+    super(
+      "Tailgate lost track of your last tail while your wallet was open. It may have gone through: check your wallet's activity before tailing again.",
+    )
+  }
+}
+
+/**
+ * For a transaction whose signature we never got back: waits until its blockhash expires, after
+ * which it can't land any more, then throws TxUnknownError so the user checks their wallet.
+ * Throws TxPendingError if the blockhash is still valid after `maxPolls`.
+ */
+export async function waitForBlockhashExpiry(
+  client: SolanaClient,
+  lastValidBlockHeight: bigint,
+  maxPolls = 80,
+  pollMs = 1500,
+): Promise<never> {
+  for (let i = 0; i < maxPolls; i++) {
+    const height = await client.rpc.getBlockHeight().send()
+    if (height > lastValidBlockHeight) throw new TxUnknownError()
+    await new Promise((r) => setTimeout(r, pollMs))
   }
   throw new TxPendingError()
 }

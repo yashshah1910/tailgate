@@ -21,17 +21,31 @@ export async function assertCanPay(client: SolanaClient, owner: string, payWith:
   }
   if (lamports < SOL_FEE_RESERVE_LAMPORTS)
     throw new Error(`You need about ${fmt(SOL_FEE_RESERVE_LAMPORTS, 9)} SOL for network fees.`)
-  const { value: accounts } = await client.rpc
-    .getTokenAccountsByOwner(address(owner), { mint: address(USDC_MINT) }, { encoding: 'jsonParsed' })
-    .send()
-  const usdc = accounts.reduce((sum, a) => {
-    const info = (a.account.data as { parsed?: { info?: { tokenAmount?: { amount?: string } } } }).parsed?.info
-    return sum + BigInt(info?.tokenAmount?.amount ?? '0')
-  }, 0n)
+  const usdc = await tokenBalance(client, owner, USDC_MINT)
   if (usdc < inAmount)
     throw new Error(`Not enough USDC: you have $${fmt(usdc, 6)}. Try a smaller amount or pay with SOL.`)
 }
 
 function fmt(units: bigint, decimals: number) {
   return (Number(units) / 10 ** decimals).toLocaleString('en-US', { maximumFractionDigits: decimals === 6 ? 2 : 4 })
+}
+
+/** All of `owner`'s balance of `mint`, in the token's smallest unit, across its token accounts. */
+export async function tokenBalance(client: SolanaClient, owner: string, mint: string) {
+  const { value: accounts } = await client.rpc
+    .getTokenAccountsByOwner(address(owner), { mint: address(mint) }, { encoding: 'jsonParsed' })
+    .send()
+  return accounts.reduce((sum, a) => {
+    const info = (a.account.data as { parsed?: { info?: { tokenAmount?: { amount?: string } } } }).parsed?.info
+    return sum + BigInt(info?.tokenAmount?.amount ?? '0')
+  }, 0n)
+}
+
+/** Checks a sell can go ahead: enough of the token, and SOL left for fees. */
+export async function assertCanSell(client: SolanaClient, owner: string, mint: string, inAmount: bigint) {
+  const { value: lamports } = await client.rpc.getBalance(address(owner)).send()
+  if (lamports < SOL_FEE_RESERVE_LAMPORTS)
+    throw new Error(`You need about ${fmt(SOL_FEE_RESERVE_LAMPORTS, 9)} SOL for network fees.`)
+  if ((await tokenBalance(client, owner, mint)) < inAmount)
+    throw new Error('You hold less of this token than when the quote was made. Pull to refresh and try again.')
 }

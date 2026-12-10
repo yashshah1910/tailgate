@@ -9,6 +9,7 @@ import type { TokenSheet } from '@/features/api/api-types'
 import { useRequiredSession } from '@/features/session/session-provider'
 import { premiumVsEntryPct } from '@/features/token/impact'
 import { PriceChart } from '@/features/token/price-chart'
+import { safetyTally, THIN_POOL_USD } from '@/features/token/safety'
 import { BRAND } from '@/features/ui/brand'
 import {
   DataByCoinGecko,
@@ -19,10 +20,7 @@ import {
   SectionTitle,
   TokenAvatar,
 } from '@/features/ui/components'
-import { formatPct, formatPrice, formatUsd, shortAddress, timeAgo } from '@/features/ui/format'
-
-/** Below this much liquidity even a small tail moves the price, and exits get hard. */
-const THIN_POOL_USD = 50_000
+import { formatPrice, formatUsd, shortAddress, timeAgo } from '@/features/ui/format'
 
 export function TokenScreen({
   mint,
@@ -48,17 +46,7 @@ export function TokenScreen({
   const lastBuy = s.entries.find((e) => e.side === 'buy')
   const premium = premiumVsEntryPct(s.priceUsd, lastBuy?.priceUsd)
   // The checks with a reading, and how many of those raised a flag; shown beside the heading.
-  const readings: (boolean | null)[] = [
-    s.pool ? s.pool.reserveUsd < THIN_POOL_USD : true,
-    s.safety.honeypot === 'yes' ? true : s.safety.honeypot === 'no' ? false : null,
-    s.safety.gtScore != null ? s.safety.gtScore < 50 : null,
-    s.safety.mintAuthorityRevoked == null ? null : !s.safety.mintAuthorityRevoked,
-    s.safety.freezeAuthorityRevoked == null ? null : !s.safety.freezeAuthorityRevoked,
-  ]
-  const checks = {
-    flagged: readings.filter((r) => r === true).length,
-    known: readings.filter((r) => r != null).length,
-  }
+  const checks = safetyTally(s)
 
   return (
     <>
@@ -115,8 +103,14 @@ export function TokenScreen({
             <Row
               icon="person-outline"
               label={`${lastBuy.name ?? shortAddress(lastBuy.wallet)} got in ${timeAgo(lastBuy.at)} at ${formatPrice(lastBuy.priceUsd)}`}
-              value={premium != null ? `${formatPct(premium)} now` : '—'}
-              warn={premium != null && premium > 20}
+              info
+              value={
+                premium == null
+                  ? '—'
+                  : Math.abs(premium) < 0.5
+                    ? 'Same price now'
+                    : `${Math.abs(premium).toFixed(premium >= 10 || premium <= -10 ? 0 : 1)}% ${premium > 0 ? 'above' : 'below'} now`
+              }
             />
           ) : null}
           <Row
@@ -192,15 +186,18 @@ function Row({
   label,
   value,
   warn,
+  info,
 }: {
   icon: keyof typeof Ionicons.glyphMap
   label: string
   value: string
   warn?: boolean
+  /** A plain fact, not a check: no pass or flag mark. */
+  info?: boolean
 }) {
   // No reading at all is neither a pass nor a warning.
   const unknown = value === '—'
-  const tone = unknown ? BRAND.graphite : warn ? BRAND.warn : BRAND.up
+  const tone = unknown || info ? BRAND.graphite : warn ? BRAND.warn : BRAND.up
   return (
     <View
       className="flex-row items-center gap-3 px-4 py-3"
@@ -222,7 +219,7 @@ function Row({
           paddingVertical: 3,
         }}
       >
-        {unknown ? null : <Ionicons color={tone} name={warn ? 'flag' : 'checkmark'} size={12} />}
+        {unknown || info ? null : <Ionicons color={tone} name={warn ? 'flag' : 'checkmark'} size={12} />}
         <Text className="text-xs font-bold" style={{ color: tone }}>
           {unknown ? 'No data' : value}
         </Text>
@@ -231,13 +228,13 @@ function Row({
   )
 }
 
-/** What the % change covers: 7 days, 24 hours, or since launch for a token younger than a day. */
 function authorityLabel(revoked: boolean | null) {
   return revoked == null ? '—' : revoked ? 'Revoked' : 'Active'
 }
 
+/** What the % change covers: the span the chart actually has, which is short for a young token. */
 function chartLabel(s: TokenSheet) {
   if (s.chartRange !== '24h') return '7 days'
-  const span = s.chart.length > 1 ? s.chart[s.chart.length - 1]!.t - s.chart[0]!.t : 0
-  return span < 22 * 3600_000 ? 'since launch' : '24 hours'
+  const hours = s.chart.length > 1 ? (s.chart[s.chart.length - 1]!.t - s.chart[0]!.t) / 3600_000 : 0
+  return hours >= 22 ? '24 hours' : `last ${Math.max(1, Math.round(hours))} h`
 }

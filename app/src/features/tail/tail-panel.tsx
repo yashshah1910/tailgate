@@ -7,86 +7,125 @@ import { Alert, Text, View } from 'react-native'
 
 import type { TokenSheet } from '@/features/api/api-types'
 import { useAppCluster } from '@/features/cluster/data-access/cluster-provider'
-import { assertCanPay } from '@/features/tail/can-pay'
+import { assertCanPay, assertCanSell, tokenBalance } from '@/features/tail/can-pay'
 import { buildSwap, getQuote, type JupiterQuote, SOL_MINT, toInputAmount, USDC_MINT } from '@/features/tail/jupiter'
 import { BRAND } from '@/features/ui/brand'
 import { ActionButton, Card, Segmented, SectionTitle } from '@/features/ui/components'
 import { formatAmount, formatUsd } from '@/features/ui/format'
 import { clearPendingTail, getPendingTail, savePendingTail } from '@/features/tail/pending-tail'
-import { isQuoteStale, newPendingTail, type PendingTail, quoteWorsened } from '@/features/tail/tail-rules'
+import {
+  isQuoteStale,
+  newPendingTail,
+  type PendingTail,
+  quoteWorsened,
+  signingTail,
+  slippageBps,
+} from '@/features/tail/tail-rules'
+import { buyBlock, CONFIRM_IMPACT_PCT, safetyFlags, UNVETTED_POOL_USD } from '@/features/token/safety'
 import {
   confirmSignature,
   TxExpiredError,
   TxFailedError,
   TxPendingError,
+  TxUnknownError,
+  waitForBlockhashExpiry,
 } from '@/features/wallet/util/confirm-signature'
 import { formatError } from '@/features/wallet/util/format-error'
 
 const AMOUNTS = [5, 10, 25, 50]
-const SLIPPAGE_BPS = 100
+const SHARES = [25, 50, 100]
 /** A quote older than this is refreshed before signing. */
 const MAX_QUOTE_AGE_MS = 25_000
-/** Above this price impact the user confirms; above the block level the tail is refused. */
-const CONFIRM_IMPACT_PCT = 5
-const BLOCK_IMPACT_PCT = 15
 
-/** Follow a crewmate's move: Jupiter quote, then sign and send in the wallet. Never automatic. */
-export function TailPanel({ sheet }: { sheet: TokenSheet }) {
+/** A wallet that says the user said no: nothing was sent. */
+const DECLINED = /declin|reject|cancel|denied/i
+
+/**
+ * Follow a crewmate's move through Jupiter, signed in the user's wallet. Never automatic.
+ * A buy is tailed by buying. A sell is tailed by selling what you hold; with none, you can only buy.
+ */
+export function TailPanel({ sheet, side = 'buy' }: { sheet: TokenSheet; side?: 'buy' | 'sell' }) {
   const wallet = useMobileWallet()
   const { client, cluster } = useAppCluster()
   const queryClient = useQueryClient()
-  const [usd, setUsd] = useState(10)
-  const [payWith, setPayWith] = useState<'USDC' | 'SOL'>('USDC')
-  const amount = toInputAmount(usd, payWith, sheet.solPriceUsd)
   const isMainnet = cluster.id === 'solana:mainnet'
+  const owner = wallet.account?.address.toString()
+  const symbol = sheet.symbol ?? 'this token'
+
+  const holding = useQuery({
+    enabled: isMainnet && side === 'sell' && !!owner,
+    queryFn: () => tokenBalance(client, owner!, sheet.address),
+    queryKey: ['holding', sheet.address, owner],
+  })
+  const held = holding.data ?? 0n
+  const mode: 'buy' | 'sell' = side === 'sell' && held > 0n ? 'sell' : 'buy'
+
+  const [usd, setUsd] = useState(10)
+  const [share, setShare] = useState(50)
+  const [coin, setCoin] = useState<'USDC' | 'SOL'>('USDC')
+  const coinMint = coin === 'USDC' ? USDC_MINT : SOL_MINT
+  const amount = mode === 'buy' ? toInputAmount(usd, coin, sheet.solPriceUsd) : (held * BigInt(share)) / 100n || null
+  const inputMint = mode === 'buy' ? coinMint : sheet.address
+  const outputMint = mode === 'buy' ? sheet.address : coinMint
+  const slippage = slippageBps(sheet.pool?.reserveUsd)
+  const quoteKey = ['jup-quote', inputMint, outputMint, String(amount), slippage]
+  const fetchQuote = () => getQuote({ amount: amount!, inputMint, outputMint, slippageBps: slippage })
 
   const quote = useQuery({
     enabled: isMainnet && amount != null,
-    queryFn: () =>
-      getQuote({
-        amount: amount!,
-        inputMint: payWith === 'USDC' ? USDC_MINT : SOL_MINT,
-        outputMint: sheet.address,
-        slippageBps: SLIPPAGE_BPS,
-      }),
-    queryKey: ['jup-quote', sheet.address, payWith, usd],
+    queryFn: fetchQuote,
+    queryKey: quoteKey,
     refetchInterval: 20_000,
     retry: false,
   })
 
-  const quoteKey = ['jup-quote', sheet.address, payWith, usd]
+  // A swap sent earlier (maybe before the app was closed) that hasn't settled: keep checking it.
+  const [inFlight, setInFlight] = useState<PendingTail | null>(() => getPendingTail(sheet.address))
+
   const tail = useMutation({
     // Signs the quote on screen. A stale one is refreshed first, and if the new one gives
     // noticeably less, the user sees it before anything is signed.
     mutationFn: async (shown: JupiterQuote) => {
       const account = wallet.account ?? (await wallet.connect())
-      await assertCanPay(client, account.address.toString(), payWith, BigInt(shown.inAmount))
+      const me = account.address.toString()
+      if (mode === 'buy') await assertCanPay(client, me, coin, BigInt(shown.inAmount))
+      else await assertCanSell(client, me, sheet.address, BigInt(shown.inAmount))
       let q = shown
       if (isQuoteStale(quote.dataUpdatedAt, MAX_QUOTE_AGE_MS)) {
-        q = await getQuote({
-          amount: amount!,
-          inputMint: payWith === 'USDC' ? USDC_MINT : SOL_MINT,
-          outputMint: sheet.address,
-          slippageBps: SLIPPAGE_BPS,
-        })
+        q = await fetchQuote()
         if (quoteWorsened(shown.outAmount, q.outAmount)) {
           queryClient.setQueryData(quoteKey, q)
           throw new Error('The price moved since this quote. Check the new amount and tap again.')
         }
       }
-      const { lastValidBlockHeight, swapTransaction } = await buildSwap(q, account.address.toString())
+      const { lastValidBlockHeight, swapTransaction } = await buildSwap(q, me)
       const tx = getTransactionDecoder().decode(getBase64Encoder().encode(swapTransaction))
       const slot = await client.rpc.getSlot({ commitment: 'confirmed' }).send()
-      const signature = getBase58Decoder().decode(await wallet.signAndSendTransaction(tx, slot))
+      // Recorded before the wallet opens: if the app dies in there, the next visit still knows a
+      // swap may be out, and blocks another until its blockhash has expired.
+      const signing = signingTail(lastValidBlockHeight)
+      savePendingTail(sheet.address, signing)
+      setInFlight(signing)
+      let signature: string
+      try {
+        signature = getBase58Decoder().decode(await wallet.signAndSendTransaction(tx, slot))
+      } catch (err) {
+        if (err instanceof Error && DECLINED.test(err.message)) {
+          clearPendingTail(sheet.address)
+          setInFlight(null)
+          throw err
+        }
+        // Not a clear "no": it may have been sent. Wait out the blockhash before allowing another.
+        return settle(signing)
+      }
       const sent = newPendingTail(signature, lastValidBlockHeight)
       savePendingTail(sheet.address, sent)
       setInFlight(sent)
       return settle(sent)
     },
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['holding', sheet.address] }),
   })
 
-  // A swap sent earlier (maybe before the app was closed) that hasn't settled: keep checking it.
-  const [inFlight, setInFlight] = useState<PendingTail | null>(() => getPendingTail(sheet.address))
   const resume = useMutation({ mutationFn: (sent: PendingTail) => settle(sent) })
   useEffect(() => {
     if (inFlight && !tail.isPending && resume.isIdle) resume.mutate(inFlight)
@@ -97,9 +136,10 @@ export function TailPanel({ sheet }: { sheet: TokenSheet }) {
   /** Waits for a sent swap to land or provably drop. Only then may the user tail again. */
   async function settle(sent: PendingTail) {
     try {
+      if (!sent.signature) await waitForBlockhashExpiry(client, BigInt(sent.lastValidBlockHeight))
       await confirmSignature(client, sent.signature, BigInt(sent.lastValidBlockHeight))
     } catch (err) {
-      if (err instanceof TxFailedError || err instanceof TxExpiredError) {
+      if (err instanceof TxFailedError || err instanceof TxExpiredError || err instanceof TxUnknownError) {
         clearPendingTail(sheet.address)
         setInFlight(null)
       }
@@ -111,14 +151,21 @@ export function TailPanel({ sheet }: { sheet: TokenSheet }) {
   }
   const done = tail.data ?? resume.data
   const settleError = [tail.error, resume.error].find((e) => e instanceof TxPendingError)
+  const shownError = [tail.error, resume.error].find((e) => e && !(e instanceof TxPendingError))
 
   const decimals = sheet.decimals ?? guessDecimals(quote.data, sheet)
-  const outTokens = quote.data && decimals != null ? Number(quote.data.outAmount) / 10 ** decimals : null
+  const outAmount = quote.data
+    ? mode === 'buy'
+      ? decimals != null
+        ? `${formatAmount(Number(quote.data.outAmount) / 10 ** decimals)} ${symbol}`
+        : `… ${symbol}`
+      : coin === 'USDC'
+        ? formatUsd(Number(quote.data.outAmount) / 1e6)
+        : `${formatAmount(Number(quote.data.outAmount) / 1e9)} SOL`
+    : null
   const impact = quote.data ? Number(quote.data.priceImpactPct) * 100 : null
-  const tooThin = impact != null && impact > BLOCK_IMPACT_PCT
-  // A token flagged as a honeypot can't be sold back: never help anyone buy one.
-  const honeypot = sheet.safety.honeypot === 'yes'
-  const blocked = tooThin || honeypot
+  // Selling what you hold is always your call; buying something nothing vouches for is not.
+  const block = mode === 'buy' ? buyBlock(sheet, impact) : null
 
   if (!isMainnet) {
     return (
@@ -130,79 +177,150 @@ export function TailPanel({ sheet }: { sheet: TokenSheet }) {
     )
   }
 
+  const heldTokens = decimals != null ? formatAmount(Number(held) / 10 ** decimals) : null
+  const title = mode === 'sell' ? 'Tail this sell' : side === 'sell' ? `Buy ${symbol}` : 'Tail this move'
+  const actionLabel = tail.isPending
+    ? inFlight
+      ? 'Waiting for your wallet…'
+      : 'Checking your balance…'
+    : block === 'honeypot'
+      ? 'Flagged as a honeypot'
+      : block === 'unvetted'
+        ? 'Too risky to tail'
+        : block === 'impact'
+          ? `Price impact ${impact!.toFixed(1)}% is too high`
+          : mode === 'sell'
+            ? share === 100
+              ? `Sell all your ${symbol}`
+              : `Sell ${share}% of your ${symbol}`
+            : side === 'sell'
+              ? `Buy ${formatUsd(usd)}`
+              : `Tail ${formatUsd(usd)}`
+
+  const confirmAndGo = (shown: JupiterQuote) => {
+    // What the sheet flagged is what the user is asked about, all at once, before the wallet opens.
+    const flags = mode === 'buy' ? safetyFlags(sheet) : []
+    if (impact != null && impact > CONFIRM_IMPACT_PCT)
+      flags.push({
+        body: 'The pool is thin for this amount, so the price you get is noticeably worse than the chart. Try a smaller amount, or go ahead.',
+        title: `This moves the price ${impact.toFixed(1)}%`,
+      })
+    if (!flags.length) return tail.mutate(shown)
+    Alert.alert(
+      flags.length === 1 ? flags[0]!.title : `${flags.length} flags on this token`,
+      flags.length === 1 ? flags[0]!.body : flags.map((f) => `• ${f.title}: ${f.body}`).join('\n\n'),
+      [
+        { style: 'cancel', text: 'Cancel' },
+        { onPress: () => tail.mutate(shown), text: mode === 'sell' ? 'Sell anyway' : 'Go ahead anyway' },
+      ],
+    )
+  }
+
   return (
     <View className="gap-3">
-      <SectionTitle>Tail this move</SectionTitle>
+      <SectionTitle>{title}</SectionTitle>
       <Card className="gap-4">
-        {honeypot ? (
+        {side === 'sell' ? (
+          <Text className="text-sm leading-5" style={{ color: BRAND.graphite }}>
+            {mode === 'sell'
+              ? `They sold. You hold ${heldTokens ?? 'some'} ${symbol}: sell some of it the same way.`
+              : `They sold. You don't hold any ${symbol}, so there's nothing of yours to sell. You can still buy it.`}
+          </Text>
+        ) : null}
+        {block === 'honeypot' ? (
           <Text className="text-sm font-semibold leading-5" style={{ color: BRAND.down }}>
             CoinGecko flags this token as a honeypot: buyers may not be able to sell it. Tailgate won&apos;t tail it.
           </Text>
+        ) : block === 'unvetted' ? (
+          <Text className="text-sm font-semibold leading-5" style={{ color: BRAND.down }}>
+            {`No honeypot reading and under $${UNVETTED_POOL_USD.toLocaleString('en-US')} of liquidity: nothing vouches for this token, so Tailgate won't tail it.`}
+          </Text>
         ) : null}
-        <View className="gap-2">
-          <Text className="text-xs" style={{ color: BRAND.graphite }}>
-            Amount
-          </Text>
-          <Segmented
-            onChange={(v) => setUsd(Number(v))}
-            options={AMOUNTS.map((a) => ({ label: `$${a}`, value: String(a) }))}
-            value={String(usd)}
-          />
-        </View>
-        <View className="gap-2">
-          <Text className="text-xs" style={{ color: BRAND.graphite }}>
-            Pay with
-          </Text>
-          <Segmented
-            onChange={setPayWith}
-            options={[
-              { label: 'USDC', value: 'USDC' as const },
-              { label: 'SOL', value: 'SOL' as const },
-            ]}
-            value={payWith}
-          />
-        </View>
+        {block === 'honeypot' || block === 'unvetted' ? null : (
+          <>
+            <View className="gap-2">
+              <Text className="text-xs" style={{ color: BRAND.graphite }}>
+                {mode === 'sell' ? 'How much of yours' : 'Amount'}
+              </Text>
+              {mode === 'sell' ? (
+                <Segmented
+                  onChange={(v) => setShare(Number(v))}
+                  options={SHARES.map((p) => ({ label: p === 100 ? 'All' : `${p}%`, value: String(p) }))}
+                  value={String(share)}
+                />
+              ) : (
+                <Segmented
+                  onChange={(v) => setUsd(Number(v))}
+                  options={AMOUNTS.map((a) => ({ label: `$${a}`, value: String(a) }))}
+                  value={String(usd)}
+                />
+              )}
+            </View>
+            <View className="gap-2">
+              <Text className="text-xs" style={{ color: BRAND.graphite }}>
+                {mode === 'sell' ? 'Get back' : 'Pay with'}
+              </Text>
+              <Segmented
+                onChange={setCoin}
+                options={[
+                  { label: 'USDC', value: 'USDC' as const },
+                  { label: 'SOL', value: 'SOL' as const },
+                ]}
+                value={coin}
+              />
+            </View>
 
-        <View className="gap-1">
-          {quote.isLoading ? (
-            <Text className="text-sm" style={{ color: BRAND.graphite }}>
-              Getting a Jupiter quote…
-            </Text>
-          ) : quote.error ? (
-            <Text className="text-sm" style={{ color: BRAND.warn }}>
-              {formatError(quote.error)}
-            </Text>
-          ) : quote.data ? (
-            <>
-              <Text className="text-sm leading-5" style={{ color: BRAND.ink }}>
-                You get about{' '}
-                <Text className="font-bold" style={{ color: BRAND.accent }}>
-                  {outTokens != null ? formatAmount(outTokens) : '…'} {sheet.symbol}
+            <View className="gap-1">
+              {quote.isLoading ? (
+                <Text className="text-sm" style={{ color: BRAND.graphite }}>
+                  Getting a Jupiter quote…
                 </Text>
-                {' via '}
-                {[...new Set(quote.data.routePlan.map((r) => r.swapInfo.label))].join(' and ')}
-              </Text>
-              <Text className="text-sm" style={{ color: impact != null && impact > 2 ? BRAND.warn : BRAND.graphite }}>
-                {`Price impact ${impact != null ? `${impact.toFixed(2)}%` : '—'}, max slippage ${SLIPPAGE_BPS / 100}%`}
-              </Text>
-            </>
-          ) : null}
-        </View>
+              ) : quote.error ? (
+                <Text className="text-sm" style={{ color: BRAND.warn }}>
+                  {formatError(quote.error)}
+                </Text>
+              ) : quote.data ? (
+                <>
+                  <Text className="text-sm leading-5" style={{ color: BRAND.ink }}>
+                    You get about{' '}
+                    <Text className="font-bold" style={{ color: BRAND.accent }}>
+                      {outAmount}
+                    </Text>
+                    {' via '}
+                    {[...new Set(quote.data.routePlan.map((r) => r.swapInfo.label))].join(' and ')}
+                  </Text>
+                  <Text
+                    className="text-sm"
+                    style={{ color: impact != null && impact > 2 ? BRAND.warn : BRAND.graphite }}
+                  >
+                    {`Price impact ${impact != null ? `${impact.toFixed(2)}%` : '—'}, max slippage ${slippage / 100}%`}
+                  </Text>
+                </>
+              ) : null}
+            </View>
+          </>
+        )}
 
         {inFlight && !done ? (
           <View className="gap-2">
             <Text className="font-semibold" style={{ color: BRAND.ink }}>
-              {settleError
-                ? 'Your tail was sent but is not confirmed yet. Check it on Solscan before trying again.'
-                : 'Your tail is on its way. Confirming on Solana…'}
+              {!inFlight.signature
+                ? tail.isPending
+                  ? 'Finish in your wallet.'
+                  : 'Checking whether your last tail went out. This takes up to a minute…'
+                : settleError
+                  ? 'Your tail was sent but is not confirmed yet. Check it on Solscan before trying again.'
+                  : 'Your tail is on its way. Confirming on Solana…'}
             </Text>
-            <ActionButton
-              icon="open-outline"
-              label="View on Solscan"
-              onPress={() => void Linking.openURL(`https://solscan.io/tx/${inFlight.signature}`)}
-              size="sm"
-              variant="secondary"
-            />
+            {inFlight.signature ? (
+              <ActionButton
+                icon="open-outline"
+                label="View on Solscan"
+                onPress={() => void Linking.openURL(`https://solscan.io/tx/${inFlight.signature}`)}
+                size="sm"
+                variant="secondary"
+              />
+            ) : null}
             {settleError ? (
               <ActionButton
                 label="Check again"
@@ -216,7 +334,7 @@ export function TailPanel({ sheet }: { sheet: TokenSheet }) {
         ) : done ? (
           <View className="gap-2">
             <Text className="font-semibold" style={{ color: BRAND.up }}>
-              Tailed. It will show in your crew&apos;s feed in a minute or two.
+              {mode === 'sell' ? 'Sold.' : 'Tailed.'} It will show in your crew&apos;s feed in a minute or two.
             </Text>
             <ActionButton
               icon="open-outline"
@@ -228,48 +346,16 @@ export function TailPanel({ sheet }: { sheet: TokenSheet }) {
           </View>
         ) : (
           <ActionButton
-            disabled={!quote.data || blocked}
-            label={
-              tail.isPending
-                ? 'Waiting for your wallet…'
-                : honeypot
-                  ? 'Flagged as a honeypot'
-                  : tooThin
-                    ? `Price impact ${impact!.toFixed(1)}% is too high`
-                    : `Tail ${formatUsd(usd)}`
-            }
+            disabled={!quote.data || !!block}
+            label={actionLabel}
             loading={tail.isPending}
-            onPress={() => {
-              const shown = quote.data
-              if (!shown) return
-              // Each warning asks once; the tail goes ahead only after all of them.
-              const warnings: { title: string; body: string }[] = []
-              if (sheet.safety.freezeAuthorityRevoked === false)
-                warnings.push({
-                  body: "Its creator can still freeze anyone's tokens, so you might not be able to sell.",
-                  title: 'This token can be frozen',
-                })
-              if (impact != null && impact > CONFIRM_IMPACT_PCT)
-                warnings.push({
-                  body: 'The pool is thin for this amount, so you pay noticeably more than the chart shows. Try a smaller amount, or go ahead.',
-                  title: `This moves the price ${impact.toFixed(1)}%`,
-                })
-              const ask = (i: number) => {
-                const w = warnings[i]
-                if (!w) return tail.mutate(shown)
-                Alert.alert(w.title, w.body, [
-                  { style: 'cancel', text: 'Cancel' },
-                  { onPress: () => ask(i + 1), text: 'Tail anyway' },
-                ])
-              }
-              ask(0)
-            }}
+            onPress={() => quote.data && confirmAndGo(quote.data)}
             size="lg"
           />
         )}
-        {tail.error && !(tail.error instanceof TxPendingError) ? (
-          <Text className="text-sm" style={{ color: BRAND.down }}>
-            {formatError(tail.error)}
+        {shownError ? (
+          <Text className="text-sm" style={{ color: shownError instanceof TxUnknownError ? BRAND.warn : BRAND.down }}>
+            {formatError(shownError)}
           </Text>
         ) : null}
         <Text className="text-xs leading-4" style={{ color: BRAND.graphite }}>
