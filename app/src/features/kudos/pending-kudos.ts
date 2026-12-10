@@ -6,6 +6,8 @@ export interface PendingKudos {
   signature: string
   cluster: 'mainnet' | 'devnet'
   at: number
+  /** The blockhash's last valid block height, as a decimal string. Missing in entries from older builds. */
+  lastValidBlockHeight?: string
 }
 
 /**

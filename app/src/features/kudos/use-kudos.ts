@@ -25,7 +25,7 @@ import type { FeedItem } from '@/features/api/api-types'
 import { useAppCluster } from '@/features/cluster/data-access/cluster-provider'
 import { clearPendingKudos, getPendingKudos, savePendingKudos } from '@/features/kudos/pending-kudos'
 import { useRequiredSession } from '@/features/session/session-provider'
-import { confirmSignature } from '@/features/wallet/util/confirm-signature'
+import { confirmSignature, TxExpiredError, TxFailedError } from '@/features/wallet/util/confirm-signature'
 
 export const SKR_MINT = address('SKRbvo6Gf7GondiT3BbTfuRDPqLWei4j2Qy2NPGZhW3')
 const SKR_DECIMALS = 6
@@ -47,17 +47,31 @@ export function useKudos() {
     mutationFn: async (item: FeedItem) => {
       // A kudos sent earlier but never recorded: record that one, never send SKR again.
       const pending = getPendingKudos(item.id)
-      const signature = pending?.signature ?? (await sendKudos(item))
       const kudosCluster = pending?.cluster ?? (isMainnet ? 'mainnet' : 'devnet')
       if (pending && pending.cluster !== (isMainnet ? 'mainnet' : 'devnet'))
         throw new Error(`This kudos was sent on ${pending.cluster}. Switch back in Me, Network to finish it.`)
-      if (!pending) savePendingKudos(item.id, { at: Date.now(), cluster: kudosCluster, signature })
+      const sent = pending
+        ? {
+            lastValidBlockHeight: pending.lastValidBlockHeight ? BigInt(pending.lastValidBlockHeight) : null,
+            signature: pending.signature,
+          }
+        : await sendKudos(item)
+      const { signature } = sent
+      if (!pending)
+        savePendingKudos(item.id, {
+          at: Date.now(),
+          cluster: kudosCluster,
+          lastValidBlockHeight: sent.lastValidBlockHeight?.toString(),
+          signature,
+        })
 
       try {
-        await confirmSignature(client, signature)
+        // An entry from an older build has no height; after 5 minutes any blockhash has expired.
+        const legacyExpired = pending && !pending.lastValidBlockHeight && Date.now() - pending.at > 5 * 60_000
+        await confirmSignature(client, signature, legacyExpired ? 0n : sent.lastValidBlockHeight)
       } catch (err) {
-        // Failed on chain: nothing was moved, so a fresh attempt is safe.
-        if (err instanceof Error && /failed on chain/.test(err.message)) clearPendingKudos(item.id)
+        // Failed or dropped: nothing was moved, so a fresh kudos is safe.
+        if (err instanceof TxFailedError || err instanceof TxExpiredError) clearPendingKudos(item.id)
         throw err
       }
       try {
@@ -122,6 +136,7 @@ export function useKudos() {
       (m) => appendTransactionMessageInstructions(instructions, m),
     )
     assertIsTransactionMessageWithSingleSendingSigner(message)
-    return getBase58Decoder().decode(await signAndSendTransactionMessageWithSigners(message))
+    const signature = getBase58Decoder().decode(await signAndSendTransactionMessageWithSigners(message))
+    return { lastValidBlockHeight: latestBlockhash.lastValidBlockHeight as bigint | null, signature }
   }
 }
