@@ -4,19 +4,22 @@ import { normalizeTrade, QUOTE_TOKENS, type Trade } from './trades'
 
 const FRESH_MS = 2 * 60_000
 
+// Re-read this much before the last sync, so trades indexed late are not missed.
+const OVERLAP_MS = 15 * 60_000
+
 /**
- * Pulls a wallet's last 7 days of trades from CoinGecko into D1.
+ * Pulls a wallet's trades from CoinGecko into D1: the last 7 days on first sync, then only
+ * what is new since the previous sync (small responses keep the cron within CPU limits).
  * Skips wallets synced in the last 2 minutes unless forced. Returns trades seen for the first time.
  */
 export async function syncWallet(env: Env, wallet: string, opts: { force?: boolean } = {}): Promise<Trade[]> {
   const now = Date.now()
-  if (!opts.force) {
-    const row = await env.DB.prepare('SELECT synced_at FROM wallet_sync WHERE wallet = ?').bind(wallet).first<{ synced_at: number }>()
-    if (row && now - row.synced_at < FRESH_MS) return []
-  }
+  const row = await env.DB.prepare('SELECT synced_at FROM wallet_sync WHERE wallet = ?').bind(wallet).first<{ synced_at: number }>()
+  if (!opts.force && row && now - row.synced_at < FRESH_MS) return []
 
   const cg = new CoinGecko(env)
-  const trades = (await cg.walletTrades(wallet, { maxPages: 3 }))
+  const incremental = row ? { from: new Date(Math.max(row.synced_at - OVERLAP_MS, now - 7 * 24 * 3600_000)), to: new Date(now + 60_000) } : {}
+  const trades = (await cg.walletTrades(wallet, { ...incremental, maxPages: 3 }))
     .map((t) => normalizeTrade(wallet, t))
     .filter((t): t is Trade => t != null)
 
