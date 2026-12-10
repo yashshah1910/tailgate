@@ -8,6 +8,7 @@ import type { FeedItem } from '@/features/api/api-types'
 import { CrewPicker } from '@/features/crews/crew-picker'
 import { useActiveCrew } from '@/features/crews/use-crews'
 import { FeedCard } from '@/features/feed/feed-card'
+import { KudosButton } from '@/features/kudos/kudos-button'
 import { useRequiredSession } from '@/features/session/session-provider'
 import { BRAND } from '@/features/ui/brand'
 import { DataByCoinGecko, EmptyState, ErrorState, Loading } from '@/features/ui/components'
@@ -73,6 +74,7 @@ export function FeedScreen() {
       renderItem={({ item }) => (
         <View className="px-4">
           <FeedCard
+            footer={<KudosButton item={item} />}
             item={item}
             onPress={() => router.push({ params: { crew: active.id, mint: item.token.address }, pathname: '/token/[mint]' })}
           />
