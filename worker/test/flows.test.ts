@@ -348,6 +348,21 @@ describe('tails', () => {
     expect((await call('/tails', alice, { tradeId: 't1', signature: sig(1) })).status).toBe(200)
   })
 
+  it('counts a sell tail in a crash: following a trader out is never chasing', async () => {
+    const { clearCoinGeckoCache } = await import('../src/coingecko')
+    const { alice } = await setup()
+    await env.DB.prepare(
+      `INSERT INTO trades (id, wallet, block_ts, tx_hash, side, token_address, quote_address, token_amount, price_usd, volume_usd)
+       VALUES ('ts1', 'bob', ?, 'sigs1', 'sell', 'Tok', 'So11111111111111111111111111111111111111112', 1, 1, 1)`,
+    )
+      .bind(Date.now())
+      .run()
+    chainTx = swapInto('Tok', 'alice', -5n)
+    clearCoinGeckoCache()
+    cgPrice = 0.6 // down 40% from where they sold
+    expect((await call('/tails', alice, { tradeId: 'ts1', signature: sig(1), share: 100 })).status).toBe(200)
+  })
+
   it("doesn't judge a tail reported hours after its swap by today's price", async () => {
     const { clearCoinGeckoCache } = await import('../src/coingecko')
     const { alice } = await setup()

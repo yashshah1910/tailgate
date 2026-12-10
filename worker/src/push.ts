@@ -65,6 +65,8 @@ export function yourExitSql(col: 'price_usd' | 'block_ts') {
     ${halfSoldSql('tl.wallet', 't.token_address', YOUR_TAIL_AT, `s.${col}`)},
     (SELECT ${col === 'price_usd' ? 'st.price_usd' : 'ts.created_at'} FROM tails ts JOIN trades st ON st.id = ts.trade_id
        WHERE ts.wallet = tl.wallet AND st.token_address = t.token_address AND st.side = 'sell'
+         -- The same trader's sell: another trader's is a call of its own, scored on its own.
+         AND st.wallet = t.wallet
          AND ts.created_at > tl.created_at
          -- Only until its swap is synced: then its size is known and the half-sold rule above decides.
          AND NOT EXISTS (SELECT 1 FROM trades yt WHERE yt.tx_hash = ts.tx_signature AND yt.wallet = ts.wallet)

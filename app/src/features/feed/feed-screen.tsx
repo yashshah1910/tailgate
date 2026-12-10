@@ -224,7 +224,17 @@ function ScoutChip({ item, onPress }: { item: FeedItem; onPress: (kind: 'tail' |
           className="flex-row items-center gap-1 rounded-full px-3 py-1.5"
           style={{ borderColor: BRAND.rule, borderWidth: 1 }}
         >
-          <Ionicons color={BRAND.graphite} name={kind === 'out' ? 'exit-outline' : 'time-outline'} size={14} />
+          <Ionicons
+            color={BRAND.graphite}
+            name={
+              kind === 'out'
+                ? 'exit-outline'
+                : (item.changePct ?? 0) >= 0
+                  ? 'trending-up-outline'
+                  : 'trending-down-outline'
+            }
+            size={14}
+          />
           <Text className="text-xs font-semibold" style={{ color: BRAND.graphite }}>
             {label}
           </Text>

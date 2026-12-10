@@ -528,7 +528,7 @@ export function TailPanel({
               {done.tradeId && counted !== 'no'
                 ? 'Tailgate scores it on Me, under Did tailing pay?, against their own move.'
                 : done.tradeId
-                  ? `It's in your wallet, but it isn't counted as a tail${refusal ? `: ${refusal.charAt(0).toLowerCase()}${refusal.slice(1)}` : '.'}`
+                  ? `It's in your wallet. Not counted as a tail${refusal ? `: ${refusal.charAt(0).toLowerCase()}${refusal.slice(1)}` : '.'}`
                   : hasCrew
                     ? "It will show in your crew's feed in a minute or two."
                     : 'Start a crew and your friends see moves like this one.'}

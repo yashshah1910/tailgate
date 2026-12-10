@@ -161,7 +161,9 @@ function CrewTable() {
                 r.ranked
                   ? `${spokenPct(r.roiPct)} this week${r.pnlUsd != null ? `, ${formatUsd(r.pnlUsd, { signed: true })}` : ''}`
                   : r.athlete.wallet === athlete.wallet
-                    ? `not ranked yet, ${toRank(r, q.data.rules).join(' ')}`
+                    ? `not ranked yet: ${toRank(r, q.data.rules)
+                        .map((p) => p.toLowerCase())
+                        .join(', ')}`
                     : 'not ranked yet'
               }
               right={

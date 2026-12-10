@@ -65,15 +65,17 @@ tails.post('/', async (c) => {
   // theirs to score. CoinGecko's price now stands in for yours, so it's only checked while the
   // report is fresh: a tail resumed after a restart, hours on, is judged by the app's check at
   // signing instead. When the price can't be read, the tail isn't refused for it.
+  // Buys only: following a trader out is the point of "Sell too", and a crash is exactly when
+  // the price is far from where they sold.
   const fresh = Date.now() - Number(tx!.blockTime) * 1000 < CHASE_CHECK_MS
-  if (fresh && trade.price_usd && trade.price_usd > 0) {
+  if (trade.side === 'buy' && fresh && trade.price_usd && trade.price_usd > 0) {
     const now = await new CoinGecko(c.env)
       .tokenPrices([trade.token_address])
       .then((p) => p[trade.token_address])
       .catch(() => undefined)
     if (now != null && now > 0 && Math.abs((now / trade.price_usd - 1) * 100) >= CHASE_PCT)
       throw new HTTPException(400, {
-        message: `The price had moved ${CHASE_PCT}% or more from theirs, so this isn't a tail of their move.`,
+        message: `The price had moved ${CHASE_PCT}% or more from theirs.`,
       })
   }
   // A buy the trader had already got out of (half sold, the feed's rule) before your swap isn't a
@@ -83,7 +85,7 @@ tails.post('/', async (c) => {
       .bind(body.tradeId)
       .first<{ at: number | null }>()
     if (out?.at != null && out.at <= Number(tx!.blockTime) * 1000)
-      throw new HTTPException(400, { message: "They'd already sold most of it, so this buy isn't a tail of theirs." })
+      throw new HTTPException(400, { message: "They'd already sold most of it." })
   }
 
   const inserted = await c.env.DB.prepare(
