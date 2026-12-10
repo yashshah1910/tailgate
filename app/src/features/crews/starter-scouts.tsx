@@ -1,5 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useRouter } from 'expo-router'
+import { useState } from 'react'
+import { createMMKV } from 'react-native-mmkv'
 import { Pressable, Text, View } from 'react-native'
 
 import { apiFetch } from '@/features/api/api-client'
@@ -12,12 +14,33 @@ import { trackRecordLine } from '@/features/ui/format'
 import Ionicons from '@/features/ui/ionicons'
 import { formatError } from '@/features/wallet/util/format-error'
 
+const prefs = createMMKV({ id: 'tailgate-prefs' })
+const DISMISSED_KEY = 'starter-scouts-dismissed'
+
+/**
+ * Whether to offer the starter: no crew of your own with anyone in it yet (an empty "My scouts"
+ * left by a failed first try still counts as none, so the retry stays on screen), and not waved off.
+ */
+export function useStarterScouts() {
+  const { crews } = useActiveCrew()
+  const [dismissed, setDismissed] = useState(() => prefs.getBoolean(DISMISSED_KEY) ?? false)
+  const own = (crews.data ?? []).filter((c) => !c.isDemo && c.joined)
+  const empty = own.every((c) => c.name === SCOUTS_CREW && !c.scouts && c.members <= 1)
+  return {
+    show: !dismissed && empty,
+    dismiss: () => {
+      prefs.set(DISMISSED_KEY, true)
+      setDismissed(true)
+    },
+  }
+}
+
 /**
  * A first-run start for someone with no crew yet: three traders with a winning record who are
  * buying today's trending tokens, and one tap to follow all three in a crew of their own. Their
  * feed has their own picks in it a minute after signing in, before a single friend joins.
  */
-export function StarterScouts() {
+export function StarterScouts({ onDismiss }: { onDismiss: () => void }) {
   const { token } = useRequiredSession()
   const router = useRouter()
   const queryClient = useQueryClient()
@@ -59,9 +82,16 @@ export function StarterScouts() {
 
   return (
     <Card className="mx-3 mb-3 gap-3">
-      <Display size={28} weight="black">
-        Start your feed
-      </Display>
+      <View className="flex-row items-start justify-between gap-3">
+        <Display size={28} weight="black">
+          Start your feed
+        </Display>
+        <Pressable accessibilityLabel="Not now" accessibilityRole="button" hitSlop={12} onPress={onDismiss}>
+          <Text className="pt-2 text-sm font-semibold" style={{ color: BRAND.graphite }}>
+            Not now
+          </Text>
+        </Pressable>
+      </View>
       <Text className="text-sm leading-5" style={{ color: BRAND.graphite }}>
         Traders with a winning record who are buying today&apos;s trending tokens, from CoinGecko. Follow them and every
         swap they make lands here, ready to tail.

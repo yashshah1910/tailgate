@@ -70,9 +70,11 @@ export function AthleteCardView({
       </ScrollView>
     )
   const a = q.data
+  // A suggested trader has no name of their own yet: use the one they're suggested under.
+  const name = a.name ?? scoutLabel ?? null
   const total = a.realizedPnlUsd != null && a.unrealizedPnlUsd != null ? a.realizedPnlUsd + a.unrealizedPnlUsd : null
   // The big number is the jersey this wallet always wears, picked from its address; say so.
-  const subtitle = a.name
+  const subtitle = name
     ? shortAddress(a.wallet)
     : `${isYou ? 'Your wallet' : 'Solana wallet'}, jersey #${jerseyNumber(a.wallet)}`
   // Only two statuses mean something to a viewer: a verified Seeker, or you browsing as a guest.
@@ -109,10 +111,10 @@ export function AthleteCardView({
             >
               {jerseyNumber(a.wallet)}
             </Display>
-            <AthleteAvatar away name={a.name} size={88} wallet={a.wallet} />
+            <AthleteAvatar away name={name} size={88} wallet={a.wallet} />
             <View className="gap-1">
               <Display color="#fff" numberOfLines={1} size={44} weight="black">
-                {a.name ?? shortAddress(a.wallet)}
+                {name ?? shortAddress(a.wallet)}
               </Display>
               <View className="flex-row flex-wrap items-center gap-2">
                 <Text className="text-sm" selectable style={{ color: 'rgba(255,255,255,0.8)' }}>
@@ -162,7 +164,7 @@ export function AthleteCardView({
           <ScoutButton
             crewId={scoutInto}
             label={scoutLabel}
-            name={a.name ?? scoutLabel ?? shortAddress(a.wallet)}
+            name={name ?? shortAddress(a.wallet)}
             seeker={a.verified}
             wallet={a.wallet}
           />

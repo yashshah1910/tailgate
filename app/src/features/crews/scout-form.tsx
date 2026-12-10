@@ -22,7 +22,13 @@ export interface ScoutIdea {
   wallet: string
   label: string
   reason: string
-  record: { realizedUsd: number; tokens: number; wins: number | null; closed: number | null } | null
+  record: {
+    realizedUsd: number
+    unrealizedUsd: number
+    tokens: number
+    wins: number | null
+    closed: number | null
+  } | null
 }
 
 /**

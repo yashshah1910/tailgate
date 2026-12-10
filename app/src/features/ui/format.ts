@@ -122,14 +122,18 @@ export function ordinal(n: number) {
   return `${n}${['th', 'st', 'nd', 'rd'][n % 10] ?? 'th'}`
 }
 
-/** A suggested trader's record: "+$41.2k realized, 9 of 14 tokens sold at a profit", or "across 79 tokens". */
+/**
+ * A suggested trader's record, open positions included: "+$41.2k overall, 9 of 14 tokens sold at a
+ * profit", or "+$41.2k overall across 79 tokens".
+ */
 export function trackRecordLine(r: {
   realizedUsd: number
+  unrealizedUsd?: number
   tokens: number
   wins: number | null
   closed: number | null
 }) {
-  const profit = `${formatUsd(r.realizedUsd, { signed: true })} realized`
+  const profit = `${formatUsd(r.realizedUsd + (r.unrealizedUsd ?? 0), { signed: true })} overall`
   return r.wins != null && r.closed != null
     ? `${profit}, ${r.wins} of ${r.closed} ${r.closed === 1 ? 'token' : 'tokens'} sold at a profit`
     : `${profit} across ${r.tokens} tokens`

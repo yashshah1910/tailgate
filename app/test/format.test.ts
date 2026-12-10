@@ -134,14 +134,14 @@ describe('bragMessage', () => {
 
 describe('trackRecordLine', () => {
   it('reads as profit and hit rate', () => {
-    expect(trackRecordLine({ realizedUsd: 41_230, tokens: 14, wins: 9, closed: 14 })).toBe(
-      '+$41.2k realized, 9 of 14 tokens sold at a profit',
+    expect(trackRecordLine({ realizedUsd: 41_230, unrealizedUsd: 0, tokens: 14, wins: 9, closed: 14 })).toBe(
+      '+$41.2k overall, 9 of 14 tokens sold at a profit',
     )
-    expect(trackRecordLine({ realizedUsd: 25_190, tokens: 79, wins: null, closed: null })).toBe(
-      '+$25.2k realized across 79 tokens',
-    )
+    expect(
+      trackRecordLine({ realizedUsd: 452_900, unrealizedUsd: -273_200, tokens: 79, wins: null, closed: null }),
+    ).toBe('+$179.7k overall across 79 tokens')
     expect(trackRecordLine({ realizedUsd: 8100, tokens: 1, wins: 1, closed: 1 })).toBe(
-      '+$8.1k realized, 1 of 1 token sold at a profit',
+      '+$8.1k overall, 1 of 1 token sold at a profit',
     )
   })
 })

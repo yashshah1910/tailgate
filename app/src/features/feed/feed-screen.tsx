@@ -14,13 +14,14 @@ import { KudosButton } from '@/features/kudos/kudos-button'
 import { useRequiredSession } from '@/features/session/session-provider'
 import { BRAND } from '@/features/ui/brand'
 import { FeedSkeleton } from '@/features/feed/feed-skeleton'
-import { StarterScouts } from '@/features/crews/starter-scouts'
+import { StarterScouts, useStarterScouts } from '@/features/crews/starter-scouts'
 import { ActionButton, DataByCoinGecko, EmptyState, ErrorState, Loading } from '@/features/ui/components'
 
 export function FeedScreen() {
   const { token } = useRequiredSession()
   const router = useRouter()
   const { active, crews, setActive } = useActiveCrew()
+  const starter = useStarterScouts()
 
   const feed = useInfiniteQuery({
     enabled: !!active,
@@ -84,9 +85,9 @@ export function FeedScreen() {
       ListHeaderComponent={
         <View>
           <CrewPicker activeId={active.id} crews={crews.data ?? []} onChange={setActive} />
-          {/* No crew of your own yet: offer a feed of your own picks before the demo. */}
-          {active.isDemo && !(crews.data ?? []).some((c) => !c.isDemo && c.joined) ? <StarterScouts /> : null}
-          {active.isDemo ? (
+          {/* No crew of your own yet: offer a feed of your own picks instead of the demo banner. */}
+          {starter.show ? <StarterScouts onDismiss={starter.dismiss} /> : null}
+          {active.isDemo && !starter.show ? (
             <Pressable
               accessibilityRole="button"
               className="flex-row items-center gap-3 px-4 py-3"
@@ -132,17 +133,40 @@ export function FeedScreen() {
             </Pressable>
           )
         const item = row.entry
+        const openTrade = () =>
+          router.push({
+            params: { crew: active.id, mint: item.token.address, side: item.side, trade: item.id },
+            pathname: '/token/[mint]',
+          })
         return (
           <FeedCard
-            // A scout isn't a crewmate: no kudos chip, rather than one that only explains why not.
-            action={item.athlete.isScout ? undefined : <KudosButton item={item} />}
-            item={item}
-            onPress={() =>
-              router.push({
-                params: { crew: active.id, mint: item.token.address, side: item.side, trade: item.id },
-                pathname: '/token/[mint]',
-              })
+            // A scout isn't a crewmate, so no kudos: the one thing to do with their move is copy it.
+            action={
+              item.athlete.isScout ? (
+                <Pressable
+                  accessibilityHint="Opens the token with a quote to make the same trade"
+                  accessibilityLabel={`Tail this ${item.side === 'sell' ? 'sell' : 'buy'}`}
+                  accessibilityRole="button"
+                  hitSlop={10}
+                  onPress={openTrade}
+                  style={({ pressed }) => ({ opacity: pressed ? 0.7 : 1 })}
+                >
+                  <View
+                    className="flex-row items-center gap-1 rounded-full px-3 py-1.5"
+                    style={{ backgroundColor: BRAND.accent }}
+                  >
+                    <Ionicons color="#FFFFFF" name="copy-outline" size={14} />
+                    <Text className="text-xs font-semibold" style={{ color: '#FFFFFF' }}>
+                      {item.side === 'sell' ? 'Tail this sell' : 'Tail this buy'}
+                    </Text>
+                  </View>
+                </Pressable>
+              ) : (
+                <KudosButton item={item} />
+              )
             }
+            item={item}
+            onPress={openTrade}
             onPressAthlete={() =>
               router.push({ params: { wallet: item.athlete.wallet }, pathname: '/athlete/[wallet]' })
             }
