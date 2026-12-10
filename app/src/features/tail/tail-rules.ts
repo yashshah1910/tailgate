@@ -160,6 +160,12 @@ export function scoutChip(
   return trade.changePct != null && Math.abs(trade.changePct) >= CHASE_PCT ? 'moved' : 'tail'
 }
 
+/** The chase rule against two prices: theirs, and now. Unknown prices never block a tail. */
+export function tooFarToCopy(theirPrice: number, nowPrice: number | null | undefined) {
+  if (!(theirPrice > 0) || nowPrice == null || !(nowPrice > 0)) return false
+  return Math.abs((nowPrice / theirPrice - 1) * 100) >= CHASE_PCT
+}
+
 /** The verdict on copying: "2 of 3 tails paid, +8.4% on average", or null before any can be scored. */
 export function tailVerdict(s: { tails: number; scored: number; paid: number; averagePct: number | null }) {
   if (!s.scored || s.averagePct == null) return null

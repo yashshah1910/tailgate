@@ -134,6 +134,7 @@ export function FeedScreen() {
             </Pressable>
           )
         const item = row.entry
+        const stranger = !!item.athlete.isScout || item.athlete.isDemoWallet
         const openTrade = (moved?: boolean) =>
           router.push({
             params: {
@@ -148,17 +149,17 @@ export function FeedScreen() {
           })
         return (
           <FeedCard
-            // A scout isn't a crewmate, so no kudos: the one thing to do with their move is copy it,
-            // while it's fresh and near their price (see scoutChip).
+            // A scout or a demo wallet isn't a crewmate, so no kudos: the one thing to do with their
+            // move is copy it, while it's fresh and near their price (see scoutChip).
             action={
-              item.athlete.isScout ? (
+              stranger ? (
                 <ScoutChip item={item} onPress={(kind) => openTrade(kind === 'moved')} />
               ) : (
                 <KudosButton item={item} />
               )
             }
             item={item}
-            onPress={() => openTrade(item.athlete.isScout && scoutChip(item) === 'moved')}
+            onPress={() => openTrade(stranger && scoutChip(item) === 'moved')}
             onPressAthlete={() =>
               router.push({ params: { wallet: item.athlete.wallet }, pathname: '/athlete/[wallet]' })
             }

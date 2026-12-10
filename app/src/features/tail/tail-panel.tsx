@@ -2,11 +2,13 @@ import { getBase58Decoder, getBase64Encoder, getTransactionDecoder } from '@sola
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useMobileWallet } from '@wallet-ui/react-native-kit'
 import * as Linking from 'expo-linking'
+import { useRouter } from 'expo-router'
 import { useEffect, useState } from 'react'
 import { Text, View } from 'react-native'
 
 import type { TokenSheet } from '@/features/api/api-types'
 import { useAppCluster } from '@/features/cluster/data-access/cluster-provider'
+import { useCrews } from '@/features/crews/use-crews'
 import { useRequiredSession } from '@/features/session/session-provider'
 import { reportTail } from '@/features/tail/report-tail'
 import { assertCanPay, assertCanSell, tokenBalance } from '@/features/tail/can-pay'
@@ -87,6 +89,9 @@ export function TailPanel({
   // Fixed once the user taps, so a balance refresh mid-tail (or after selling it all) can't
   // turn a sell into a buy offer or change the wording of the result.
   const [locked, setLocked] = useState<'buy' | 'sell' | null>(null)
+  const router = useRouter()
+  const crews = useCrews()
+  const hasCrew = (crews.data ?? []).some((c) => !c.isDemo && c.joined)
   const mode = locked ?? tailMode(side, { amount: holding.data?.amount, status: holding.status }, !!owner)
   const tradeMode = mode === 'buy' || mode === 'sell' ? mode : null
 
@@ -477,9 +482,21 @@ export function TailPanel({
         ) : done ? (
           <View className="gap-2">
             <Text accessibilityLiveRegion="polite" className="font-semibold" style={{ color: BRAND.up }}>
-              {resultWord(done.mode ?? locked, side, !!tradeId)} It will show in your crew&apos;s feed in a minute or
-              two.
+              {resultWord(done.mode ?? locked, side, !!tradeId)}{' '}
+              {tradeId
+                ? 'Tailgate scores it on Me, under Did tailing pay?, against their own move.'
+                : hasCrew
+                  ? "It will show in your crew's feed in a minute or two."
+                  : 'Start a crew and your friends see moves like this one.'}
             </Text>
+            {tradeId ? (
+              <ActionButton
+                icon="stats-chart-outline"
+                label="See how it does"
+                onPress={() => router.navigate('/me')}
+                size="sm"
+              />
+            ) : null}
             <ActionButton
               icon="open-outline"
               label="View on Solscan"

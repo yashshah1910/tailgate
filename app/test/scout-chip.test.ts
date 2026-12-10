@@ -46,3 +46,14 @@ describe('your record copying one trader', () => {
     )
   })
 })
+
+describe('the chase rule from two prices', () => {
+  it('blocks a tail only when both prices are known and 30% apart', async () => {
+    const { tooFarToCopy } = await import('@/features/tail/tail-rules')
+    expect(tooFarToCopy(1, 1.29)).toBe(false)
+    expect(tooFarToCopy(1, 1.3)).toBe(true)
+    expect(tooFarToCopy(1, 0.6)).toBe(true)
+    expect(tooFarToCopy(NaN, 2)).toBe(false)
+    expect(tooFarToCopy(1, null)).toBe(false)
+  })
+})

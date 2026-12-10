@@ -1,11 +1,11 @@
 import { useLocalSearchParams } from 'expo-router'
 
 import { TailPanel } from '@/features/tail/tail-panel'
-import { canTail } from '@/features/tail/tail-rules'
+import { canTail, tooFarToCopy } from '@/features/tail/tail-rules'
 import { TokenScreen } from '@/features/token/token-screen'
 
 export default function Token() {
-  const { mint, crew, side, trade, at, moved } = useLocalSearchParams<{
+  const { mint, crew, side, trade, at, moved, price } = useLocalSearchParams<{
     mint: string
     crew?: string
     side?: string
@@ -14,6 +14,8 @@ export default function Token() {
     at?: string
     /** Set when the price has moved too far since the trade to copy it at their price. */
     moved?: string
+    /** Their price, when opened from a push: the chase rule is checked against the sheet's price. */
+    price?: string
   }>()
   const following = trade && at && !moved && canTail(Number(at)) ? trade : undefined
   return (
@@ -21,7 +23,13 @@ export default function Token() {
       crewId={crew}
       following={!!following}
       mint={mint}
-      tailButton={(sheet) => <TailPanel sheet={sheet} side={side === 'sell' ? 'sell' : 'buy'} tradeId={following} />}
+      tailButton={(sheet) => (
+        <TailPanel
+          sheet={sheet}
+          side={side === 'sell' ? 'sell' : 'buy'}
+          tradeId={following && !tooFarToCopy(Number(price), sheet.priceUsd) ? following : undefined}
+        />
+      )}
     />
   )
 }

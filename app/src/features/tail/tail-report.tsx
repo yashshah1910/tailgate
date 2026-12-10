@@ -36,7 +36,12 @@ export interface MyTails {
 
 export function useMyTails() {
   const { token } = useRequiredSession()
-  return useQuery({ queryFn: () => apiFetch<MyTails>('/tails/mine', { token }), queryKey: ['my-tails', token] })
+  // Shared by Me and every athlete card: a minute's staleness saves a price call per card opened.
+  return useQuery({
+    queryFn: () => apiFetch<MyTails>('/tails/mine', { token }),
+    queryKey: ['my-tails', token],
+    staleTime: 60_000,
+  })
 }
 
 const SHOWN = 5
@@ -82,7 +87,7 @@ export function TailReport() {
               accessibilityRole="button"
               className="flex-row items-center gap-3"
               key={t.tradeId}
-              onPress={() => router.push({ params: { mint: t.token.address }, pathname: '/token/[mint]' })}
+              onPress={() => router.push({ params: { mint: t.token.address }, pathname: '/me/token/[mint]' })}
               style={({ pressed }) => ({ opacity: pressed ? 0.7 : 1 })}
             >
               <TokenAvatar
@@ -121,7 +126,7 @@ export function TailReport() {
               accessibilityRole="button"
               className="flex-row items-center gap-3"
               key={l.wallet}
-              onPress={() => router.push({ params: { wallet: l.wallet }, pathname: '/athlete/[wallet]' })}
+              onPress={() => router.push({ params: { wallet: l.wallet }, pathname: '/me/athlete/[wallet]' })}
               style={({ pressed }) => ({ opacity: pressed ? 0.7 : 1 })}
             >
               <View className="flex-1">

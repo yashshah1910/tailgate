@@ -71,7 +71,8 @@ export async function registerForPush(sessionToken: string): Promise<PushStatus>
 
 /** Where a notification about a crewmate's trade should open. */
 export function routeForNotification(data: unknown) {
-  const d = data as { token?: unknown; crewId?: unknown; side?: unknown; tradeId?: unknown; at?: unknown } | undefined
+  const d = data as
+    { token?: unknown; crewId?: unknown; side?: unknown; tradeId?: unknown; at?: unknown; price?: unknown } | undefined
   if (typeof d?.token !== 'string') return null
   return {
     params: {
@@ -82,6 +83,8 @@ export function routeForNotification(data: unknown) {
       ...(typeof d.tradeId === 'string' ? { trade: d.tradeId } : {}),
       // When it happened: a push opened a day later is a plain buy, not a tail.
       ...(typeof d.at === 'number' ? { at: String(d.at) } : {}),
+      // Their price, so a push opened after a big move offers a plain buy rather than a chase.
+      ...(typeof d.price === 'number' ? { price: String(d.price) } : {}),
     },
     pathname: '/token/[mint]' as const,
   }

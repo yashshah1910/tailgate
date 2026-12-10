@@ -3,6 +3,7 @@ import { Hono } from 'hono'
 import { HTTPException } from 'hono/http-exception'
 import { requireSession, type AppEnv } from '../session'
 import { CoinGecko } from '../coingecko'
+import { syncWallet } from '../sync'
 import { checkTailTx, type TailTx } from '../tails'
 
 export const tails = new Hono<AppEnv>()
@@ -18,7 +19,8 @@ tails.post('/', async (c) => {
   const trade = await c.env.DB.prepare('SELECT wallet, token_address, side, block_ts FROM trades WHERE id = ?')
     .bind(body.tradeId)
     .first<{ wallet: string; token_address: string; side: string; block_ts: number }>()
-  if (!trade) throw new HTTPException(404, { message: 'Trade not found.' })
+  // Same answer as a trade outside your crews: a 404 would confirm Tailgate holds a wallet's trades.
+  if (!trade) throw new HTTPException(403, { message: 'You can only tail trades from your crews.' })
   if (trade.wallet === c.var.wallet) throw new HTTPException(400, { message: "You can't tail your own trade." })
   // Tails are a crew signal: only someone who shares a crew with the trader can add one. The tailer
   // must really be in the crew; the trader may be a member or a wallet it scouts. The public demo
@@ -77,9 +79,10 @@ const MY_TAILS = 50
  */
 tails.get('/mine', async (c) => {
   const me = c.var.wallet
-  const rows = (
-    await c.env.DB.prepare(
-      `SELECT tl.trade_id, tl.created_at, t.wallet AS leader, t.side, t.price_usd AS their_price, t.token_address,
+  const load = async () =>
+    (
+      await c.env.DB.prepare(
+        `SELECT tl.trade_id, tl.created_at, t.wallet AS leader, t.side, t.price_usd AS their_price, t.token_address,
          k.symbol, k.name AS token_name, k.image_url,
          (SELECT m.price_usd FROM trades m WHERE m.tx_hash = tl.tx_signature AND m.wallet = tl.wallet
             AND m.token_address = t.token_address LIMIT 1) AS your_price,
@@ -94,22 +97,30 @@ tails.get('/mine', async (c) => {
          ) AS leader_name
        FROM tails tl JOIN trades t ON t.id = tl.trade_id LEFT JOIN tokens k ON k.address = t.token_address
        WHERE tl.wallet = ? ORDER BY tl.created_at DESC LIMIT ?`,
-    )
-      .bind(me, me, me, MY_TAILS)
-      .all<{
-        trade_id: string
-        created_at: number
-        leader: string
-        side: 'buy' | 'sell'
-        their_price: number
-        token_address: string
-        symbol: string | null
-        token_name: string | null
-        image_url: string | null
-        your_price: number | null
-        leader_name: string | null
-      }>()
-  ).results
+      )
+        .bind(me, me, me, MY_TAILS)
+        .all<{
+          trade_id: string
+          created_at: number
+          leader: string
+          side: 'buy' | 'sell'
+          their_price: number
+          token_address: string
+          symbol: string | null
+          token_name: string | null
+          image_url: string | null
+          your_price: number | null
+          leader_name: string | null
+        }>()
+    ).results
+  let rows = await load()
+  // Your price comes from your own swap, synced like any wallet's. Someone who only tails the demo
+  // crew isn't synced by anything else, so a tail still waiting on it after a couple of minutes
+  // pulls your trades now (throttled per wallet inside syncWallet).
+  if (rows.some((r) => r.your_price == null && Date.now() - r.created_at > 2 * 60_000)) {
+    await syncWallet(c.env, me).catch(() => [])
+    rows = await load()
+  }
   const prices: Record<string, number> = rows.length
     ? await new CoinGecko(c.env).tokenPrices(rows.map((r) => r.token_address)).catch(() => ({}))
     : {}
@@ -134,10 +145,23 @@ tails.get('/mine', async (c) => {
   // Whose calls are worth copying: the same tally per trader, the most-tailed first.
   const byLeader = new Map<string, typeof items>()
   for (const i of items) byLeader.set(i.leader.wallet, [...(byLeader.get(i.leader.wallet) ?? []), i])
+  // Results are scored over the recent tails; how many times you've tailed someone counts them all.
+  const counts = new Map(
+    (
+      await c.env.DB.prepare(
+        'SELECT t.wallet, COUNT(*) AS n FROM tails tl JOIN trades t ON t.id = tl.trade_id WHERE tl.wallet = ? GROUP BY t.wallet',
+      )
+        .bind(me)
+        .all<{ wallet: string; n: number }>()
+    ).results.map((r) => [r.wallet, r.n]),
+  )
   const leaders = [...byLeader.values()]
-    .map((own) => ({ wallet: own[0]!.leader.wallet, name: own[0]!.leader.name, ...tally(own) }))
+    .map((own) => {
+      const wallet = own[0]!.leader.wallet
+      return { wallet, name: own[0]!.leader.name, ...tally(own), tails: counts.get(wallet) ?? own.length }
+    })
     .sort((a, b) => b.tails - a.tails || (b.averagePct ?? -Infinity) - (a.averagePct ?? -Infinity))
-  return c.json({ items, leaders, summary: tally(items) })
+  return c.json({ items, leaders, summary: { ...tally(items), tails: [...counts.values()].reduce((x, y) => x + y, 0) } })
 })
 
 function tally(items: { resultPct: number | null }[]) {
