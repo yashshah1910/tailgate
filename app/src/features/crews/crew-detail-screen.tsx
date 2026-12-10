@@ -1,6 +1,7 @@
 import Ionicons from '@/features/ui/ionicons'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { Stack, useRouter } from 'expo-router'
+import { inviteLink } from '@/features/crews/pending-invite'
 import { Alert, Pressable, ScrollView, Share, Text, View } from 'react-native'
 
 import { apiFetch } from '@/features/api/api-client'
@@ -76,11 +77,12 @@ export function CrewDetailScreen({ id }: { id: string }) {
             <ActionButton
               icon="share-outline"
               label="Share invite"
-              onPress={() =>
+              onPress={() => {
+                const code = c.inviteCode ?? ''
                 void Share.share({
-                  message: `Join my crew "${c.name}" on Tailgate: our real trades, straight from the chain. Invite code: ${c.inviteCode}`,
+                  message: `Join my crew "${c.name}" on Tailgate: our real trades, straight from the chain.\n\nOpen ${inviteLink(code)} or enter code ${code} in Crews.`,
                 })
-              }
+              }}
               size="sm"
             />
           </Card>

@@ -1,7 +1,9 @@
 import Ionicons from '@/features/ui/ionicons'
+import * as Linking from 'expo-linking'
 import { Image, Text, View } from 'react-native'
 import { SafeAreaView } from 'react-native-safe-area-context'
 
+import { parseInviteCode, peekPendingInvite } from '@/features/crews/pending-invite'
 import { useTailgateSignIn } from '@/features/session/use-tailgate-sign-in'
 import { BRAND } from '@/features/ui/brand'
 import { ActionButton, Display } from '@/features/ui/components'
@@ -27,6 +29,7 @@ const POINTS: { icon: keyof typeof Ionicons.glyphMap; title: string; body: strin
 
 export function WelcomeScreen() {
   const signIn = useTailgateSignIn()
+  const invited = parseInviteCode(Linking.useLinkingURL()) ?? peekPendingInvite()
 
   return (
     <SafeAreaView style={{ backgroundColor: BRAND.night, flex: 1 }}>
@@ -67,6 +70,17 @@ export function WelcomeScreen() {
         </View>
 
         <View className="gap-3">
+          {invited ? (
+            <View
+              className="flex-row items-center gap-2 rounded-xl px-3 py-2"
+              style={{ backgroundColor: BRAND.accentSoft }}
+            >
+              <Ionicons color={BRAND.accent} name="mail-open-outline" size={16} />
+              <Text className="flex-1 text-sm" style={{ color: BRAND.chalk }}>
+                {`You're invited to a crew (code ${invited}). Connect, and it's waiting in Crews.`}
+              </Text>
+            </View>
+          ) : null}
           {signIn.error ? (
             <Text className="text-center text-sm" style={{ color: BRAND.down }}>
               {formatError(signIn.error)}

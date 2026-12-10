@@ -1,10 +1,11 @@
 import Ionicons from '@/features/ui/ionicons'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
-import { useRouter } from 'expo-router'
-import { useState } from 'react'
+import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router'
+import { useCallback, useState } from 'react'
 import { Pressable, ScrollView, Text, TextInput, View } from 'react-native'
 
 import { apiFetch } from '@/features/api/api-client'
+import { parseInviteCode, takePendingInvite } from '@/features/crews/pending-invite'
 import { useActiveCrew } from '@/features/crews/use-crews'
 import { useRequiredSession } from '@/features/session/session-provider'
 import { BRAND, FONT } from '@/features/ui/brand'
@@ -18,6 +19,19 @@ export function CrewsScreen() {
   const { crews, setActive } = useActiveCrew()
   const [name, setName] = useState('')
   const [code, setCode] = useState('')
+  const params = useLocalSearchParams<{ code?: string }>()
+  const [invited, setInvited] = useState(false)
+
+  // An invite link (now, or saved from before sign-in) fills in the code; joining stays one tap.
+  useFocusEffect(
+    useCallback(() => {
+      const fromLink = parseInviteCode(params.code ? `?code=${params.code}` : null) ?? takePendingInvite()
+      if (fromLink) {
+        setCode(fromLink)
+        setInvited(true)
+      }
+    }, [params.code]),
+  )
 
   const onJoined = async (id: string) => {
     await queryClient.invalidateQueries({ queryKey: ['crews'] })
@@ -35,6 +49,7 @@ export function CrewsScreen() {
     mutationFn: () => apiFetch<{ id: string }>('/crews/join', { body: { code: code.trim() }, token }),
     onSuccess: (c) => {
       setCode('')
+      setInvited(false)
       void onJoined(c.id)
     },
   })
@@ -105,6 +120,17 @@ export function CrewsScreen() {
 
       <SectionTitle>Join with a code</SectionTitle>
       <Card className="gap-3">
+        {invited ? (
+          <View
+            className="flex-row items-center gap-2 rounded-xl px-3 py-2"
+            style={{ backgroundColor: BRAND.accentSoft }}
+          >
+            <Ionicons color={BRAND.accent} name="mail-open-outline" size={16} />
+            <Text className="flex-1 text-sm" style={{ color: BRAND.chalk }}>
+              You were invited to a crew. Tap Join crew to get in.
+            </Text>
+          </View>
+        ) : null}
         <TextInput
           autoCapitalize="characters"
           autoCorrect={false}

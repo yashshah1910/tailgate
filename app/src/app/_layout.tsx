@@ -7,11 +7,13 @@ import {
   useFonts,
 } from '@expo-google-fonts/big-shoulders-display'
 import Ionicons from '@/features/ui/ionicons'
+import * as Linking from 'expo-linking'
 import { Tabs } from 'expo-router/js-tabs'
 import * as SplashScreen from 'expo-splash-screen'
 import { type ComponentProps, useEffect } from 'react'
 
 import { AppProviders } from '@/features/core/data-access/app-providers'
+import { parseInviteCode, savePendingInvite } from '@/features/crews/pending-invite'
 import { SessionProvider, useSession } from '@/features/session/session-provider'
 import { WelcomeScreen } from '@/features/session/welcome-screen'
 import { BRAND } from '@/features/ui/brand'
@@ -41,6 +43,12 @@ export default function Layout() {
 
 function SignInGate() {
   const { session } = useSession()
+  // Remember an invite link even if it arrives before sign-in; the crews screen picks it up.
+  const url = Linking.useLinkingURL()
+  useEffect(() => {
+    const code = parseInviteCode(url)
+    if (code) savePendingInvite(code)
+  }, [url])
   return session ? <AppTabs /> : <WelcomeScreen />
 }
 
