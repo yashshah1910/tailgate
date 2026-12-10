@@ -14,8 +14,9 @@ import { KudosButton } from '@/features/kudos/kudos-button'
 import { useRequiredSession } from '@/features/session/session-provider'
 import { BRAND } from '@/features/ui/brand'
 import { FeedSkeleton } from '@/features/feed/feed-skeleton'
+import { Kickoff, markKickoff, useKickoff } from '@/features/feed/kickoff'
 import { StarterScouts, useStarterScouts } from '@/features/crews/starter-scouts'
-import { ExitNews } from '@/features/tail/tail-report'
+import { ExitNews, useMyTails } from '@/features/tail/tail-report'
 import { scoutChip } from '@/features/tail/tail-rules'
 import { timeAgo } from '@/features/ui/format'
 import { ActionButton, DataByCoinGecko, EmptyState, ErrorState, Loading } from '@/features/ui/components'
@@ -55,6 +56,30 @@ export function FeedScreen() {
   const [expanded, setExpanded] = useState<ReadonlySet<string>>(new Set())
   const rows = useMemo(() => foldStreaks(items, expanded), [items, expanded])
 
+  // The guided first run. It waits for your tails to load, so a play you've done never flashes undone.
+  const myTails = useMyTails()
+  const kickoff = useKickoff(me.wallet, (myTails.data?.summary.tails ?? 0) > 0 || !!myTails.data?.items.length)
+  const showKickoff = kickoff.show && !!myTails.data && starter.settled && !starter.show
+  // Why a move opens as a plain trade, when it does: the sheet says which.
+  // Read once here: the compiler would otherwise read active.id ahead of the null check below.
+  const crewId = active?.id
+  const openTrade = (item: FeedItem, kind?: 'tail' | 'moved' | 'out' | null) =>
+    router.push({
+      params: {
+        at: String(item.at),
+        crew: crewId ?? '',
+        mint: item.token.address,
+        // Their price, so the chase rule is checked against the live one when the sheet opens.
+        price: String(item.priceUsd),
+        side: item.side,
+        trade: item.id,
+        ...(kind === 'moved' ? { moved: '1' } : kind === 'out' ? { out: '1' } : {}),
+      },
+      pathname: '/token/[mint]',
+    })
+  // The newest buy you could copy at its price now: what "Show me one" opens.
+  const tailable = items.find((i) => i.athlete.wallet !== me.wallet && scoutChip(i) === 'tail')
+
   if (crews.isLoading) return <Loading />
   if (crews.error) return <ErrorState error={crews.error} onRetry={() => crews.refetch()} />
   if (!active) {
@@ -92,7 +117,15 @@ export function FeedScreen() {
           <ExitNews />
           {/* No crew of your own yet: offer a feed of your own picks instead of the demo banner. */}
           {starter.show ? <StarterScouts onDismiss={starter.dismiss} /> : null}
-          {active.isDemo && starter.settled && !starter.show ? (
+          {showKickoff ? (
+            <Kickoff
+              demoCrew={active.isDemo ? active.name : undefined}
+              onDismiss={() => markKickoff(me.wallet, 'dismissed')}
+              onTail={tailable ? () => openTrade(tailable, 'tail') : undefined}
+              state={kickoff}
+            />
+          ) : null}
+          {active.isDemo && starter.settled && !starter.show && !showKickoff ? (
             <Pressable
               accessibilityRole="button"
               className="flex-row items-center gap-3 px-4 py-3"
@@ -139,21 +172,7 @@ export function FeedScreen() {
           )
         const item = row.entry
         const stranger = !!item.athlete.isScout || item.athlete.isDemoWallet
-        // Why a move opens as a plain trade, when it does: the sheet says which.
-        const openTrade = (kind?: 'tail' | 'moved' | 'out' | null) =>
-          router.push({
-            params: {
-              at: String(item.at),
-              crew: active.id,
-              mint: item.token.address,
-              // Their price, so the chase rule is checked against the live one when the sheet opens.
-              price: String(item.priceUsd),
-              side: item.side,
-              trade: item.id,
-              ...(kind === 'moved' ? { moved: '1' } : kind === 'out' ? { out: '1' } : {}),
-            },
-            pathname: '/token/[mint]',
-          })
+        const open = (kind?: 'tail' | 'moved' | 'out' | null) => openTrade(item, kind)
         return (
           <FeedCard
             // Every buy you could copy gets the same Tail chip, a friend's included: seeing their move
@@ -161,17 +180,17 @@ export function FeedScreen() {
             // wallet isn't a crewmate, so the one thing to do with their move is copy it.
             action={
               stranger ? (
-                <ScoutChip item={item} onPress={openTrade} />
+                <ScoutChip item={item} onPress={open} />
               ) : (
                 <View className="flex-row flex-wrap items-center gap-3">
-                  {item.athlete.wallet !== me.wallet ? <ScoutChip item={item} onPress={openTrade} /> : null}
+                  {item.athlete.wallet !== me.wallet ? <ScoutChip item={item} onPress={open} /> : null}
                   <KudosButton item={item} />
                 </View>
               )
             }
             item={item}
             // A buy they've since sold, or one that's run too far, opens as a plain buy: never a tail.
-            onPress={() => openTrade(item.side === 'buy' && item.soldAt != null ? 'out' : scoutChip(item))}
+            onPress={() => open(item.side === 'buy' && item.soldAt != null ? 'out' : scoutChip(item))}
             onPressAthlete={() =>
               router.push({ params: { wallet: item.athlete.wallet }, pathname: '/athlete/[wallet]' })
             }

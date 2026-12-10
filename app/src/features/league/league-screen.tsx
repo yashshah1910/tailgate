@@ -2,12 +2,13 @@ import { ShareWeekButton } from '@/features/league/share-week'
 import Animated, { FadeInUp } from 'react-native-reanimated'
 import { useQuery } from '@tanstack/react-query'
 import { useRouter } from 'expo-router'
-import { type ReactNode, useState } from 'react'
+import { type ReactNode, useEffect, useState } from 'react'
 import { Pressable, RefreshControl, ScrollView, Text, View } from 'react-native'
 
 import { apiFetch } from '@/features/api/api-client'
 import type { CrewLeagueRow, PulseToken, SeekerLeagueRow, TrendingToken } from '@/features/api/api-types'
 import { CrewPicker } from '@/features/crews/crew-picker'
+import { markKickoff } from '@/features/feed/kickoff'
 import { useActiveCrew } from '@/features/crews/use-crews'
 import { useRequiredSession } from '@/features/session/session-provider'
 import { BRAND } from '@/features/ui/brand'
@@ -29,6 +30,9 @@ type Tab = 'crew' | 'seekers' | 'pulse'
 
 export function LeagueScreen() {
   const [tab, setTab] = useState<Tab>('crew')
+  const { wallet } = useRequiredSession().athlete
+  // The guide's third play: you've looked at the league.
+  useEffect(() => markKickoff(wallet, 'league'), [wallet])
   return (
     <View className="flex-1">
       {/* A hard edge under the tabs, so a row scrolled up under it reads as tucked away, not cut off. */}

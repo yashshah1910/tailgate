@@ -1,9 +1,11 @@
 import { useQuery } from '@tanstack/react-query'
 import Animated, { FadeInDown } from 'react-native-reanimated'
 import { useRouter } from 'expo-router'
+import { useEffect } from 'react'
 import { Pressable, Text, View } from 'react-native'
 
 import { apiFetch } from '@/features/api/api-client'
+import { markKickoff } from '@/features/feed/kickoff'
 import { useRequiredSession } from '@/features/session/session-provider'
 import { markExitDone, useExitsDone } from '@/features/tail/exits-done'
 import { EXIT_NEWS_MS, openExits } from '@/features/tail/tail-rules'
@@ -66,7 +68,13 @@ const tone = (pct: number | null) => (pct == null ? BRAND.graphite : pct >= 0 ? 
 export function TailReport() {
   const q = useMyTails()
   const router = useRouter()
-  const done = useExitsDone(useRequiredSession().athlete.wallet)
+  const { wallet } = useRequiredSession().athlete
+  const done = useExitsDone(wallet)
+  // The guide's second play: you've seen a tail of yours on the scoreboard.
+  const hasTail = !!q.data?.items.length
+  useEffect(() => {
+    if (hasTail) markKickoff(wallet, 'scored')
+  }, [hasTail, wallet])
   if (q.error) return <ErrorState error={q.error} onRetry={() => q.refetch()} />
   if (!q.data) return null
   const { items, leaders, summary } = q.data
