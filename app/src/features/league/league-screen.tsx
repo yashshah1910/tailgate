@@ -104,7 +104,7 @@ function CrewTable() {
       <View className="gap-1 px-4">
         <Display size={26}>{`Week of ${weekLabel(q.data.weekStart, q.data.weekEnd)}`}</Display>
         <Text className="text-sm leading-5" style={{ color: BRAND.muted }}>
-          Ranked by return on what each athlete put in this week. Trade $20 or more to rank. Resets Monday, UTC.
+          Ranked by return on what each athlete put in this week. Put $50 or more into two or more tokens to rank; thin coins count at cost. Resets Monday, UTC.
         </Text>
       </View>
 
@@ -285,7 +285,7 @@ function SeekerLeague() {
       </View>
       {q.data.rows.length === 0 ? (
         <EmptyState
-          body="Nobody has ranked yet this week. Make a trade of $20 or more to get on the board."
+          body="Nobody has ranked yet this week. Put $50 or more into two or more tokens to get on the board."
           icon="trophy-outline"
           title="The board is open"
         />
