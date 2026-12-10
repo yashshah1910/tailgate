@@ -113,7 +113,10 @@ const SYNC_BUDGET_MS = 1500
  * response (waitUntil), so a slow CoinGecko call costs at most SYNC_BUDGET_MS of latency.
  * Failures leave the cached feed in place.
  */
-async function syncMembers(c: { env: AppEnv['Bindings']; executionCtx: { waitUntil(p: Promise<unknown>): void } }, wallets: string[]) {
+export async function syncMembers(
+  c: { env: AppEnv['Bindings']; executionCtx: { waitUntil(p: Promise<unknown>): void } },
+  wallets: string[],
+) {
   // Trades first seen here are announced too; otherwise the cron would treat them as old news.
   const work = Promise.allSettled(wallets.map(async (w) => notifyCrewmates(c.env, w, await syncWallet(c.env, w))))
   c.executionCtx.waitUntil(work)

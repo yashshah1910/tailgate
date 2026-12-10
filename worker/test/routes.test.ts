@@ -777,6 +777,17 @@ describe('pushes about a scout', () => {
     expect(asked('Bobfriend111111111111111111111111111111111')).toBe(true)
     expect(asked(idleOld)).toBe(true)
     expect(asked(idleRecent)).toBe(false)
+    // Someone tailed idleRecent's buy and gets pushes: now it's watched, read every run.
+    await boughtThisWeek(idleRecent, 'ir1', [TOKEN])
+    await env.DB.prepare('UPDATE wallet_sync SET synced_at = ? WHERE wallet = ?')
+      .bind(now - 10 * 60_000, idleRecent)
+      .run()
+    await env.DB.prepare("INSERT INTO tails (tx_signature, wallet, trade_id, created_at) VALUES ('t-ir', 'alice', 'ir1', ?)")
+      .bind(now)
+      .run()
+    fetchSpy.mockClear()
+    await runScheduledSync(env)
+    expect(asked(idleRecent)).toBe(true)
   })
 
   it('hands the crew to the next member when its starter leaves, and closes it when the last one does', async () => {
@@ -838,6 +849,22 @@ describe('pushes about a scout', () => {
     const push = JSON.parse(String((sent[0]![1] as RequestInit).body))[0]
     expect(push.title).toMatch(/^The Closer sold /)
     expect(push.data).toMatchObject({ side: 'sell', token: TOKEN, tradeId: 'pro-sell' })
+    // A second chunk of the same exit doesn't push again.
+    fetchSpy.mockClear()
+    await notifyCrewmates(env, 'pro', [{ ...sell('pro'), id: 'pro-sell-2' }])
+    expect(fetchSpy.mock.calls.filter(([u]) => String(u).includes('exp.host'))).toHaveLength(0)
+    // The report shows it without a push: they sold, you still hold.
+    await env.DB.prepare(
+      `INSERT INTO trades (id, wallet, block_ts, tx_hash, side, token_address, quote_address, token_amount, price_usd, volume_usd)
+       VALUES ('pro-sell', 'pro', ?, 'h', 'sell', ?, 'q', 10, 2, 20)`,
+    )
+      .bind(Date.now(), TOKEN)
+      .run()
+    const report = (await call('/tails/mine', await createSession(env.DB, 'alice'))).body
+    const proTail = report.items.find((i: any) => i.tradeId === 'p1')
+    expect(proTail).toMatchObject({ leader: { name: 'The Closer' }, youSold: false })
+    expect(proTail.leaderSoldAt).toBeGreaterThan(0)
+    expect(report.items.find((i: any) => i.tradeId === 's1').leaderSoldAt).toBeNull()
   })
 
   it('claim the slot before sending, so racing syncs make one push, and open the big buy it names', async () => {

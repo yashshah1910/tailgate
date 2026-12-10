@@ -3,7 +3,9 @@ import { Hono } from 'hono'
 import { HTTPException } from 'hono/http-exception'
 import { requireSession, type AppEnv } from '../session'
 import { CoinGecko } from '../coingecko'
-import { syncWallet } from '../sync'
+import { leaderNameSql, visibleSql } from '../leader-name'
+import { liveRow } from '../live-rows'
+import { syncMembers } from './crews'
 import { checkTailTx, type TailTx } from '../tails'
 
 export const tails = new Hono<AppEnv>()
@@ -27,7 +29,7 @@ tails.post('/', async (c) => {
   // crew is everyone's, so its traders can be tailed (and scored) by anyone.
   const shared = await c.env.DB.prepare(
     `SELECT 1 FROM crew_members a JOIN crew_members b ON a.crew_id = b.crew_id
-     WHERE a.wallet = ? AND a.scouted_by IS NULL AND b.wallet = ?
+     WHERE a.wallet = ? AND a.scouted_by IS NULL AND b.wallet = ? AND ${liveRow('b')}
      UNION ALL SELECT 1 FROM crew_members m JOIN crews k ON k.id = m.crew_id WHERE k.is_demo = 1 AND m.wallet = ?
      LIMIT 1`,
   )
@@ -86,19 +88,17 @@ tails.get('/mine', async (c) => {
          k.symbol, k.name AS token_name, k.image_url,
          (SELECT m.price_usd FROM trades m WHERE m.tx_hash = tl.tx_signature AND m.wallet = tl.wallet
             AND m.token_address = t.token_address LIMIT 1) AS your_price,
-         -- The name you know them by: your crew's nickname for a scout, or a crewmate's .skr name.
-         COALESCE(
-           (SELECT label FROM crew_members WHERE wallet = t.wallet AND label IS NOT NULL
-              AND (crew_id IN (SELECT crew_id FROM crew_members WHERE wallet = ? AND scouted_by IS NULL)
-                OR crew_id IN (SELECT id FROM crews WHERE is_demo = 1)) LIMIT 1),
-           (SELECT a.skr_name FROM athletes a WHERE a.wallet = t.wallet AND EXISTS (
-              SELECT 1 FROM crew_members x JOIN crew_members y ON x.crew_id = y.crew_id
-              WHERE x.wallet = ? AND x.scouted_by IS NULL AND y.wallet = t.wallet AND y.scouted_by IS NULL))
-         ) AS leader_name
+         ${leaderNameSql('t.wallet', 'tl.wallet')} AS leader_name,
+         -- When they sold what you tailed them buying, if you can still see them.
+         CASE WHEN t.side = 'buy' AND ${visibleSql('t.wallet', 'tl.wallet')} THEN
+           (SELECT MIN(s.block_ts) FROM trades s WHERE s.wallet = t.wallet AND s.token_address = t.token_address
+              AND s.side = 'sell' AND s.block_ts > t.block_ts) END AS leader_sold_at,
+         EXISTS (SELECT 1 FROM trades y WHERE y.wallet = tl.wallet AND y.token_address = t.token_address
+           AND y.side = 'sell' AND y.block_ts > t.block_ts) AS you_sold
        FROM tails tl JOIN trades t ON t.id = tl.trade_id LEFT JOIN tokens k ON k.address = t.token_address
        WHERE tl.wallet = ? ORDER BY tl.created_at DESC LIMIT ?`,
       )
-        .bind(me, me, me, MY_TAILS)
+        .bind(me, MY_TAILS)
         .all<{
           trade_id: string
           created_at: number
@@ -111,14 +111,18 @@ tails.get('/mine', async (c) => {
           image_url: string | null
           your_price: number | null
           leader_name: string | null
+          leader_sold_at: number | null
+          you_sold: number
         }>()
     ).results
   let rows = await load()
   // Your price comes from your own swap, synced like any wallet's. Someone who only tails the demo
-  // crew isn't synced by anything else, so a tail still waiting on it after a couple of minutes
-  // pulls your trades now (throttled per wallet inside syncWallet).
-  if (rows.some((r) => r.your_price == null && Date.now() - r.created_at > 2 * 60_000)) {
-    await syncWallet(c.env, me).catch(() => [])
+  // crew isn't synced by anything else, so a tail from the last day still waiting on it after a
+  // couple of minutes pulls your trades now: briefly, then in the background, announcing them like
+  // any sync does (throttled per wallet inside syncWallet).
+  const age = (r: { created_at: number }) => Date.now() - r.created_at
+  if (rows.some((r) => r.your_price == null && age(r) > 2 * 60_000 && age(r) < 24 * 3600_000)) {
+    await syncMembers(c, [me])
     rows = await load()
   }
   const prices: Record<string, number> = rows.length
@@ -140,26 +144,28 @@ tails.get('/mine', async (c) => {
       estimated: r.your_price == null,
       resultPct: signed(move(entry)),
       theirResultPct: signed(move(r.their_price)),
+      /** They sold what you tailed them buying; null while they hold (or for a sell you tailed). */
+      leaderSoldAt: r.leader_sold_at,
+      /** You've sold it since, so their exit is no longer news to you. */
+      youSold: r.you_sold === 1,
     }
   })
   // Whose calls are worth copying: the same tally per trader, the most-tailed first.
   const byLeader = new Map<string, typeof items>()
   for (const i of items) byLeader.set(i.leader.wallet, [...(byLeader.get(i.leader.wallet) ?? []), i])
   // Results are scored over the recent tails; how many times you've tailed someone counts them all.
-  const counts = new Map(
-    (
-      await c.env.DB.prepare(
-        'SELECT t.wallet, COUNT(*) AS n FROM tails tl JOIN trades t ON t.id = tl.trade_id WHERE tl.wallet = ? GROUP BY t.wallet',
-      )
-        .bind(me)
-        .all<{ wallet: string; n: number }>()
-    ).results.map((r) => [r.wallet, r.n]),
-  )
-  const leaders = [...byLeader.values()]
-    .map((own) => {
-      const wallet = own[0]!.leader.wallet
-      return { wallet, name: own[0]!.leader.name, ...tally(own), tails: counts.get(wallet) ?? own.length }
-    })
+  const everyone = (
+    await c.env.DB.prepare(
+      `SELECT t.wallet, COUNT(*) AS n, ${leaderNameSql('t.wallet', '?1')} AS name
+       FROM tails tl JOIN trades t ON t.id = tl.trade_id WHERE tl.wallet = ?1 GROUP BY t.wallet`,
+    )
+      .bind(me)
+      .all<{ wallet: string; n: number; name: string | null }>()
+  ).results
+  const counts = new Map(everyone.map((r) => [r.wallet, r.n]))
+  // Everyone you've tailed gets a record, scored or not: a trader tailed only long ago still has one.
+  const leaders = everyone
+    .map((r) => ({ wallet: r.wallet, name: r.name, ...tally(byLeader.get(r.wallet) ?? []), tails: r.n }))
     .sort((a, b) => b.tails - a.tails || (b.averagePct ?? -Infinity) - (a.averagePct ?? -Infinity))
   return c.json({ items, leaders, summary: { ...tally(items), tails: [...counts.values()].reduce((x, y) => x + y, 0) } })
 })

@@ -3,6 +3,7 @@ import type { Env } from './env'
 import { syncWallet } from './sync'
 import type { Trade } from './trades'
 import { SUGGESTED_FOR_MS } from './scout-ideas'
+import { leaderNameSql, visibleSql } from './leader-name'
 
 const EXPO_PUSH_URL = 'https://exp.host/--/api/v2/push/send'
 const NOTIFY_WINDOW_MS = 30 * 60_000
@@ -63,25 +64,16 @@ export async function notifyTailers(env: Env, wallet: string, recent: Trade[]) {
   const sold = [...new Set(sells.map((t) => t.tokenAddress))].slice(0, 90)
   const rows = (
     await env.DB.prepare(
-      `SELECT p.token AS device, MIN(t.token_address) AS token_address,
-         COALESCE(
-           (SELECT label FROM crew_members WHERE wallet = t.wallet AND label IS NOT NULL
-              AND (crew_id IN (SELECT crew_id FROM crew_members WHERE wallet = tl.wallet AND scouted_by IS NULL)
-                OR crew_id IN (SELECT id FROM crews WHERE is_demo = 1)) LIMIT 1),
-           (SELECT a.skr_name FROM athletes a WHERE a.wallet = t.wallet AND EXISTS (
-              SELECT 1 FROM crew_members x JOIN crew_members y ON x.crew_id = y.crew_id
-              WHERE x.wallet = tl.wallet AND x.scouted_by IS NULL AND y.wallet = t.wallet AND y.scouted_by IS NULL))
-         ) AS name
+      `SELECT p.token AS device, MIN(t.token_address) AS token_address, GROUP_CONCAT(tl.tx_signature) AS tails,
+         ${leaderNameSql('t.wallet', 'tl.wallet')} AS name
        FROM tails tl JOIN trades t ON t.id = tl.trade_id JOIN push_tokens p ON p.wallet = tl.wallet
-       WHERE t.wallet = ? AND t.side = 'buy' AND tl.created_at > ?
+       WHERE t.wallet = ? AND t.side = 'buy' AND tl.created_at > ? AND tl.exit_alerted_at IS NULL
          AND t.token_address IN (${sold.map(() => '?').join(',')})
-         AND (EXISTS (SELECT 1 FROM crew_members m1 JOIN crew_members m2 ON m2.crew_id = m1.crew_id
-                WHERE m1.wallet = t.wallet AND ${liveRow('m1')} AND m2.wallet = tl.wallet AND m2.scouted_by IS NULL)
-           OR EXISTS (SELECT 1 FROM crew_members d JOIN crews k ON k.id = d.crew_id WHERE k.is_demo = 1 AND d.wallet = t.wallet))
+         AND ${visibleSql('t.wallet', 'tl.wallet')}
        GROUP BY p.token`,
     )
       .bind(wallet, Date.now() - EXIT_ALERT_DAYS * 86_400_000, ...sold)
-      .all<{ device: string; token_address: string; name: string | null }>()
+      .all<{ device: string; token_address: string; tails: string; name: string | null }>()
   ).results
   if (!rows.length) return told
   const symbols = new Map(
@@ -104,6 +96,14 @@ export async function notifyTailers(env: Env, wallet: string, recent: Trade[]) {
       }
     }),
   )
+  // One alert per tail: a trader selling in three chunks doesn't push three times.
+  const alerted = [...new Set(rows.flatMap((r) => r.tails.split(',')))]
+  for (let i = 0; i < alerted.length; i += 90) {
+    const group = alerted.slice(i, i + 90)
+    await env.DB.prepare(`UPDATE tails SET exit_alerted_at = ? WHERE tx_signature IN (${group.map(() => '?').join(',')})`)
+      .bind(Date.now(), ...group)
+      .run()
+  }
   return told
 }
 
@@ -235,13 +235,17 @@ export async function runScheduledSync(env: Env) {
          FROM crew_members m
          WHERE ${liveRow('m')} AND (m.scouted_by IS NULL
            OR EXISTS (SELECT 1 FROM crew_members r WHERE r.crew_id = m.crew_id AND r.scouted_by IS NULL))
-         UNION ALL SELECT wallet, 0 FROM athletes WHERE sgt_mint IS NOT NULL) w
+         UNION ALL SELECT wallet, 0 FROM athletes WHERE sgt_mint IS NOT NULL
+         -- A trader someone tailed lately is watched too: their sell is that person's exit alert.
+         UNION ALL SELECT t.wallet, 1 FROM tails tl JOIN trades t ON t.id = tl.trade_id
+           WHERE tl.created_at > ? AND t.side = 'buy' AND tl.exit_alerted_at IS NULL
+             AND EXISTS (SELECT 1 FROM push_tokens p WHERE p.wallet = tl.wallet)) w
        LEFT JOIN wallet_sync s ON s.wallet = w.wallet
        GROUP BY w.wallet
        HAVING MAX(w.watched) > 0 OR COALESCE(MAX(s.synced_at), 0) < ?
        ORDER BY COALESCE(MAX(s.synced_at), 0) - (MAX(w.watched) = 2) * ? LIMIT 60`,
     )
-      .bind(now - IDLE_SYNC_MS, WATCHED_HEAD_START_MS)
+      .bind(now - EXIT_ALERT_DAYS * 86_400_000, now - IDLE_SYNC_MS, WATCHED_HEAD_START_MS)
       .all<{ wallet: string }>()
   ).results.map((r) => r.wallet)
 
