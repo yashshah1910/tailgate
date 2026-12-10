@@ -4,7 +4,7 @@ import { address, createSolanaRpc } from '@solana/kit'
 import { Hono } from 'hono'
 import { HTTPException } from 'hono/http-exception'
 import { rateLimit } from '../rate-limit'
-import { createSession, type AppEnv } from '../session'
+import { createSession, requireSession, sha256Hex, type AppEnv } from '../session'
 import { createIssuedSignIn, verifySiws, type IssuedSignIn, type SignInProof } from '../siws'
 
 export const auth = new Hono<AppEnv>()
@@ -64,4 +64,14 @@ auth.post('/verify', async (c) => {
 
   const token = await createSession(c.env.DB, wallet, now)
   return c.json({ token, athlete: { wallet, sgtMint, skrName, verified: sgtMint != null } })
+})
+
+/** Ends this session on the server and stops pushes to this device, so a copied token is useless. */
+auth.post('/logout', requireSession, async (c) => {
+  const header = c.req.header('authorization') ?? ''
+  const { pushToken } = await c.req.json<{ pushToken?: string }>().catch(() => ({ pushToken: undefined }))
+  const stmts = [c.env.DB.prepare('DELETE FROM sessions WHERE token_hash = ?').bind(await sha256Hex(header.slice(7)))]
+  if (pushToken) stmts.push(c.env.DB.prepare('DELETE FROM push_tokens WHERE token = ? AND wallet = ?').bind(pushToken, c.var.wallet))
+  await c.env.DB.batch(stmts)
+  return c.json({ ok: true })
 })
