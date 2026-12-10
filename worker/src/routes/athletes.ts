@@ -8,27 +8,39 @@ export const athletes = new Hono<AppEnv>()
 athletes.use('*', requireSession)
 
 athletes.get('/me', async (c) => {
-  const row = await c.env.DB.prepare('SELECT wallet, sgt_mint, skr_name, show_amounts FROM athletes WHERE wallet = ?')
+  const row = await c.env.DB.prepare('SELECT wallet, sgt_mint, skr_name, show_amounts, in_seeker_league FROM athletes WHERE wallet = ?')
     .bind(c.var.wallet)
-    .first<{ wallet: string; sgt_mint: string | null; skr_name: string | null; show_amounts: number }>()
+    .first<{ wallet: string; sgt_mint: string | null; skr_name: string | null; show_amounts: number; in_seeker_league: number }>()
   if (!row) throw new HTTPException(404, { message: 'Athlete not found.' })
-  return c.json({ wallet: row.wallet, sgtMint: row.sgt_mint, skrName: row.skr_name, verified: row.sgt_mint != null, showAmounts: row.show_amounts === 1 })
+  return c.json({
+    wallet: row.wallet,
+    sgtMint: row.sgt_mint,
+    skrName: row.skr_name,
+    verified: row.sgt_mint != null,
+    showAmounts: row.show_amounts === 1,
+    inSeekerLeague: row.in_seeker_league === 1,
+  })
 })
 
 athletes.patch('/me', async (c) => {
-  const { showAmounts } = await c.req.json<{ showAmounts?: boolean }>()
+  const { showAmounts, inSeekerLeague } = await c.req.json<{ showAmounts?: boolean; inSeekerLeague?: boolean }>()
   if (typeof showAmounts === 'boolean') {
     await c.env.DB.prepare('UPDATE athletes SET show_amounts = ? WHERE wallet = ?').bind(showAmounts ? 1 : 0, c.var.wallet).run()
+  }
+  if (typeof inSeekerLeague === 'boolean') {
+    await c.env.DB.prepare('UPDATE athletes SET in_seeker_league = ? WHERE wallet = ?').bind(inSeekerLeague ? 1 : 0, c.var.wallet).run()
   }
   return c.json({ ok: true })
 })
 
 /**
  * An athlete card: lifetime PnL and holdings from CoinGecko.
- * Visible to yourself and to people who share a crew with you (including the public demo crew).
+ * Visible to yourself, to people who share a crew with you (including the public demo crew),
+ * and, as percentages only, to anyone looking at a verified athlete in the Seeker League.
  */
 athletes.get('/:wallet', async (c) => {
   const wallet = c.req.param('wallet')
+  let percentagesOnly = false
   if (wallet !== c.var.wallet) {
     const shared = await c.env.DB.prepare(
       `SELECT 1 FROM crew_members m JOIN crews c ON c.id = m.crew_id
@@ -36,7 +48,13 @@ athletes.get('/:wallet', async (c) => {
     )
       .bind(wallet, c.var.wallet)
       .first()
-    if (!shared) throw new HTTPException(403, { message: 'You can only see athletes in your crews.' })
+    if (!shared) {
+      const seeker = await c.env.DB.prepare('SELECT 1 FROM athletes WHERE wallet = ? AND sgt_mint IS NOT NULL AND in_seeker_league = 1')
+        .bind(wallet)
+        .first()
+      if (!seeker) throw new HTTPException(403, { message: 'You can only see athletes in your crews.' })
+      percentagesOnly = true
+    }
   }
   const athlete = await c.env.DB.prepare(
     `SELECT a.sgt_mint, a.skr_name, a.show_amounts, (SELECT label FROM crew_members WHERE wallet = ? AND label IS NOT NULL LIMIT 1) AS label
@@ -45,7 +63,7 @@ athletes.get('/:wallet', async (c) => {
     .bind(wallet, wallet)
     .first<{ sgt_mint: string | null; skr_name: string | null; show_amounts: number | null; label: string | null }>()
 
-  const hideAmounts = athlete?.show_amounts === 0 && wallet !== c.var.wallet
+  const hideAmounts = percentagesOnly || (athlete?.show_amounts === 0 && wallet !== c.var.wallet)
   const cg = new CoinGecko(c.env)
   const [pnl, balances] = await Promise.all([cg.walletPnl(wallet), cg.walletBalances(wallet)])
   const p = pnl.data.attributes
@@ -68,13 +86,15 @@ athletes.get('/:wallet', async (c) => {
     realizedPnlUsd: usd(p.total_realized_pnl_usd),
     unrealizedPnlUsd: usd(p.total_unrealized_pnl_usd),
     tokensTraded: p.total_tokens,
-    topTokens: picked.map(({ t }) => ({
+    topTokens: picked.map(({ t, total }) => ({
       address: t.address,
       symbol: t.symbol,
       name: t.name,
       realizedPnlUsd: usd(t.realized_pnl_usd),
       unrealizedPnlUsd: usd(t.unrealized_pnl_usd),
       boughtUsd: usd(t.total_buy_usd),
+      // A percentage is fine to show even when dollar amounts are hidden.
+      returnPct: Number(t.total_buy_usd) > 0 ? (total / Number(t.total_buy_usd)) * 100 : null,
     })),
     holdingsUsd: usd(b.total_value_usd),
     holdings: b.balances.slice(0, 10).map((h) => ({

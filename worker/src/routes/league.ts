@@ -12,6 +12,11 @@ league.use('*', requireSession)
 const tables = new TtlCache<Promise<unknown>>(8)
 const TABLE_TTL_MS = 60_000
 
+/** For tests: forget computed tables. */
+export function clearLeagueTables() {
+  tables.clear()
+}
+
 /**
  * The Seeker League: verified athletes only, one per Seeker Genesis Token.
  * Shows return on money put in this week, never dollar amounts.
@@ -24,11 +29,11 @@ league.get('/seekers', async (c) => {
 
 async function seekerTable(env: AppEnv['Bindings'], range: { start: number; end: number }) {
   const athletes = (
-    await env.DB.prepare('SELECT wallet, skr_name FROM athletes WHERE sgt_mint IS NOT NULL').all<{ wallet: string; skr_name: string | null }>()
+    await env.DB.prepare('SELECT wallet, skr_name FROM athletes WHERE sgt_mint IS NOT NULL AND in_seeker_league = 1').all<{ wallet: string; skr_name: string | null }>()
   ).results
   const trades = (
     await env.DB.prepare(
-      'SELECT t.* FROM trades t JOIN athletes a ON a.wallet = t.wallet AND a.sgt_mint IS NOT NULL WHERE t.block_ts >= ? AND t.block_ts < ?',
+      'SELECT t.* FROM trades t JOIN athletes a ON a.wallet = t.wallet AND a.sgt_mint IS NOT NULL AND a.in_seeker_league = 1 WHERE t.block_ts >= ? AND t.block_ts < ?',
     )
       .bind(range.start, range.end)
       .all<TradeRow>()
@@ -66,7 +71,7 @@ async function pulse(env: AppEnv['Bindings']) {
          COUNT(DISTINCT CASE WHEN t.side = 'buy' THEN t.wallet END) AS buyers,
          COUNT(DISTINCT CASE WHEN t.side = 'sell' THEN t.wallet END) AS sellers
        FROM trades t
-       JOIN athletes a ON a.wallet = t.wallet AND a.sgt_mint IS NOT NULL
+       JOIN athletes a ON a.wallet = t.wallet AND a.sgt_mint IS NOT NULL AND a.in_seeker_league = 1
        LEFT JOIN tokens k ON k.address = t.token_address
        WHERE t.block_ts >= ? AND t.is_anomalous = 0
        GROUP BY t.token_address

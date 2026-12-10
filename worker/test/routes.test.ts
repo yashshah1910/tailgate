@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import worker from '../src/index'
 import type { Env } from '../src/env'
+import { clearLeagueTables } from '../src/routes/league'
 import { createSession } from '../src/session'
 import { createTestD1 } from './helpers/d1'
 
@@ -25,6 +26,23 @@ function stubCoinGecko() {
               total_reserve_in_usd: { [TOKEN]: '1000000', [TOKEN2]: '1000000', [THIN]: '500' },
             },
           },
+        })
+      if (url.includes('/pnl'))
+        return Response.json({
+          data: {
+            attributes: {
+              total_realized_pnl_usd: '50',
+              total_unrealized_pnl_usd: '50',
+              total_tokens: 2,
+              token_stats: [
+                { address: TOKEN, symbol: 'TOK', name: 'Tok', realized_pnl_usd: '50', unrealized_pnl_usd: '50', total_buy_usd: '100' },
+              ],
+            },
+          },
+        })
+      if (url.includes('/balances'))
+        return Response.json({
+          data: { attributes: { total_value_usd: '300', balances: [{ address: TOKEN, symbol: 'TOK', name: 'Tok', value_usd: '300', h24_price_change_percentage: '5' }] } },
         })
       return Response.json({ data: [] })
     }),
@@ -67,6 +85,7 @@ async function boughtThisWeek(wallet: string, id = `${wallet}-1`, tokens = [TOKE
 }
 
 beforeEach(() => {
+  clearLeagueTables()
   env = {
     DB: createTestD1(),
     COINGECKO_API_KEY: 'test',
@@ -205,5 +224,45 @@ describe('league integrity', () => {
     // TOKEN doubled (+$100); THIN "rose" 50x but its $500 pool is ignored.
     expect(row.pnlUsd).toBeCloseTo(100)
     expect(row.roiPct).toBeCloseTo(50)
+  })
+})
+
+describe('seeker privacy', () => {
+  async function seeker(wallet: string) {
+    const t = await athlete(wallet)
+    await env.DB.prepare("UPDATE athletes SET sgt_mint = 'sgt-' || wallet WHERE wallet = ?").bind(wallet).run()
+    return t
+  }
+
+  it('shows a Seeker League athlete to strangers as percentages only', async () => {
+    const viewer = await athlete('viewer')
+    await seeker('pro')
+    const card = await call('/athletes/pro', viewer)
+    expect(card.status).toBe(200)
+    expect(card.body.realizedPnlUsd).toBeNull()
+    expect(card.body.holdingsUsd).toBeNull()
+    expect(card.body.topTokens[0].boughtUsd).toBeNull()
+    expect(card.body.topTokens[0].returnPct).toBeCloseTo(100)
+  })
+
+  it('takes an athlete who opts out off the public table and their card', async () => {
+    const viewer = await athlete('viewer')
+    const pro = await seeker('pro')
+    await boughtThisWeek('pro')
+    expect((await call('/league/seekers', viewer)).body.rows.map((r: any) => r.wallet)).toContain('pro')
+    clearLeagueTables()
+    expect((await call('/athletes/me', pro, { method: 'PATCH', body: JSON.stringify({ inSeekerLeague: false }) })).status).toBe(200)
+    expect((await call('/athletes/pro', viewer)).status).toBe(403)
+    const table = await call('/league/seekers', viewer)
+    expect(table.body.rows.map((r: any) => r.wallet)).not.toContain('pro')
+  })
+
+  it('drops the transaction hash from posts whose amounts are hidden', async () => {
+    const alice = await athlete('alice')
+    await athlete('bob', { showAmounts: false })
+    await crew('friends', ['alice', 'bob'])
+    await boughtThisWeek('bob')
+    const feed = await call('/crews/friends/feed', alice)
+    expect(feed.body.items.every((i: any) => i.txHash === null)).toBe(true)
   })
 })

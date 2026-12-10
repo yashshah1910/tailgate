@@ -31,6 +31,10 @@ export class TtlCache<V> {
     this.map.delete(key)
   }
 
+  clear() {
+    this.map.clear()
+  }
+
   /**
    * The cached promise, or `load()` stored for `ttlMs`. A failed load is not cached.
    * Meant for a TtlCache<Promise<unknown>>; callers pick the result type.
