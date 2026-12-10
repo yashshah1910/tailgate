@@ -52,6 +52,7 @@
       "favicon": "./assets/images/favicon.png",
       "output": "static"
     },
-    "backgroundColor": "#0A0F1E"
+    "backgroundColor": "#0A0F1E",
+    "version": "0.1.0"
   }
 }
