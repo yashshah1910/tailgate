@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 
 import type { FeedItem } from '@/features/api/api-types'
-import { dexName, groupFeed } from '@/features/feed/group'
+import { dexName, foldStreaks, groupFeed } from '@/features/feed/group'
 
 const H = 3600_000
 let n = 0
@@ -71,5 +71,28 @@ describe('dexName', () => {
     expect(dexName('raydium-clmm')).toBe('Raydium')
     expect(dexName('somedex_v2')).toMatch(/^Somedex/)
     expect(dexName(null)).toBeNull()
+  })
+})
+
+describe('foldStreaks', () => {
+  const streak = (wallet: string, k: number) =>
+    groupFeed([]).concat(
+      Array.from({ length: k }, (_, i) => ({ ...item({ wallet, at: 100 * H - i * 4 * H }), count: 1 })),
+    )
+
+  it('folds a long streak from one athlete after two posts', () => {
+    const rows = foldStreaks([...streak('alice', 6), ...streak('bob', 1)], new Set())
+    expect(rows.map((r) => r.kind)).toEqual(['post', 'post', 'more', 'post'])
+    expect(rows[2]).toMatchObject({ kind: 'more', hidden: 4, name: 'alice' })
+  })
+
+  it('shows a streak of three in full rather than hiding one post', () => {
+    expect(foldStreaks(streak('alice', 3), new Set()).every((r) => r.kind === 'post')).toBe(true)
+  })
+
+  it('unfolds a streak once its key is expanded', () => {
+    const entries = streak('alice', 6)
+    const more = foldStreaks(entries, new Set()).find((r) => r.kind === 'more')!
+    expect(foldStreaks(entries, new Set([more.kind === 'more' ? more.key : '']))).toHaveLength(6)
   })
 })

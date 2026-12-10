@@ -65,3 +65,32 @@ export function dexName(id: string | null) {
   const family = key.split('-')[0]!
   return DEX_NAMES[family] ?? family.charAt(0).toUpperCase() + family.slice(1)
 }
+
+/** A feed row: a post, or a fold standing in for more posts from the same athlete. */
+export type FeedRow = { kind: 'post'; entry: FeedEntry } | { kind: 'more'; key: string; name: string; hidden: number }
+
+/**
+ * One busy trader shouldn't bury everyone else. After `keep` posts in a row from the same
+ * athlete, the rest of that streak folds into a "more" row until `expanded` has its key.
+ */
+export function foldStreaks(entries: FeedEntry[], expanded: ReadonlySet<string>, keep = 2): FeedRow[] {
+  const rows: FeedRow[] = []
+  for (let i = 0; i < entries.length;) {
+    const wallet = entries[i]!.athlete.wallet
+    let j = i
+    while (j < entries.length && entries[j]!.athlete.wallet === wallet) j++
+    const streak = entries.slice(i, j)
+    const key = `${wallet}:${streak[0]!.id}`
+    const shown = expanded.has(key) || streak.length <= keep + 1 ? streak : streak.slice(0, keep)
+    for (const entry of shown) rows.push({ kind: 'post', entry })
+    if (shown.length < streak.length)
+      rows.push({
+        kind: 'more',
+        key,
+        name: streak[0]!.athlete.name ?? 'this athlete',
+        hidden: streak.length - shown.length,
+      })
+    i = j
+  }
+  return rows
+}

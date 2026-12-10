@@ -9,7 +9,7 @@ import type { FeedItem } from '@/features/api/api-types'
 import { CrewPicker } from '@/features/crews/crew-picker'
 import { useActiveCrew } from '@/features/crews/use-crews'
 import { FeedCard } from '@/features/feed/feed-card'
-import { groupFeed } from '@/features/feed/group'
+import { foldStreaks, groupFeed } from '@/features/feed/group'
 import { KudosButton } from '@/features/kudos/kudos-button'
 import { useRequiredSession } from '@/features/session/session-provider'
 import { BRAND } from '@/features/ui/brand'
@@ -47,6 +47,8 @@ export function FeedScreen() {
   }
 
   const items = useMemo(() => groupFeed(feed.data?.pages.flatMap((p) => p.items) ?? []), [feed.data])
+  const [expanded, setExpanded] = useState<ReadonlySet<string>>(new Set())
+  const rows = useMemo(() => foldStreaks(items, expanded), [items, expanded])
 
   if (crews.isLoading) return <Loading />
   if (crews.error) return <ErrorState error={crews.error} onRetry={() => crews.refetch()} />
@@ -98,22 +100,41 @@ export function FeedScreen() {
         </View>
       }
       contentContainerClassName="pb-6"
-      data={items}
-      keyExtractor={(i) => i.id}
+      data={rows}
+      keyExtractor={(r) => (r.kind === 'post' ? r.entry.id : `more:${r.key}`)}
       onEndReached={() => {
         if (feed.hasNextPage && !feed.isFetchingNextPage) void feed.fetchNextPage()
       }}
       refreshControl={<RefreshControl onRefresh={onPull} refreshing={pulling} tintColor={BRAND.accent} />}
-      renderItem={({ item }) => (
-        <FeedCard
-          action={<KudosButton item={item} />}
-          item={item}
-          onPress={() =>
-            router.push({ params: { crew: active.id, mint: item.token.address }, pathname: '/token/[mint]' })
-          }
-          onPressAthlete={() => router.push({ params: { wallet: item.athlete.wallet }, pathname: '/athlete/[wallet]' })}
-        />
-      )}
+      renderItem={({ item: row }) => {
+        if (row.kind === 'more')
+          return (
+            <Pressable
+              accessibilityRole="button"
+              className="flex-row items-center justify-center gap-2 py-3"
+              onPress={() => setExpanded((prev) => new Set(prev).add(row.key))}
+              style={{ borderBottomColor: BRAND.border, borderBottomWidth: 1 }}
+            >
+              <Text className="text-sm font-semibold" style={{ color: BRAND.accent }}>
+                {`Show ${row.hidden} more from ${row.name}`}
+              </Text>
+              <Ionicons color={BRAND.accent} name="chevron-down" size={16} />
+            </Pressable>
+          )
+        const item = row.entry
+        return (
+          <FeedCard
+            action={<KudosButton item={item} />}
+            item={item}
+            onPress={() =>
+              router.push({ params: { crew: active.id, mint: item.token.address }, pathname: '/token/[mint]' })
+            }
+            onPressAthlete={() =>
+              router.push({ params: { wallet: item.athlete.wallet }, pathname: '/athlete/[wallet]' })
+            }
+          />
+        )
+      }}
     />
   )
 }
