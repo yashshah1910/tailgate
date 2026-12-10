@@ -40,7 +40,7 @@ describe('safety', () => {
       'Thin liquidity',
       'Low trust score',
       'Freeze authority active',
-      'Concentrated holders',
+      'Top 10 holders own 70%',
     ])
     expect(safetyTally(s).flagged).toBe(4)
   })

@@ -43,8 +43,8 @@ export function safetyFlags(s: TokenSheet): SafetyFlag[] {
     })
   if (s.safety.top10HolderPct != null && s.safety.top10HolderPct > 50)
     flags.push({
-      body: `The top 10 wallets hold ${s.safety.top10HolderPct.toFixed(0)}%, so a few sellers can sink it.`,
-      title: 'Concentrated holders',
+      body: 'Pools included, so some of it may be liquidity. Still, a few big sellers can sink the price.',
+      title: `Top 10 holders own ${s.safety.top10HolderPct.toFixed(0)}%`,
     })
   return flags
 }

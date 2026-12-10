@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 
 import type { SolanaClient } from '@/features/cluster/data-access/create-solana-client'
 import { settleTail } from '@/features/tail/settle-tail'
-import { impactLine, type PendingTail, resultWord } from '@/features/tail/tail-rules'
+import { confirmTitle, impactLine, type PendingTail, resultWord } from '@/features/tail/tail-rules'
 import { TxFailedError, TxNotSentError, TxPendingError, TxUnknownError } from '@/features/wallet/util/confirm-signature'
 
 const ME = 'FUjVQNbNQ88GLm7LXq6aJXtJr2McjgN8JWdobzK77Swc'
@@ -112,6 +112,14 @@ describe('resultWord', () => {
     expect(resultWord('buy', 'sell')).toBe('Bought.')
     expect(resultWord('buy', 'buy')).toBe('Tailed.')
     expect(resultWord(undefined, 'sell')).toBe('Tailed.')
+  })
+})
+
+describe('confirmTitle', () => {
+  it('names where the flags come from', () => {
+    expect(confirmTitle(0, 1)).toBe('Check the price first')
+    expect(confirmTitle(1, 0)).toBe('One flag on this token')
+    expect(confirmTitle(3, 1)).toBe('3 flags on this token, and the price')
   })
 })
 

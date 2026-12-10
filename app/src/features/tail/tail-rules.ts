@@ -117,6 +117,13 @@ export function slippageBps(poolUsd: number | null | undefined) {
   return 100
 }
 
+/** The confirm sheet's title, naming where the flags come from: the token, or this trade's price. */
+export function confirmTitle(tokenFlags: number, priceFlags: number) {
+  if (!tokenFlags) return 'Check the price first'
+  const token = tokenFlags === 1 ? 'One flag on this token' : `${tokenFlags} flags on this token`
+  return priceFlags ? `${token}, and the price` : token
+}
+
 /** The result line's first word, from what the swap did rather than what the panel shows now. */
 export function resultWord(did: 'buy' | 'sell' | null | undefined, side: 'buy' | 'sell') {
   if (did === 'sell') return 'Sold.'

@@ -51,7 +51,8 @@ export function ConfirmHost() {
   return (
     <Modal animationType="slide" onRequestClose={close} statusBarTranslucent transparent visible>
       <View style={{ backgroundColor: 'rgba(21, 23, 29, 0.55)', flex: 1, justifyContent: 'flex-end' }}>
-        <Pressable accessibilityLabel={request.cancel ?? 'Cancel'} onPress={close} style={{ flex: 1 }} />
+        {/* Tap outside to close. Hidden from screen readers: the sheet's own button does the same. */}
+        <Pressable importantForAccessibility="no-hide-descendants" onPress={close} style={{ flex: 1 }} />
         <View
           accessibilityViewIsModal
           style={{

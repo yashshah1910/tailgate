@@ -28,6 +28,7 @@ import {
   quoteWorsened,
   signingTail,
   slippageBps,
+  confirmTitle,
   estimatedImpactPct,
   impactLine,
   resultWord,
@@ -190,7 +191,10 @@ export function TailPanel({
   function landed(signature: string, followed: string | undefined) {
     void queryClient.invalidateQueries({ queryKey: ['holding', sheet.address] })
     if (followed && signature)
-      void reportTail(token, followed, signature).then(() => queryClient.invalidateQueries({ queryKey: ['feed'] }))
+      // Best effort: the swap stands whether or not the crew count updates.
+      reportTail(token, followed, signature)
+        .then(() => queryClient.invalidateQueries({ queryKey: ['feed'] }))
+        .catch(() => undefined)
   }
   useEffect(() => {
     if (inFlight && !tail.isPending && resume.isIdle) resume.mutate(inFlight)
@@ -273,6 +277,7 @@ export function TailPanel({
   const confirmAndGo = (shown: JupiterQuote) => {
     // What the sheet flagged is what the user is asked about, all at once, before the wallet opens.
     const flags = mode === 'buy' ? safetyFlags(sheet) : []
+    const tokenFlags = flags.length
     if (quotedImpact != null && quotedImpact > CONFIRM_IMPACT_PCT)
       flags.push({
         body: 'The pool is thin for this amount, so the price you get is noticeably worse than the chart. Try a smaller amount, or go ahead.',
@@ -291,7 +296,7 @@ export function TailPanel({
       safeFirst: true,
       flags,
       onConfirm: () => tail.mutate(shown),
-      title: flags.length === 1 ? 'One flag on this token' : `${flags.length} flags on this token`,
+      title: confirmTitle(tokenFlags, flags.length - tokenFlags),
     })
   }
 

@@ -45,9 +45,18 @@ tails.post('/', async (c) => {
   // Not indexed yet is worth retrying (503); anything else is final (400).
   if (!check.ok) throw new HTTPException(tx ? 400 : 503, { message: check.reason })
 
-  await c.env.DB.prepare('INSERT OR IGNORE INTO tails (tx_signature, wallet, trade_id, created_at) VALUES (?, ?, ?, ?)')
+  const inserted = await c.env.DB.prepare('INSERT OR IGNORE INTO tails (tx_signature, wallet, trade_id, created_at) VALUES (?, ?, ?, ?)')
     .bind(body.signature, c.var.wallet, body.tradeId, Date.now())
     .run()
+  if (!inserted.meta.changes) {
+    // Already recorded: fine if it was this same tail reported again (a retry), refused if the one
+    // swap is being counted against a second trade.
+    const prior = await c.env.DB.prepare('SELECT wallet, trade_id FROM tails WHERE tx_signature = ?')
+      .bind(body.signature)
+      .first<{ wallet: string; trade_id: string }>()
+    if (prior && (prior.trade_id !== body.tradeId || prior.wallet !== c.var.wallet))
+      throw new HTTPException(409, { message: 'That swap already counts as a tail of another trade.' })
+  }
   const count = await c.env.DB.prepare('SELECT COUNT(*) AS n FROM tails WHERE trade_id = ?').bind(body.tradeId).first<{ n: number }>()
   return c.json({ ok: true, tails: count?.n ?? 0 })
 })
