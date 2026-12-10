@@ -25,13 +25,23 @@ export function PriceChart({ chart, entries }: { chart: TokenSheet['chart']; ent
 
   const t0 = chart[0]!.t
   const t1 = chart[chart.length - 1]!.t
-  const prices = [...chart.map((p) => p.close), ...entries.filter((e) => e.at >= t0).map((e) => e.priceUsd)]
+  const prices = chart.map((p) => p.close)
   // Log scale keeps small caps readable when the range is wide.
   const lo = Math.log(Math.min(...prices))
   const hi = Math.log(Math.max(...prices))
   const span = hi - lo || 1
   const x = (t: number) => PAD + ((t - t0) / (t1 - t0 || 1)) * (width - 2 * PAD)
   const y = (p: number) => PAD + (1 - (Math.log(p) - lo) / span) * (HEIGHT - 2 * PAD)
+
+  // A fill price differs from the hourly close, so a dot drawn at it floats off the line.
+  // Dots mark *when* a crewmate traded; they sit on the line at that time.
+  const closeAt = (t: number) => {
+    const j = chart.findIndex((p) => p.t >= t)
+    if (j <= 0) return chart[j === 0 ? 0 : chart.length - 1]!.close
+    const a = chart[j - 1]!
+    const b = chart[j]!
+    return a.close + ((b.close - a.close) * (t - a.t)) / (b.t - a.t || 1)
+  }
 
   const line = chart.map((p, i) => `${i ? 'L' : 'M'}${x(p.t).toFixed(1)},${y(p.close).toFixed(1)}`).join(' ')
   const area = `${line} L${x(t1)},${HEIGHT} L${x(t0)},${HEIGHT} Z`
@@ -54,7 +64,7 @@ export function PriceChart({ chart, entries }: { chart: TokenSheet['chart']; ent
             .map((e, i) => (
               <Circle
                 cx={x(Math.min(e.at, t1))}
-                cy={y(e.priceUsd)}
+                cy={y(closeAt(Math.min(e.at, t1)))}
                 fill={e.side === 'buy' ? BRAND.accent : BRAND.night}
                 key={`${e.wallet}-${e.at}-${i}`}
                 r={5}
