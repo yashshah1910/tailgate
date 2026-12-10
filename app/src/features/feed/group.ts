@@ -4,6 +4,13 @@ import type { FeedItem } from '@/features/api/api-types'
 export interface FeedEntry extends FeedItem {
   /** How many trades this entry stands for. */
   count: number
+  /** When its oldest trade happened (the same as `at` for a single trade). */
+  firstAt: number
+  /**
+   * On a sell that took the trader out of a buy shown further down: that buy, folded in, so the
+   * feed tells the trade once, in at one price and out at another.
+   */
+  roundTrip?: { buyAt: number; buyPriceUsd: number; buys: number; pct: number | null }
 }
 
 const RUN_WINDOW_MS = 3 * 3600_000
@@ -15,7 +22,7 @@ const RUN_WINDOW_MS = 3 * 3600_000
  * `items` must be newest first, as the API returns them.
  */
 export function groupFeed(items: FeedItem[]): FeedEntry[] {
-  const out: (FeedEntry & { oldestAt: number; weight: number; priceSum: number })[] = []
+  const out: (Omit<FeedEntry, 'firstAt'> & { oldestAt: number; weight: number; priceSum: number })[] = []
   for (const item of items) {
     const prev = out[out.length - 1]
     if (
@@ -51,7 +58,54 @@ export function groupFeed(items: FeedItem[]): FeedEntry[] {
     const w = item.volumeUsd ?? 1
     out.push({ ...item, count: 1, oldestAt: item.at, priceSum: item.priceUsd * w, weight: w })
   }
-  return out.map(({ oldestAt: _o, weight: _w, priceSum: _p, ...entry }) => entry)
+  return pairRoundTrips(
+    out.map(({ oldestAt, weight: _w, priceSum: _p, ...entry }) => ({ ...entry, firstAt: oldestAt })),
+  )
+}
+
+/**
+ * A buy and the sale that got the trader out of it (by the server's half-sold rule) become one
+ * entry at the sale's place: the newer news, with the whole trade on it. Who tailed and cheered
+ * the buy carries over. A buy whose sale isn't loaded, or a sale that was only a trim, stays as is.
+ */
+export function pairRoundTrips(entries: FeedEntry[]): FeedEntry[] {
+  const folded = new Set<FeedEntry>()
+  const out: FeedEntry[] = []
+  for (let i = 0; i < entries.length; i++) {
+    const e = entries[i]!
+    if (folded.has(e)) continue
+    if (e.side !== 'sell') {
+      out.push(e)
+      continue
+    }
+    // The newest buy of theirs in this token, older than this sale, that this sale got them out of.
+    const buy = entries
+      .slice(i + 1)
+      .find(
+        (b) =>
+          !folded.has(b) &&
+          b.side === 'buy' &&
+          b.athlete.wallet === e.athlete.wallet &&
+          b.token.address === e.token.address &&
+          b.soldAt != null &&
+          b.soldAt >= e.firstAt &&
+          b.soldAt <= e.at,
+      )
+    if (!buy) {
+      out.push(e)
+      continue
+    }
+    folded.add(buy)
+    out.push({
+      ...e,
+      kudos: e.kudos + buy.kudos,
+      roundTrip: { buyAt: buy.at, buyPriceUsd: buy.priceUsd, buys: buy.count, pct: buy.soldPct ?? null },
+      tails: (e.tails ?? 0) + (buy.tails ?? 0),
+      youGaveKudos: e.youGaveKudos || buy.youGaveKudos,
+      youTailed: !!(e.youTailed || buy.youTailed),
+    })
+  }
+  return out
 }
 
 const DEX_NAMES: Record<string, string> = {

@@ -74,10 +74,56 @@ describe('dexName', () => {
   })
 })
 
+describe('round trips', () => {
+  it('folds a buy into the sale that got the trader out, at the sale', () => {
+    const out = groupFeed([
+      item({ at: 9 * H, side: 'sell', priceUsd: 1.5, tails: 1 }),
+      item({ at: 8 * H, wallet: 'bob' }),
+      item({ at: 7 * H, soldAt: 9 * H, soldPct: 50, soldPriceUsd: 1.5, tails: 2, youTailed: true }),
+    ])
+    expect(out.map((e) => [e.athlete.wallet, e.side])).toEqual([
+      ['alice', 'sell'],
+      ['bob', 'buy'],
+    ])
+    expect(out[0]!.roundTrip).toEqual({ buyAt: 7 * H, buyPriceUsd: 1, buys: 1, pct: 50 })
+    expect(out[0]!.tails).toBe(3)
+    expect(out[0]!.youTailed).toBe(true)
+  })
+
+  it("leaves a trim alone, and a buy whose sale isn't loaded", () => {
+    // A sale before the exit: the buy is still held then.
+    const trim = groupFeed([
+      item({ at: 9 * H, side: 'sell' }),
+      item({ at: 7 * H, soldAt: 12 * H, soldPct: 10, soldPriceUsd: 1.1 }),
+    ])
+    expect(trim.map((e) => e.side)).toEqual(['sell', 'buy'])
+    expect(trim[0]!.roundTrip).toBeUndefined()
+    const alone = groupFeed([item({ at: 7 * H, soldAt: 9 * H, soldPct: 50, soldPriceUsd: 1.5 })])
+    expect(alone).toHaveLength(1)
+    expect(alone[0]!.side).toBe('buy')
+  })
+
+  it('takes the exit from a run of sales, and a run of buys as one', () => {
+    const out = groupFeed([
+      item({ at: 10 * H, side: 'sell' }),
+      item({ at: 9 * H, side: 'sell' }),
+      item({ at: 6 * H, soldAt: 9 * H, soldPct: 20, soldPriceUsd: 1.2 }),
+      item({ at: 5 * H, soldAt: 9 * H, soldPct: 20, soldPriceUsd: 1.2 }),
+    ])
+    expect(out).toHaveLength(1)
+    expect(out[0]!.count).toBe(2)
+    expect(out[0]!.roundTrip?.buys).toBe(2)
+  })
+})
+
 describe('foldStreaks', () => {
   const streak = (wallet: string, k: number) =>
     groupFeed([]).concat(
-      Array.from({ length: k }, (_, i) => ({ ...item({ wallet, at: 100 * H - i * 4 * H }), count: 1 })),
+      Array.from({ length: k }, (_, i) => ({
+        ...item({ wallet, at: 100 * H - i * 4 * H }),
+        count: 1,
+        firstAt: 100 * H - i * 4 * H,
+      })),
     )
 
   it('folds a long streak from one athlete after two posts', () => {
