@@ -38,6 +38,6 @@ app.onError((err, c) => {
 export default {
   fetch: app.fetch,
   scheduled(_event, env, ctx) {
-    ctx.waitUntil(runScheduledSync(env))
+    ctx.waitUntil(runScheduledSync(env).catch((err) => console.error('cron failed', String(err))))
   },
 } satisfies ExportedHandler<Env>

@@ -83,11 +83,13 @@ export async function runScheduledSync(env: Env) {
     ).all<{ wallet: string }>()
   ).results.map((r) => r.wallet)
 
+  let newTrades = 0
   for (let i = 0; i < wallets.length; i += 6) {
     const batch = wallets.slice(i, i + 6)
     const results = await Promise.allSettled(
       batch.map(async (w) => {
         const fresh = await syncWallet(env, w)
+        newTrades += fresh.length
         await notifyCrewmates(env, w, fresh)
       }),
     )
@@ -95,4 +97,5 @@ export async function runScheduledSync(env: Env) {
       if (r.status === 'rejected') console.error('sync failed', batch[j], String(r.reason))
     })
   }
+  console.log(`cron: synced ${wallets.length} wallets, ${newTrades} new trades`)
 }
