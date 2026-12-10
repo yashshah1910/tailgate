@@ -2,6 +2,10 @@ import { AppState } from 'react-native'
 
 // The Tailgate API (worker/). It holds the CoinGecko key, so the app never does.
 // Set EXPO_PUBLIC_API_URL in app/.env; 10.0.2.2 is the host machine from the Android emulator.
+if (!__DEV__ && !process.env.EXPO_PUBLIC_API_URL) {
+  // A release build without it would quietly talk to the emulator's host. Fail the build's first run loudly.
+  throw new Error('EXPO_PUBLIC_API_URL is not set for this release build.')
+}
 export const API_URL = (process.env.EXPO_PUBLIC_API_URL ?? 'http://10.0.2.2:8787').replace(/\/$/, '')
 
 export class ApiError extends Error {

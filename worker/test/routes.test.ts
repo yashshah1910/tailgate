@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import worker from '../src/index'
 import type { Env } from '../src/env'
+import { clearCrewTables } from '../src/routes/crews'
 import { clearLeagueTables } from '../src/routes/league'
 import { createSession } from '../src/session'
 import { createTestD1 } from './helpers/d1'
@@ -86,6 +87,7 @@ async function boughtThisWeek(wallet: string, id = `${wallet}-1`, tokens = [TOKE
 
 beforeEach(() => {
   clearLeagueTables()
+  clearCrewTables()
   env = {
     DB: createTestD1(),
     COINGECKO_API_KEY: 'test',

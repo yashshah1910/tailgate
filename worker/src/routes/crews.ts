@@ -6,6 +6,7 @@ import { publicScore, rankScores, scoreWeek, tradesByWallet, weekRange } from '.
 import { requireSession, type AppEnv } from '../session'
 import { rowToTrade, syncWallet, type TradeRow } from '../sync'
 import { changeSinceTrade } from '../trades'
+import { TtlCache } from '../ttl-cache'
 
 export const crews = new Hono<AppEnv>()
 crews.use('*', requireSession)
@@ -198,22 +199,37 @@ crews.get('/:id/feed', async (c) => {
   })
 })
 
+/**
+ * Each crew's scores, for at most a minute per isolate. Keyed by the roster too, so a join or
+ * leave shows straight away. Who sees amounts is applied per viewer, after the cache.
+ */
+const crewScores = new TtlCache<Promise<unknown>>(200)
+const CREW_TABLE_TTL_MS = 60_000
+
+/** For tests: forget computed crew tables. */
+export function clearCrewTables() {
+  crewScores.clear()
+}
+
 /** This week's crew table, scored from CoinGecko trades and current prices. */
 crews.get('/:id/league', async (c) => {
   const { members } = await loadCrew(c, c.req.param('id'), c.var.wallet)
-  await syncMembers(c, members.map((m) => m.wallet))
   const range = weekRange(Date.now())
   const wallets = members.map((m) => m.wallet)
   if (!wallets.length) return c.json({ weekStart: range.start, weekEnd: range.end, rows: [] })
-  const trades = (
-    await c.env.DB.prepare(`SELECT * FROM trades WHERE wallet IN (${wallets.map(() => '?').join(',')}) AND block_ts >= ? AND block_ts < ?`)
-      .bind(...wallets, range.start, range.end)
-      .all<TradeRow>()
-  ).results.map(rowToTrade)
-  const marks = trades.length ? await new CoinGecko(c.env).tokenMarks(trades.map((t) => t.tokenAddress)) : {}
+  const key = `${c.req.param('id')}:${range.start}:${[...wallets].sort().join(',')}`
+  const scores = await crewScores.wrap(key, CREW_TABLE_TTL_MS, async () => {
+    await syncMembers(c, wallets)
+    const trades = (
+      await c.env.DB.prepare(`SELECT * FROM trades WHERE wallet IN (${wallets.map(() => '?').join(',')}) AND block_ts >= ? AND block_ts < ?`)
+        .bind(...wallets, range.start, range.end)
+        .all<TradeRow>()
+    ).results.map(rowToTrade)
+    const marks = trades.length ? await new CoinGecko(c.env).tokenMarks(trades.map((t) => t.tokenAddress)) : {}
+    const own = tradesByWallet(trades)
+    return rankScores(wallets.map((w) => scoreWeek(w, own.get(w) ?? [], marks, range)))
+  })
   const byWallet = new Map(members.map((m) => [m.wallet, m]))
-  const own = tradesByWallet(trades)
-  const scores = rankScores(wallets.map((w) => scoreWeek(w, own.get(w) ?? [], marks, range)))
   return c.json({
     weekStart: range.start,
     weekEnd: range.end,

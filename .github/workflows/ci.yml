@@ -40,5 +40,5 @@ jobs:
       - run: npm ci
       - run: npx tsc --noEmit
       - run: npx expo lint
-      - run: npx prettier --check src
+      - run: npx prettier --check src test
       - run: npx vitest run
