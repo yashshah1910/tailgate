@@ -1,11 +1,12 @@
 import Ionicons from '@/features/ui/ionicons'
-import { useQuery } from '@tanstack/react-query'
+import { type InfiniteData, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Stack } from 'expo-router'
-import type { ReactNode } from 'react'
+import { type ReactNode, useEffect } from 'react'
 import { ScrollView, Text, View } from 'react-native'
 
 import { apiFetch } from '@/features/api/api-client'
-import type { TokenSheet } from '@/features/api/api-types'
+import type { FeedItem, TokenSheet } from '@/features/api/api-types'
+import { repriceFeed } from '@/features/feed/sync-price'
 import { useRequiredSession } from '@/features/session/session-provider'
 import { premiumVsEntryPct } from '@/features/token/impact'
 import { PriceChart } from '@/features/token/price-chart'
@@ -22,6 +23,8 @@ import {
 } from '@/features/ui/components'
 import { displaySymbol, formatPrice, formatUsd, shortAddress, timeAgo } from '@/features/ui/format'
 
+type FeedPages = InfiniteData<{ items: FeedItem[] }>
+
 export function TokenScreen({
   mint,
   crewId,
@@ -32,11 +35,19 @@ export function TokenScreen({
   tailButton?: (sheet: TokenSheet) => ReactNode
 }) {
   const { token } = useRequiredSession()
+  const queryClient = useQueryClient()
   const q = useQuery({
     queryFn: () => apiFetch<TokenSheet>(`/token/${mint}${crewId ? `?crew=${crewId}` : ''}`, { token }),
     queryKey: ['token', mint, crewId, token],
     refetchInterval: 30_000,
   })
+
+  // One "now" across screens: the feed's tickets for this token take the sheet's fresher price.
+  const priceNow = q.data?.priceUsd
+  useEffect(() => {
+    if (priceNow == null) return
+    queryClient.setQueriesData<FeedPages>({ queryKey: ['feed'] }, (d) => repriceFeed(d, mint, priceNow))
+  }, [priceNow, mint, queryClient])
 
   if (q.isLoading) return <Loading />
   if (q.error || !q.data) return <ErrorState error={q.error} onRetry={() => q.refetch()} />
@@ -246,5 +257,7 @@ function authorityLabel(revoked: boolean | null) {
 function chartLabel(range: TokenSheet['chartRange'], chart: TokenSheet['chart']) {
   if (range !== '24h') return '7 days'
   const hours = chart.length > 1 ? (chart[chart.length - 1]!.t - chart[0]!.t) / 3600_000 : 0
-  return hours >= 22 ? '24 hours' : `last ${Math.max(1, Math.round(hours))} h`
+  if (hours >= 22) return '24 hours'
+  // The same span the axis under the chart shows, so "34 min ago" never sits under "last 1 h".
+  return hours < 1 ? `last ${Math.max(1, Math.round(hours * 60))} min` : `last ${Math.round(hours)} h`
 }
