@@ -6,6 +6,7 @@ import { dexName, type FeedEntry } from '@/features/feed/group'
 import { BRAND } from '@/features/ui/brand'
 import { AthleteAvatar, AthleteName, Display, Move, Ticket, TokenAvatar, useJerseys } from '@/features/ui/components'
 import {
+  moveCaption,
   displaySymbol,
   formatAmount,
   formatPrice,
@@ -63,14 +64,14 @@ export function FeedCard({
         stub={
           <Pressable
             accessibilityHint="Opens the chart and safety checks"
-            accessibilityLabel={`${symbol}, ${spokenPct(item.changePct)} ${sell ? 'since they sold' : 'since they bought'}`}
+            accessibilityLabel={`${symbol}, ${spokenPct(item.changePct)} ${moveCaption(item.side, item.changePct).replace('\n', ' ')}`}
             accessibilityRole="button"
             className="items-center gap-1"
             onPress={onPress}
           >
             <Move inverse={sell} size={28} value={item.changePct} />
             <Text className="text-center text-xs leading-4" style={{ color: BRAND.graphite }}>
-              {sell ? 'since they\nsold' : 'since they\nbought'}
+              {moveCaption(item.side, item.changePct)}
             </Text>
           </Pressable>
         }

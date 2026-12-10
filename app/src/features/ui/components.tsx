@@ -5,7 +5,7 @@ import { Image, Pressable, Text, type TextStyle, View } from 'react-native'
 import Svg, { Circle, Defs, LinearGradient, Path, Stop } from 'react-native-svg'
 
 import { BRAND, FONT, JERSEYS } from '@/features/ui/brand'
-import { formatPct, shortAddress, spokenPct } from '@/features/ui/format'
+import { FLAT_PCT, formatPct, shortAddress, spokenPct } from '@/features/ui/format'
 import { hashOf, jerseyOf, useJerseys } from '@/features/ui/jerseys'
 
 export { jerseyOf, useJerseys }
@@ -388,6 +388,15 @@ export function Move({
       <Display color={BRAND.graphite} size={size}>
         —
       </Display>
+    )
+  // A move that rounds to 0.0% is flat: grey, no caret, never a red or green "0.0%".
+  if (Math.abs(value) < FLAT_PCT)
+    return (
+      <View accessibilityLabel="no change" accessible>
+        <Display color={BRAND.graphite} size={size}>
+          0.0%
+        </Display>
+      </View>
     )
   const good = inverse ? value <= 0 : value >= 0
   const color = good ? BRAND.up : BRAND.down

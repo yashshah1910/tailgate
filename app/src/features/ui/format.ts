@@ -74,6 +74,7 @@ export function timeAgo(ts: number, now = Date.now()) {
 /** A percentage as a screen reader should say it: "up 12.5 percent". */
 export function spokenPct(v: number | null | undefined) {
   if (v == null || !Number.isFinite(v)) return 'no change data'
+  if (Math.abs(v) < FLAT_PCT) return 'no change'
   return `${v >= 0 ? 'up' : 'down'} ${Math.abs(v).toFixed(Math.abs(v) >= 100 ? 0 : 1)} percent`
 }
 
@@ -84,4 +85,17 @@ export function spokenPct(v: number | null | undefined) {
 export function displaySymbol(symbol: string | null | undefined) {
   if (!symbol) return null
   return symbol === symbol.toLowerCase() ? symbol.toUpperCase() : symbol
+}
+
+/** Under this, a move rounds to 0.0% and is shown as flat: neither a gain nor a loss. */
+export const FLAT_PCT = 0.05
+
+/**
+ * The words under a trade's move, so its colour reads right. After a buy, up is good. After a
+ * sell, the price falling means they got out in time and rising means they sold too soon.
+ */
+export function moveCaption(side: 'buy' | 'sell', changePct: number | null) {
+  if (side === 'buy') return 'since they\nbought'
+  if (changePct == null || Math.abs(changePct) < FLAT_PCT) return 'since they\nsold'
+  return changePct > 0 ? 'missed since\nthey sold' : 'dodged since\nthey sold'
 }

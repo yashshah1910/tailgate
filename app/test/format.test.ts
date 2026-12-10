@@ -1,6 +1,15 @@
 import { describe, expect, it } from 'vitest'
 
-import { displaySymbol, formatAmount, formatPrice, formatUsd, groupDigits, timeAgo } from '@/features/ui/format'
+import {
+  displaySymbol,
+  formatAmount,
+  formatPrice,
+  formatUsd,
+  groupDigits,
+  moveCaption,
+  spokenPct,
+  timeAgo,
+} from '@/features/ui/format'
 
 describe('groupDigits', () => {
   it('groups in threes without Intl, trimming trailing zeros', () => {
@@ -53,5 +62,18 @@ describe('displaySymbol', () => {
     expect(displaySymbol('coc')).toBe('COC')
     expect(displaySymbol('jitoSOL')).toBe('jitoSOL')
     expect(displaySymbol(null)).toBeNull()
+  })
+})
+
+describe('moveCaption', () => {
+  it('says whether a sell got out in time or too soon, so the colour reads right', () => {
+    expect(moveCaption('sell', 8)).toBe('missed since\nthey sold')
+    expect(moveCaption('sell', -8)).toBe('dodged since\nthey sold')
+    expect(moveCaption('sell', 0.01)).toBe('since they\nsold')
+    expect(moveCaption('buy', -8)).toBe('since they\nbought')
+  })
+
+  it('reads a flat move as no change', () => {
+    expect(spokenPct(-0.02)).toBe('no change')
   })
 })
