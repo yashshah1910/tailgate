@@ -21,6 +21,7 @@ import {
   TokenAvatar,
 } from '@/features/ui/components'
 import { displaySymbol, formatPct, formatPrice, formatUsd, shortAddress, spokenPct } from '@/features/ui/format'
+import { type RankRules, useCrewLeague } from '@/features/league/use-crew-league'
 
 type Tab = 'crew' | 'seekers' | 'pulse'
 
@@ -100,18 +101,10 @@ function boardColor(v: number | null) {
 }
 
 function CrewTable() {
-  const { token, athlete } = useRequiredSession()
+  const { athlete } = useRequiredSession()
   const { active, crews, setActive } = useActiveCrew()
   const openAthlete = useOpenAthlete()
-  const q = useQuery({
-    enabled: !!active,
-    queryFn: () =>
-      apiFetch<{ weekStart: number; weekEnd: number; rules?: RankRules; rows: CrewLeagueRow[] }>(
-        `/crews/${active!.id}/league`,
-        { token },
-      ),
-    queryKey: ['crew-league', active?.id, token],
-  })
+  const q = useCrewLeague(active?.id)
   if (crews.isLoading || q.isLoading) return <Loading label="Scoring the week…" />
   if (!active)
     return <EmptyState body="Join or start a crew to get a weekly table." icon="trophy-outline" title="No crew yet" />
@@ -175,10 +168,11 @@ function CrewTable() {
                   </Text>
                 </View>
               }
+              // Each phrase holds together (non-breaking spaces), so a line only breaks between them.
               subtitle={[
-                `${r.trades} trades`,
-                r.winRate != null ? `${Math.round(r.winRate * 100)}% green` : 'no positions this week',
-                r.best ? `best ${formatPct(r.best.returnPct, 0)}` : null,
+                `${r.trades}\u00A0trades`,
+                r.winRate != null ? `${Math.round(r.winRate * 100)}%\u00A0green` : 'no positions this week',
+                r.best ? `best\u00A0${formatPct(r.best.returnPct, 0)}` : null,
               ]
                 .filter(Boolean)
                 .join(', ')}
@@ -435,10 +429,7 @@ function Pulse() {
   )
 }
 
-export interface RankRules {
-  minStakeUsd: number
-  minTokens: number
-}
+export type { RankRules }
 
 const COUNT_WORDS = ['no', 'one', 'two', 'three', 'four', 'five']
 

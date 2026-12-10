@@ -5,6 +5,7 @@ import { Pressable, ScrollView, Share, Text, View } from 'react-native'
 
 import { API_URL, apiFetch } from '@/features/api/api-client'
 import { useCrew } from '@/features/crews/use-crews'
+import { useCrewLeague } from '@/features/league/use-crew-league'
 import { useRequiredSession } from '@/features/session/session-provider'
 import { BRAND } from '@/features/ui/brand'
 import { confirmAction } from '@/features/ui/confirm-sheet'
@@ -17,9 +18,10 @@ import {
   Display,
   ErrorState,
   Loading,
+  Move,
   SectionTitle,
 } from '@/features/ui/components'
-import { shortAddress } from '@/features/ui/format'
+import { ordinal, shortAddress, spokenPct } from '@/features/ui/format'
 import { formatError } from '@/features/wallet/util/format-error'
 
 export function CrewDetailScreen({ id }: { id: string }) {
@@ -27,6 +29,9 @@ export function CrewDetailScreen({ id }: { id: string }) {
   const router = useRouter()
   const queryClient = useQueryClient()
   const crew = useCrew(id)
+  // Each jersey shows where its athlete stands this week, from the same table as the League tab.
+  const week = useCrewLeague(id)
+  const standing = new Map((week.data?.rows ?? []).map((r) => [r.athlete.wallet, r]))
   const leave = useMutation({
     mutationFn: () => apiFetch(`/crews/${id}/leave`, { method: 'POST', token }),
     onSuccess: async () => {
@@ -145,10 +150,12 @@ export function CrewDetailScreen({ id }: { id: string }) {
             const you = m.wallet === athlete.wallet
             const name = you ? 'You' : (m.name ?? shortAddress(m.wallet))
             const status = m.verified ? 'Seeker verified' : m.isDemoWallet ? 'demo wallet' : 'guest'
+            const row = standing.get(m.wallet)
+            const place = row?.ranked && row.rank ? `${ordinal(row.rank)} this week` : null
             return (
               <Pressable
                 accessibilityActions={c.isCreator && !you ? [{ label: 'Remove from crew', name: 'remove' }] : undefined}
-                accessibilityLabel={`${name}, ${status}`}
+                accessibilityLabel={`${name}, ${status}${place ? `, ${place}, ${spokenPct(row!.roiPct)}` : ''}`}
                 accessibilityRole="button"
                 onAccessibilityAction={(e) => e.nativeEvent.actionName === 'remove' && confirmRemove(m.wallet, name)}
                 key={m.wallet}
@@ -169,9 +176,18 @@ export function CrewDetailScreen({ id }: { id: string }) {
                 <Text className="text-center text-sm font-semibold" numberOfLines={1} style={{ color: BRAND.ink }}>
                   {name}
                 </Text>
-                <Text className="text-center text-xs" numberOfLines={1} style={{ color: BRAND.graphite }}>
-                  {status}
-                </Text>
+                {place ? (
+                  <>
+                    <Move size={22} value={row!.roiPct} />
+                    <Text className="text-center text-xs" numberOfLines={1} style={{ color: BRAND.graphite }}>
+                      {place}
+                    </Text>
+                  </>
+                ) : (
+                  <Text className="text-center text-xs" numberOfLines={1} style={{ color: BRAND.graphite }}>
+                    {row ? 'not ranked yet' : status}
+                  </Text>
+                )}
               </Pressable>
             )
           })}

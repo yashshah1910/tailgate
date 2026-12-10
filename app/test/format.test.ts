@@ -7,6 +7,7 @@ import {
   formatUsd,
   groupDigits,
   moveCaption,
+  ordinal,
   spokenPct,
   timeAgo,
 } from '@/features/ui/format'
@@ -75,5 +76,23 @@ describe('moveCaption', () => {
 
   it('reads a flat move as no change', () => {
     expect(spokenPct(-0.02)).toBe('no change')
+  })
+})
+
+describe('ordinal', () => {
+  it('handles the teens', () => {
+    expect([1, 2, 3, 4, 11, 12, 13, 21, 22, 103, 111].map(ordinal)).toEqual([
+      '1st',
+      '2nd',
+      '3rd',
+      '4th',
+      '11th',
+      '12th',
+      '13th',
+      '21st',
+      '22nd',
+      '103rd',
+      '111th',
+    ])
   })
 })

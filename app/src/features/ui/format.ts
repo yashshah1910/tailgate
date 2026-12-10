@@ -99,3 +99,10 @@ export function moveCaption(side: 'buy' | 'sell', changePct: number | null) {
   if (changePct == null || Math.abs(changePct) < FLAT_PCT) return 'since they\nsold'
   return changePct > 0 ? 'missed since\nthey sold' : 'dodged since\nthey sold'
 }
+
+/** 1st, 2nd, 3rd, 4th, 11th, 12th, 13th, 21st… */
+export function ordinal(n: number) {
+  const tens = n % 100
+  if (tens >= 11 && tens <= 13) return `${n}th`
+  return `${n}${['th', 'st', 'nd', 'rd'][n % 10] ?? 'th'}`
+}

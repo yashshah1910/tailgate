@@ -47,11 +47,11 @@ export const FONT = {
  */
 export const JERSEYS = [
   '#00838F', // teal
-  '#6A1FD1', // violet
+  '#7B1FA2', // purple
   '#B0136E', // magenta
   '#0277BD', // cerulean
   '#546E7A', // slate
   '#795548', // brown
-  '#2E3B7A', // navy
-  '#8E5AA8', // lilac
+  '#5F6B12', // olive
+  '#AB47BC', // orchid
 ] as const
