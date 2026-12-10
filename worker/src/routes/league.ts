@@ -62,6 +62,9 @@ async function seekerTable(env: AppEnv['Bindings'], range: { start: number; end:
   }
 }
 
+/** Fewest distinct athletes behind a Pulse row, so it can't reveal one person's trade. */
+export const PULSE_MIN_TRADERS = 3
+
 /** Seeker Pulse: what verified Seeker owners bought and sold in the last 24 hours. */
 league.get('/pulse', async (c) => c.json(await tables.wrap('pulse', TABLE_TTL_MS, () => pulse(c.env))))
 
@@ -77,6 +80,8 @@ async function pulse(env: AppEnv['Bindings']) {
        LEFT JOIN tokens k ON k.address = t.token_address
        WHERE t.block_ts >= ? AND t.is_anomalous = 0
        GROUP BY t.token_address
+       -- A token only shows once several athletes traded it, so no row points at one person.
+       HAVING COUNT(DISTINCT t.wallet) >= ${PULSE_MIN_TRADERS}
        ORDER BY buyers - sellers DESC, buyers DESC
        LIMIT 15`,
     )

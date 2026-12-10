@@ -19,6 +19,17 @@ export function tradeHeadline(name: string, trade: Pick<Trade, 'side' | 'volumeU
   return showAmounts ? `${name} ${verb} ${formatUsd(trade.volumeUsd)} of ${symbol}` : `${name} ${verb} ${symbol}`
 }
 
+/**
+ * The one notification a crewmate gets for this batch of someone's trades: a single trade reads as
+ * itself, several become one digest ("dan made 3 trades: bought BONK, sold JUP and 1 more").
+ */
+export function digestHeadline(name: string, trades: (Pick<Trade, 'side' | 'volumeUsd'> & { symbol: string })[], showAmounts: boolean) {
+  if (trades.length === 1) return tradeHeadline(name, trades[0]!, trades[0]!.symbol, showAmounts)
+  const shown = trades.slice(0, 2).map((t) => `${t.side === 'buy' ? 'bought' : 'sold'} ${t.symbol}`)
+  const more = trades.length - shown.length
+  return `${name} made ${trades.length} trades: ${shown.join(', ')}${more ? ` and ${more} more` : ''}`
+}
+
 async function sendPushes(messages: { to: string; title: string; body: string; data: Record<string, unknown>; channelId?: string }[]) {
   for (let i = 0; i < messages.length; i += 100) {
     const res = await fetch(EXPO_PUSH_URL, {
@@ -42,33 +53,47 @@ export async function notifyCrewmates(env: Env, wallet: string, trades: Trade[])
     .bind(wallet)
     .first<{ name: string | null; show_amounts: number }>()
   const name = who?.name ?? shortWallet(wallet)
+  // One row per device, even when the two share several crews: nobody gets the same push twice.
   const recipients = (
     await env.DB.prepare(
-      `SELECT DISTINCT p.token, m2.crew_id FROM crew_members m1
+      `SELECT p.token, MIN(m2.crew_id) AS crew_id FROM crew_members m1
        JOIN crew_members m2 ON m2.crew_id = m1.crew_id AND m2.wallet != m1.wallet
        JOIN push_tokens p ON p.wallet = m2.wallet
-       WHERE m1.wallet = ?`,
+       WHERE m1.wallet = ?
+       GROUP BY p.token`,
     )
       .bind(wallet)
       .all<{ token: string; crew_id: string }>()
   ).results
   if (!recipients.length) return
-  const messages = []
-  for (const t of recent.slice(0, 3)) {
-    const sym = await env.DB.prepare('SELECT symbol FROM tokens WHERE address = ?').bind(t.tokenAddress).first<{ symbol: string | null }>()
-    const headline = tradeHeadline(name, t, sym?.symbol ?? shortWallet(t.tokenAddress), who?.show_amounts !== 0)
-    for (const r of recipients) {
-      messages.push({
-        to: r.token,
-        title: headline,
-        body: 'Tap to see the chart, or tail it.',
-        // The Android channel the app creates; users can mute it on its own.
-        channelId: 'crew-trades',
-        data: { crewId: r.crew_id, tradeId: t.id, token: t.tokenAddress, side: t.side },
-      })
-    }
-  }
-  await sendPushes(messages)
+  // Symbols in one query, not one per trade.
+  const addresses = [...new Set(recent.map((t) => t.tokenAddress))]
+  const symbols = new Map(
+    (
+      await env.DB.prepare(`SELECT address, symbol FROM tokens WHERE address IN (${addresses.map(() => '?').join(',')})`)
+        .bind(...addresses)
+        .all<{ address: string; symbol: string | null }>()
+    ).results.map((r) => [r.address, r.symbol]),
+  )
+  const latest = recent.reduce((a, b) => (b.blockTs > a.blockTs ? b : a))
+  const title = digestHeadline(
+    name,
+    [...recent]
+      .sort((a, b) => b.blockTs - a.blockTs)
+      .map((t) => ({ ...t, symbol: symbols.get(t.tokenAddress) ?? shortWallet(t.tokenAddress) })),
+    who?.show_amounts !== 0,
+  )
+  // One push per device per sync, however many trades: a busy trader can't flood their crew.
+  await sendPushes(
+    recipients.map((r) => ({
+      to: r.token,
+      title,
+      body: recent.length === 1 ? 'Tap to see the chart, or tail it.' : 'Tap to see the latest, or open your feed.',
+      // The Android channel the app creates; users can mute it on its own.
+      channelId: 'crew-trades',
+      data: { crewId: r.crew_id, tradeId: latest.id, token: latest.tokenAddress, side: latest.side },
+    })),
+  )
 }
 
 /** Every 5 minutes: refresh crew members and verified athletes, then push new trades. */
