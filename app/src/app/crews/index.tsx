@@ -1,5 +1,5 @@
-import { Loading } from '@/features/ui/components'
+import { CrewsScreen } from '@/features/crews/crews-screen'
 
-export default function Screen() {
-  return <Loading />
+export default function Crews() {
+  return <CrewsScreen />
 }
