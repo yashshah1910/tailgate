@@ -13,6 +13,7 @@ import { groupFeed } from '@/features/feed/group'
 import { KudosButton } from '@/features/kudos/kudos-button'
 import { useRequiredSession } from '@/features/session/session-provider'
 import { BRAND } from '@/features/ui/brand'
+import { FeedSkeleton } from '@/features/feed/feed-skeleton'
 import { ActionButton, DataByCoinGecko, EmptyState, ErrorState, Loading } from '@/features/ui/components'
 
 export function FeedScreen() {
@@ -51,7 +52,7 @@ export function FeedScreen() {
     <FlatList
       ListEmptyComponent={
         feed.isLoading ? (
-          <Loading label="Reading your crew's trades from CoinGecko…" />
+          <FeedSkeleton />
         ) : feed.error ? (
           <ErrorState error={feed.error} onRetry={() => feed.refetch()} />
         ) : (
