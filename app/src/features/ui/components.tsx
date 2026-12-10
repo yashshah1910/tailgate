@@ -1,7 +1,7 @@
 import Ionicons from '@expo/vector-icons/Ionicons'
 import { Button } from 'heroui-native/button'
 import { Spinner } from 'heroui-native/spinner'
-import type { ReactNode } from 'react'
+import { type ReactNode, useState } from 'react'
 import { Image, Text, View } from 'react-native'
 
 import { BRAND } from '@/features/ui/brand'
@@ -27,8 +27,15 @@ export function TokenAvatar({
   symbol: string | null
   size?: number
 }) {
-  if (imageUrl)
-    return <Image source={{ uri: imageUrl }} style={{ borderRadius: size / 2, height: size, width: size }} />
+  const [failed, setFailed] = useState(false)
+  if (imageUrl && !failed)
+    return (
+      <Image
+        onError={() => setFailed(true)}
+        source={{ uri: imageUrl }}
+        style={{ backgroundColor: BRAND.border, borderRadius: size / 2, height: size, width: size }}
+      />
+    )
   return (
     <View
       className="items-center justify-center"
