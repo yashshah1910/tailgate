@@ -2,8 +2,6 @@ import { getBase58Decoder, getBase64Encoder, getTransactionDecoder } from '@sola
 import { useMutation, useQuery } from '@tanstack/react-query'
 import { useMobileWallet } from '@wallet-ui/react-native-kit'
 import * as Linking from 'expo-linking'
-import { Button } from 'heroui-native/button'
-import { Spinner } from 'heroui-native/spinner'
 import { useState } from 'react'
 import { Text, View } from 'react-native'
 
@@ -11,7 +9,7 @@ import type { TokenSheet } from '@/features/api/api-types'
 import { useAppCluster } from '@/features/cluster/data-access/cluster-provider'
 import { buildSwap, getQuote, SOL_MINT, toInputAmount, USDC_MINT } from '@/features/tail/jupiter'
 import { BRAND } from '@/features/ui/brand'
-import { Card, Pill } from '@/features/ui/components'
+import { ActionButton, Card, Segmented, SectionTitle } from '@/features/ui/components'
 import { formatAmount, formatUsd } from '@/features/ui/format'
 import { confirmSignature } from '@/features/wallet/util/confirm-signature'
 import { formatError } from '@/features/wallet/util/format-error'
@@ -67,76 +65,99 @@ export function TailPanel({ sheet }: { sheet: TokenSheet }) {
   if (!isMainnet) {
     return (
       <Card>
-        <Text className="text-sm text-neutral-400">
-          Tailing swaps on Solana mainnet. Switch the cluster to Mainnet in Me → Settings.
+        <Text className="text-sm" style={{ color: BRAND.muted }}>
+          Tailing swaps on Solana mainnet. Switch the network to Mainnet in Me, Settings, Network.
         </Text>
       </Card>
     )
   }
 
   return (
-    <Card className="gap-4">
-      <Text className="text-base font-bold text-white">Tail this move</Text>
-      <View className="flex-row flex-wrap gap-2">
-        {AMOUNTS.map((a) => (
-          <Pill active={a === usd} key={a} label={`$${a}`} onPress={() => setUsd(a)} />
-        ))}
-      </View>
-      <View className="flex-row gap-2">
-        {(['USDC', 'SOL'] as const).map((p) => (
-          <Pill active={p === payWith} key={p} label={`Pay with ${p}`} onPress={() => setPayWith(p)} />
-        ))}
-      </View>
-
-      <View className="gap-1">
-        {quote.isLoading ? (
-          <Text className="text-sm text-neutral-400">Getting a Jupiter quote…</Text>
-        ) : quote.error ? (
-          <Text className="text-sm text-amber-400">{formatError(quote.error)}</Text>
-        ) : quote.data ? (
-          <>
-            <Text className="text-sm text-neutral-300">
-              You get about{' '}
-              <Text className="font-bold text-white">
-                {outTokens != null ? formatAmount(outTokens) : '…'} {sheet.symbol}
-              </Text>
-              {' via '}
-              {quote.data.routePlan.map((r) => r.swapInfo.label).join(' → ')}
-            </Text>
-            <Text className="text-sm" style={{ color: impact != null && impact > 2 ? '#FBBF24' : BRAND.muted }}>
-              Price impact {impact != null ? `${impact.toFixed(2)}%` : '—'} · max slippage {SLIPPAGE_BPS / 100}%
-            </Text>
-          </>
-        ) : null}
-      </View>
-
-      {tail.data ? (
+    <View className="gap-3">
+      <SectionTitle>Tail this move</SectionTitle>
+      <Card className="gap-4">
         <View className="gap-2">
-          <Text className="font-semibold" style={{ color: BRAND.up }}>
-            Tailed. It will show in your crew&apos;s feed in a minute or two.
+          <Text className="text-xs" style={{ color: BRAND.muted }}>
+            Amount
           </Text>
-          <Button
-            onPress={() => void Linking.openURL(`https://solscan.io/tx/${tail.data}`)}
-            size="sm"
-            variant="secondary"
-          >
-            <Button.Label>View on Solscan</Button.Label>
-          </Button>
+          <Segmented
+            onChange={(v) => setUsd(Number(v))}
+            options={AMOUNTS.map((a) => ({ label: `$${a}`, value: String(a) }))}
+            value={String(usd)}
+          />
         </View>
-      ) : (
-        <Button isDisabled={!quote.data || tail.isPending} onPress={() => tail.mutate()} size="lg">
-          {tail.isPending ? (
-            <Spinner color="white" size="sm" />
-          ) : (
-            <Button.Label>{`Tail ${formatUsd(usd)}`}</Button.Label>
-          )}
-        </Button>
-      )}
-      {tail.error ? <Text className="text-sm text-red-400">{formatError(tail.error)}</Text> : null}
-      <Text className="text-xs text-neutral-500">
-        You review and sign every tail in your wallet. Tailgate never trades for you.
-      </Text>
-    </Card>
+        <View className="gap-2">
+          <Text className="text-xs" style={{ color: BRAND.muted }}>
+            Pay with
+          </Text>
+          <Segmented
+            onChange={setPayWith}
+            options={[
+              { label: 'USDC', value: 'USDC' as const },
+              { label: 'SOL', value: 'SOL' as const },
+            ]}
+            value={payWith}
+          />
+        </View>
+
+        <View className="gap-1">
+          {quote.isLoading ? (
+            <Text className="text-sm" style={{ color: BRAND.muted }}>
+              Getting a Jupiter quote…
+            </Text>
+          ) : quote.error ? (
+            <Text className="text-sm" style={{ color: BRAND.warn }}>
+              {formatError(quote.error)}
+            </Text>
+          ) : quote.data ? (
+            <>
+              <Text className="text-sm leading-5" style={{ color: BRAND.chalk }}>
+                You get about{' '}
+                <Text className="font-bold" style={{ color: BRAND.accent }}>
+                  {outTokens != null ? formatAmount(outTokens) : '…'} {sheet.symbol}
+                </Text>
+                {' via '}
+                {[...new Set(quote.data.routePlan.map((r) => r.swapInfo.label))].join(' and ')}
+              </Text>
+              <Text className="text-sm" style={{ color: impact != null && impact > 2 ? BRAND.warn : BRAND.muted }}>
+                {`Price impact ${impact != null ? `${impact.toFixed(2)}%` : '—'}, max slippage ${SLIPPAGE_BPS / 100}%`}
+              </Text>
+            </>
+          ) : null}
+        </View>
+
+        {tail.data ? (
+          <View className="gap-2">
+            <Text className="font-semibold" style={{ color: BRAND.up }}>
+              Tailed. It will show in your crew&apos;s feed in a minute or two.
+            </Text>
+            <ActionButton
+              icon="open-outline"
+              label="View on Solscan"
+              onPress={() => void Linking.openURL(`https://solscan.io/tx/${tail.data}`)}
+              size="sm"
+              variant="secondary"
+            />
+          </View>
+        ) : (
+          <ActionButton
+            disabled={!quote.data}
+            label={tail.isPending ? 'Waiting for your wallet…' : `Tail ${formatUsd(usd)}`}
+            loading={tail.isPending}
+            onPress={() => tail.mutate()}
+            size="lg"
+          />
+        )}
+        {tail.error ? (
+          <Text className="text-sm" style={{ color: BRAND.down }}>
+            {formatError(tail.error)}
+          </Text>
+        ) : null}
+        <Text className="text-xs leading-4" style={{ color: BRAND.muted }}>
+          You review and sign every tail in your wallet. Tailgate never trades for you.
+        </Text>
+      </Card>
+    </View>
   )
 }
 
