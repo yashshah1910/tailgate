@@ -420,3 +420,21 @@ describe('scouts', () => {
     expect((await call('/crews/friends', alice)).body.members.some((m: any) => m.wallet === SCOUT)).toBe(false)
   })
 })
+
+describe('trade notes', () => {
+  it('lets a trader say why on their own trade, and shows it to the crew', async () => {
+    const alice = await athlete('alice')
+    const bob = await athlete('bob')
+    await crew('friends', ['alice', 'bob'])
+    await boughtThisWeek('alice', 'a1', [TOKEN])
+    const tradeId = (await call('/crews/friends/feed', bob)).body.items[0].id
+    expect(tradeId).toBeTruthy()
+    const write = (token: string, note: string) => call(`/notes/${tradeId}`, token, { body: JSON.stringify({ note }), method: 'PUT' })
+    expect((await write(bob, 'not mine')).status).toBe(403)
+    expect((await write(alice, 'x'.repeat(141))).status).toBe(400)
+    expect((await write(alice, '  Team doxxed,   LP locked  ')).body.note).toBe('Team doxxed, LP locked')
+    expect((await call('/crews/friends/feed', bob)).body.items[0].note).toBe('Team doxxed, LP locked')
+    expect((await write(alice, '')).body.note).toBeNull()
+    expect((await call('/crews/friends/feed', bob)).body.items[0].note).toBeNull()
+  })
+})

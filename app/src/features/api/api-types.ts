@@ -63,6 +63,8 @@ export interface FeedItem {
   /** Crewmates who copied this trade, checked on chain. */
   tails?: number
   youTailed?: boolean
+  /** Why the trader made the move, in their words; only they can write it. */
+  note?: string | null
 }
 
 export interface CrewLeagueRow {

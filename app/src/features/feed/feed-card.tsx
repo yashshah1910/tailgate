@@ -3,6 +3,7 @@ import type { ReactNode } from 'react'
 import { Pressable, Text, View } from 'react-native'
 
 import { dexName, type FeedEntry } from '@/features/feed/group'
+import { TradeNote } from '@/features/feed/trade-note'
 import { BRAND } from '@/features/ui/brand'
 import { AthleteAvatar, AthleteName, Display, Move, Ticket, TokenAvatar, useJerseys } from '@/features/ui/components'
 import {
@@ -126,6 +127,8 @@ export function FeedCard({
             </Text>
           </View>
         </Pressable>
+
+        <TradeNote color={jersey(item.athlete.wallet)} item={item} />
 
         {action || item.isAnomalous || tailed ? (
           <View style={{ alignItems: 'center', flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 12 }}>

@@ -283,7 +283,8 @@ crews.get('/:id/feed', async (c) => {
          (SELECT COUNT(*) FROM kudos WHERE trade_id = t.id AND counted = 1) AS kudos,
          EXISTS (SELECT 1 FROM kudos WHERE trade_id = t.id AND from_wallet = ? AND counted = 1) AS you_gave,
          (SELECT COUNT(*) FROM tails WHERE trade_id = t.id) AS tails,
-         EXISTS (SELECT 1 FROM tails WHERE trade_id = t.id AND wallet = ?) AS you_tailed
+         EXISTS (SELECT 1 FROM tails WHERE trade_id = t.id AND wallet = ?) AS you_tailed,
+         (SELECT note FROM trade_notes WHERE trade_id = t.id AND wallet = t.wallet) AS note
        FROM trades t LEFT JOIN tokens k ON k.address = t.token_address
        WHERE t.wallet IN (${wallets.map(() => '?').join(',')})
          AND (t.block_ts < ? OR (t.block_ts = ? AND ? != '' AND t.id < ?))
@@ -299,6 +300,7 @@ crews.get('/:id/feed', async (c) => {
           you_gave: number
           tails: number
           you_tailed: number
+          note: string | null
         }
       >()
   ).results
@@ -331,6 +333,7 @@ crews.get('/:id/feed', async (c) => {
         youGaveKudos: r.you_gave === 1,
         tails: r.tails,
         youTailed: r.you_tailed === 1,
+        note: r.note,
       }
     }),
   })

@@ -8,6 +8,7 @@ import { auth } from './routes/auth'
 import { crews } from './routes/crews'
 import { invite } from './routes/invite'
 import { kudos } from './routes/kudos'
+import { notes } from './routes/notes'
 import { league } from './routes/league'
 import { tails } from './routes/tails'
 import { push } from './routes/push'
@@ -25,6 +26,7 @@ app.route('/crews', crews)
 app.route('/i', invite)
 app.route('/kudos', kudos)
 app.route('/league', league)
+app.route('/notes', notes)
 app.route('/push', push)
 app.route('/tails', tails)
 app.route('/token', token)
