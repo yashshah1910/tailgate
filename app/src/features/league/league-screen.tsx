@@ -64,7 +64,10 @@ function useOpenAthlete() {
 
 function Table({ children }: { children: ReactNode }) {
   return (
-    <View className="mx-4 rounded-2xl" style={{ backgroundColor: BRAND.card, borderColor: BRAND.border, borderWidth: 1 }}>
+    <View
+      className="mx-4 rounded-2xl"
+      style={{ backgroundColor: BRAND.card, borderColor: BRAND.border, borderWidth: 1 }}
+    >
       {children}
     </View>
   )

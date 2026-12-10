@@ -46,7 +46,10 @@ export function CrewsScreen() {
   return (
     <ScrollView contentContainerClassName="gap-4 px-4 pb-10" keyboardShouldPersistTaps="handled">
       {list.length ? (
-        <View className="rounded-2xl" style={{ backgroundColor: BRAND.card, borderColor: BRAND.border, borderWidth: 1 }}>
+        <View
+          className="rounded-2xl"
+          style={{ backgroundColor: BRAND.card, borderColor: BRAND.border, borderWidth: 1 }}
+        >
           {list.map((c, i) => (
             <Pressable
               accessibilityRole="button"

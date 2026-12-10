@@ -31,7 +31,8 @@ export function groupFeed(items: FeedItem[]): FeedEntry[] {
       prev.weight += w
       prev.priceSum += item.priceUsd * w
       prev.priceUsd = prev.priceSum / prev.weight
-      prev.tokenAmount = prev.tokenAmount != null && item.tokenAmount != null ? prev.tokenAmount + item.tokenAmount : null
+      prev.tokenAmount =
+        prev.tokenAmount != null && item.tokenAmount != null ? prev.tokenAmount + item.tokenAmount : null
       prev.volumeUsd = prev.volumeUsd != null && item.volumeUsd != null ? prev.volumeUsd + item.volumeUsd : null
       prev.kudos += item.kudos
       prev.isAnomalous = prev.isAnomalous || item.isAnomalous

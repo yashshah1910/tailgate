@@ -87,7 +87,10 @@ export function CrewDetailScreen({ id }: { id: string }) {
         ) : null}
 
         <SectionTitle>Roster</SectionTitle>
-        <View className="rounded-2xl" style={{ backgroundColor: BRAND.card, borderColor: BRAND.border, borderWidth: 1 }}>
+        <View
+          className="rounded-2xl"
+          style={{ backgroundColor: BRAND.card, borderColor: BRAND.border, borderWidth: 1 }}
+        >
           {c.members.map((m, i) => {
             const you = m.wallet === athlete.wallet
             return (

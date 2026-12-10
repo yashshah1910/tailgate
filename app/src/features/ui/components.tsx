@@ -45,7 +45,10 @@ export function Display({
     <Text
       numberOfLines={numberOfLines}
       selectable={selectable}
-      style={[{ color, fontFamily, fontSize: size, includeFontPadding: false, lineHeight: Math.round(size * 1.12) }, style]}
+      style={[
+        { color, fontFamily, fontSize: size, includeFontPadding: false, lineHeight: Math.round(size * 1.12) },
+        style,
+      ]}
     >
       {children}
     </Text>
@@ -116,7 +119,10 @@ export function TokenAvatar({
 
 /** Up to two letters for an athlete: "Demo trader A" is A, "Sunday Degen" is SD. */
 export function initialsOf(name: string) {
-  const words = name.replace(/\.skr$/i, '').split(/[\s._-]+/).filter(Boolean)
+  const words = name
+    .replace(/\.skr$/i, '')
+    .split(/[\s._-]+/)
+    .filter(Boolean)
   const last = words[words.length - 1] ?? ''
   if (words.length > 1 && last.length <= 2) return last.toUpperCase()
   return words
@@ -175,7 +181,17 @@ export function AthleteAvatar({
 }
 
 /** A crew's crest: its initials on a shield-like tile in a colour of its own. */
-export function CrewCrest({ id, name, demo = false, size = 44 }: { id: string; name: string; demo?: boolean; size?: number }) {
+export function CrewCrest({
+  id,
+  name,
+  demo = false,
+  size = 44,
+}: {
+  id: string
+  name: string
+  demo?: boolean
+  size?: number
+}) {
   const color = demo ? BRAND.accent : JERSEYS[hashOf(id) % JERSEYS.length]
   return (
     <View
@@ -249,8 +265,21 @@ export function ChangeText({
  * A scoreboard-style move: the arrow says which way the price went, the colour says
  * whether that was good for the trader (a fall after a sell is a good exit).
  */
-export function Move({ value, inverse = false, size = 30 }: { value: number | null; inverse?: boolean; size?: number }) {
-  if (value == null || !Number.isFinite(value)) return <Display color={BRAND.muted} size={size}>—</Display>
+export function Move({
+  value,
+  inverse = false,
+  size = 30,
+}: {
+  value: number | null
+  inverse?: boolean
+  size?: number
+}) {
+  if (value == null || !Number.isFinite(value))
+    return (
+      <Display color={BRAND.muted} size={size}>
+        —
+      </Display>
+    )
   const good = inverse ? value <= 0 : value >= 0
   const color = good ? BRAND.up : BRAND.down
   return (
@@ -342,9 +371,23 @@ export function ActionButton({
 }) {
   const off = disabled || loading
   const bg =
-    variant === 'primary' ? (off && !loading ? BRAND.border : BRAND.accent) : variant === 'secondary' ? BRAND.card : 'transparent'
+    variant === 'primary'
+      ? off && !loading
+        ? BRAND.border
+        : BRAND.accent
+      : variant === 'secondary'
+        ? BRAND.card
+        : 'transparent'
   const fg =
-    variant === 'primary' ? (off && !loading ? BRAND.muted : '#000') : danger ? BRAND.down : off ? BRAND.muted : BRAND.chalk
+    variant === 'primary'
+      ? off && !loading
+        ? BRAND.muted
+        : '#000'
+      : danger
+        ? BRAND.down
+        : off
+          ? BRAND.muted
+          : BRAND.chalk
   const pad = size === 'lg' ? 'py-4' : size === 'sm' ? 'py-2 px-4' : 'py-3 px-5'
   return (
     <Pressable
@@ -363,7 +406,10 @@ export function ActionButton({
     >
       <View className={`flex-row items-center justify-center gap-2 ${pad}`}>
         {loading ? <Spinner color={fg} size="sm" /> : icon ? <Ionicons color={fg} name={icon} size={18} /> : null}
-        <Text className={`font-bold ${size === 'lg' ? 'text-lg' : size === 'sm' ? 'text-sm' : 'text-base'}`} style={{ color: fg }}>
+        <Text
+          className={`font-bold ${size === 'lg' ? 'text-lg' : size === 'sm' ? 'text-sm' : 'text-base'}`}
+          style={{ color: fg }}
+        >
           {label}
         </Text>
       </View>

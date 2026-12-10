@@ -47,7 +47,6 @@ export function FeedScreen() {
     )
   }
 
-
   return (
     <FlatList
       ListEmptyComponent={
