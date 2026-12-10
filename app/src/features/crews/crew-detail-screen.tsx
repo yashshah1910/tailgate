@@ -18,6 +18,7 @@ import {
   SectionTitle,
 } from '@/features/ui/components'
 import { shortAddress } from '@/features/ui/format'
+import { formatError } from '@/features/wallet/util/format-error'
 
 export function CrewDetailScreen({ id }: { id: string }) {
   const { token, athlete } = useRequiredSession()
@@ -32,6 +33,20 @@ export function CrewDetailScreen({ id }: { id: string }) {
     },
   })
 
+  const refresh = () => queryClient.invalidateQueries({ queryKey: ['crew', id] })
+  const rotate = useMutation({
+    mutationFn: () => apiFetch<{ inviteCode: string }>(`/crews/${id}/code`, { method: 'POST', token }),
+    onSuccess: refresh,
+  })
+  const remove = useMutation({
+    mutationFn: (wallet: string) =>
+      apiFetch<{ inviteCode: string }>(`/crews/${id}/members/${wallet}`, { method: 'DELETE', token }),
+    onSuccess: async () => {
+      await refresh()
+      await queryClient.invalidateQueries({ queryKey: ['crews'] })
+    },
+  })
+
   if (crew.isLoading) return <Loading />
   if (crew.error || !crew.data) return <ErrorState error={crew.error} onRetry={() => crew.refetch()} />
   const c = crew.data
@@ -39,6 +54,16 @@ export function CrewDetailScreen({ id }: { id: string }) {
     Alert.alert(`Leave ${c.name}?`, 'You can rejoin later with the invite code.', [
       { style: 'cancel', text: 'Stay' },
       { onPress: () => leave.mutate(), style: 'destructive', text: 'Leave crew' },
+    ])
+  const confirmRotate = () =>
+    Alert.alert('Make a new invite code?', 'The current code and any links you shared stop working.', [
+      { style: 'cancel', text: 'Keep it' },
+      { onPress: () => rotate.mutate(), text: 'New code' },
+    ])
+  const confirmRemove = (wallet: string, name: string) =>
+    Alert.alert(`Remove ${name}?`, "They leave the crew, and the invite code changes so they can't rejoin with it.", [
+      { style: 'cancel', text: 'Cancel' },
+      { onPress: () => remove.mutate(wallet), style: 'destructive', text: 'Remove' },
     ])
 
   return (
@@ -83,6 +108,20 @@ export function CrewDetailScreen({ id }: { id: string }) {
               }}
               size="sm"
             />
+            {c.isCreator ? (
+              <ActionButton
+                label="Make a new code"
+                loading={rotate.isPending}
+                onPress={confirmRotate}
+                size="sm"
+                variant="ghost"
+              />
+            ) : null}
+            {rotate.error || remove.error ? (
+              <Text className="text-center text-sm" style={{ color: BRAND.down }}>
+                {formatError(rotate.error ?? remove.error)}
+              </Text>
+            ) : null}
           </Card>
         ) : null}
 
@@ -95,9 +134,12 @@ export function CrewDetailScreen({ id }: { id: string }) {
             const status = m.verified ? 'Seeker verified' : m.isDemoWallet ? 'demo wallet' : 'guest'
             return (
               <Pressable
+                accessibilityActions={c.isCreator && !you ? [{ label: 'Remove from crew', name: 'remove' }] : undefined}
                 accessibilityLabel={`${name}, ${status}`}
                 accessibilityRole="button"
+                onAccessibilityAction={(e) => e.nativeEvent.actionName === 'remove' && confirmRemove(m.wallet, name)}
                 key={m.wallet}
+                onLongPress={c.isCreator && !you ? () => confirmRemove(m.wallet, name) : undefined}
                 onPress={() => router.push({ params: { wallet: m.wallet }, pathname: '/crews/athlete/[wallet]' })}
                 style={({ pressed }) => ({
                   alignItems: 'center',
@@ -121,6 +163,12 @@ export function CrewDetailScreen({ id }: { id: string }) {
             )
           })}
         </View>
+
+        {c.isCreator && c.members.length > 1 ? (
+          <Text className="text-xs" style={{ color: BRAND.graphite }}>
+            You started this crew: hold someone&apos;s jersey to remove them.
+          </Text>
+        ) : null}
 
         {!c.isDemo ? (
           <ActionButton danger label="Leave crew" loading={leave.isPending} onPress={confirmLeave} variant="ghost" />

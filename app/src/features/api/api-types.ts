@@ -24,6 +24,8 @@ export interface CrewDetail {
   id: string
   name: string
   isDemo: boolean
+  /** You started this crew, so you can change its code and remove people. */
+  isCreator?: boolean
   inviteCode: string | null
   members: MemberView[]
 }

@@ -134,12 +134,43 @@ crews.post('/:id/leave', async (c) => {
   return c.json({ ok: true })
 })
 
+/** Only the athlete who started a crew can change its code or remove people. */
+async function loadOwnCrew(c: { env: AppEnv['Bindings']; var: { wallet: string } }, crewId: string) {
+  const { crew } = await loadCrew(c, crewId, c.var.wallet)
+  if (crew.is_demo === 1 || crew.created_by !== c.var.wallet)
+    throw new HTTPException(403, { message: 'Only the athlete who started this crew can do that.' })
+  return crew
+}
+
+async function newCode(env: AppEnv['Bindings'], crewId: string) {
+  const code = inviteCode()
+  await env.DB.prepare('UPDATE crews SET invite_code = ? WHERE id = ?').bind(code, crewId).run()
+  return code
+}
+
+/** A fresh invite code: the old one, and every link carrying it, stops working. */
+crews.post('/:id/code', async (c) => {
+  const crew = await loadOwnCrew(c, c.req.param('id'))
+  return c.json({ inviteCode: await newCode(c.env, crew.id) })
+})
+
+/** Removes someone from the crew, and changes the code so they can't walk back in with it. */
+crews.delete('/:id/members/:wallet', async (c) => {
+  const crew = await loadOwnCrew(c, c.req.param('id'))
+  const wallet = c.req.param('wallet')
+  if (wallet === c.var.wallet) throw new HTTPException(400, { message: 'To leave your own crew, use Leave crew.' })
+  const gone = await c.env.DB.prepare('DELETE FROM crew_members WHERE crew_id = ? AND wallet = ?').bind(crew.id, wallet).run()
+  if (!gone.meta.changes) throw new HTTPException(404, { message: "They aren't in this crew." })
+  return c.json({ inviteCode: await newCode(c.env, crew.id) })
+})
+
 crews.get('/:id', async (c) => {
   const { crew, members, isMember } = await loadCrew(c, c.req.param('id'), c.var.wallet)
   return c.json({
     id: crew.id,
     name: crew.name,
     isDemo: crew.is_demo === 1,
+    isCreator: crew.is_demo !== 1 && crew.created_by === c.var.wallet,
     inviteCode: isMember && crew.is_demo !== 1 ? crew.invite_code : null,
     members: members.map(memberView),
   })

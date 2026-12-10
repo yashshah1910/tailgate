@@ -281,6 +281,32 @@ describe('token sheet', () => {
 })
 
 describe('invites', () => {
+  it('lets only the crew starter change the code, and the old code stops working', async () => {
+    const alice = await athlete('alice')
+    const bob = await athlete('bob')
+    await crew('friends', ['alice', 'bob'], 'FRND42')
+    expect((await call('/crews/friends/code', bob, { method: 'POST' })).status).toBe(403)
+    const res = await call('/crews/friends/code', alice, { method: 'POST' })
+    expect(res.status).toBe(200)
+    expect(res.body.inviteCode).toMatch(/^[A-Z2-9]{6}$/)
+    expect((await call('/crews/preview?code=FRND42', bob)).status).toBe(404)
+    expect((await call('/crews/friends', alice)).body).toMatchObject({ isCreator: true, inviteCode: res.body.inviteCode })
+    expect((await call('/crews/friends', bob)).body.isCreator).toBe(false)
+  })
+
+  it('lets the crew starter remove someone, who then cannot rejoin with the old code', async () => {
+    const alice = await athlete('alice')
+    const mallory = await athlete('mallory')
+    await crew('friends', ['alice', 'mallory'], 'FRND42')
+    expect((await call('/crews/friends/members/alice', mallory, { method: 'DELETE' })).status).toBe(403)
+    expect((await call('/crews/friends/members/alice', alice, { method: 'DELETE' })).status).toBe(400)
+    expect((await call('/crews/friends/members/mallory', alice, { method: 'DELETE' })).status).toBe(200)
+    expect((await call('/crews/friends', mallory)).status).toBe(403)
+    const rejoin = await call('/crews/join', mallory, { method: 'POST', body: JSON.stringify({ code: 'FRND42' }) })
+    expect(rejoin.status).toBe(404)
+    expect((await call('/crews/friends/members/mallory', alice, { method: 'DELETE' })).status).toBe(404)
+  })
+
   it('previews a crew by code and says whether you are in it', async () => {
     const alice = await athlete('alice')
     const bob = await athlete('bob')
