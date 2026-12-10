@@ -171,7 +171,7 @@ function CrewTable() {
               // Each phrase holds together (non-breaking spaces), so a line only breaks between them.
               subtitle={[
                 `${r.trades}\u00A0trades`,
-                r.winRate != null ? `${Math.round(r.winRate * 100)}%\u00A0green` : 'no positions this week',
+                r.winRate != null ? `${Math.round(r.winRate * 100)}%\u00A0in\u00A0profit` : 'no positions this week',
                 r.best ? `best\u00A0${formatPct(r.best.returnPct, 0)}` : null,
               ]
                 .filter(Boolean)
@@ -330,11 +330,35 @@ function SeekerLeague() {
         ) : null}
       </View>
       {q.data.rows.length === 0 ? (
-        <EmptyState
-          body={`Nobody has ranked yet this week. To get on the board, ${rankRule(q.data.rules)}.`}
-          icon="trophy-outline"
-          title="The board is open"
-        />
+        // Nobody has ranked yet: show the way onto the board rather than a blank one.
+        <Table
+          caption={q.data.athletes ? `${q.data.athletes} verified so far` : 'Nobody verified yet'}
+          title="How to get on the board"
+        >
+          {[
+            ['Sign in on your Seeker', 'Its Genesis Token makes you a verified athlete, one per phone.'],
+            ['Trade this week', `${capitalize(rankRule(q.data.rules))}.`],
+            ['Climb by Monday', 'Ranked by return on what you put in. The board resets Monday, UTC.'],
+          ].map(([title, body], i) => (
+            <View
+              className="flex-row gap-4 px-4 py-4"
+              key={title}
+              style={{ borderTopColor: BRAND.boardRule, borderTopWidth: i === 0 ? 0 : 1 }}
+            >
+              <Display color={BRAND.boardLamp} size={30}>
+                {String(i + 1)}
+              </Display>
+              <View className="flex-1 gap-1">
+                <Text className="font-semibold" style={{ color: BRAND.boardText }}>
+                  {title}
+                </Text>
+                <Text className="text-sm leading-5" style={{ color: BRAND.boardDim }}>
+                  {body}
+                </Text>
+              </View>
+            </View>
+          ))}
+        </Table>
       ) : (
         <Table caption={`${q.data.athletes} verified`} title={`Week of ${weekLabel(q.data.weekStart, q.data.weekEnd)}`}>
           {q.data.rows.map((r, i) => (
@@ -350,16 +374,18 @@ function SeekerLeague() {
                 </Display>
               }
               rightLabel={`${spokenPct(r.roiPct)} this week`}
-              subtitle={`${r.trades} trades${r.winRate != null ? `, ${Math.round(r.winRate * 100)}% green` : ''}`}
+              subtitle={`${r.trades} trades${r.winRate != null ? `, ${Math.round(r.winRate * 100)}% in profit` : ''}`}
               verified
               wallet={r.wallet}
             />
           ))}
         </Table>
       )}
-      <Text className="px-4 text-xs leading-5" style={{ color: BRAND.graphite }}>
-        {`Ranked by return on what each athlete put in this week. To rank, ${rankRule(q.data.rules)}.`}
-      </Text>
+      {q.data.rows.length ? (
+        <Text className="px-4 text-xs leading-5" style={{ color: BRAND.graphite }}>
+          {`Ranked by return on what each athlete put in this week. To rank, ${rankRule(q.data.rules)}.`}
+        </Text>
+      ) : null}
       <DataByCoinGecko />
     </ScrollView>
   )
@@ -484,6 +510,11 @@ export type { RankRules }
 const COUNT_WORDS = ['no', 'one', 'two', 'three', 'four', 'five']
 
 /** The ranking rule as the server scores it, e.g. "put $50 or more into two or more tokens". */
+/** First letter upper-cased, for a rule used to start a sentence. */
+function capitalize(t: string) {
+  return t.charAt(0).toUpperCase() + t.slice(1)
+}
+
 export function rankRule(rules: RankRules = { minStakeUsd: 50, minTokens: 2 }) {
   const n = COUNT_WORDS[rules.minTokens] ?? String(rules.minTokens)
   return `put $${rules.minStakeUsd} or more into ${n} or more ${rules.minTokens === 1 ? 'token' : 'tokens'}`

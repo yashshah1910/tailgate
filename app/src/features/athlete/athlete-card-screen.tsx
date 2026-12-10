@@ -6,6 +6,7 @@ import Svg, { Line } from 'react-native-svg'
 
 import { apiFetch } from '@/features/api/api-client'
 import type { AthleteCard } from '@/features/api/api-types'
+import { useCrews } from '@/features/crews/use-crews'
 import { useRequiredSession } from '@/features/session/session-provider'
 import { BRAND } from '@/features/ui/brand'
 import Ionicons from '@/features/ui/ionicons'
@@ -39,6 +40,9 @@ export function AthleteCardView({ wallet, footer }: { wallet: string; footer?: R
   })
   const isYou = wallet === athlete.wallet
   const router = useRouter()
+  // Until you're in a crew of your own, the feed you'd open is the demo crew: say so.
+  const crews = useCrews()
+  const inRealCrew = (crews.data ?? []).some((c) => !c.isDemo)
 
   // Keep the footer (Settings, Sign out on the Me tab) reachable even when the card can't load.
   if (q.isLoading || q.error || !q.data)
@@ -157,7 +161,7 @@ export function AthleteCardView({ wallet, footer }: { wallet: string; footer?: R
               <View className="w-full gap-2 pt-2">
                 <ActionButton
                   icon="pulse-outline"
-                  label="Browse your crew's moves"
+                  label={inRealCrew ? "Browse your crew's moves" : 'Watch the demo crew trade'}
                   onPress={() => router.navigate('/')}
                 />
                 <ActionButton

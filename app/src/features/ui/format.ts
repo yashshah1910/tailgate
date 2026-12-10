@@ -40,7 +40,11 @@ export function formatUsd(v: number | null | undefined, opts: { signed?: boolean
 /** Token prices span many orders of magnitude: keep 4 significant digits. */
 export function formatPrice(v: number | null | undefined) {
   if (v == null || !Number.isFinite(v)) return '—'
-  if (v >= 1) return `$${groupDigits(v, 2)}`
+  // Cents always shown, as a price is written: "$133.80", never "$133.8".
+  if (v >= 1) {
+    const [whole, cents] = v.toFixed(2).split('.')
+    return `$${groupDigits(Number(whole), 0)}.${cents}`
+  }
   if (v <= 0) return '$0'
   // Four significant digits written out in full: memecoins under a millionth of a dollar would
   // otherwise come out in exponent form ("1.200e-7").

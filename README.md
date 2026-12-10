@@ -16,7 +16,8 @@ Friends who trade together live in group chats full of PnL screenshots. Screensh
 - **Token sheet before you tail.** A 7-day chart with the crew's entries and exits on it, plus a safety strip: GeckoTerminal trust score, mint and freeze authority, top-10 holder share, the deepest pool and an impact estimate.
 - **Tail in one tap.** A live Jupiter quote, then you review and sign in your wallet through Mobile Wallet Adapter. Tailgate never trades for you.
 - **Kudos in SKR.** A real transaction: a memo naming the trade plus 1 SKR to the trader on mainnet. The API counts it only after checking it on chain.
-- **Seeker League and Seeker Pulse.** A global table of verified athletes, and what verified Seeker owners bought and sold in the last 24 hours (counts of people, never amounts).
+- **Seeker League and Pulse.** A global table of verified athletes. Pulse shows what verified Seeker owners bought and sold in the last 24 hours (counts of people, never amounts, and only once three or more traded a token), plus what's trending across Solana.
+- **Tokenized stocks done right.** xStocks tokens are recognised from the chain (Token-2022 mint whose mint and freeze authorities are both the issuer's), so the issuer's normal controls aren't shown as rug flags. Token-2022 extensions that can move, block or tax tokens are flagged on every other token.
 - **Privacy.** Crews are private and invite-only. A %-only mode hides your dollar amounts from crewmates.
 
 ## How the CoinGecko API is used
@@ -33,6 +34,7 @@ All calls go through the API worker, which holds the key; the app never sees it.
 | Token sheet chart | `GET /onchain/networks/solana/tokens/{address}/ohlcv/hour` |
 | Safety strip | `GET /onchain/networks/solana/tokens/{address}/info` |
 | Liquidity and impact estimate | `GET /onchain/networks/solana/tokens/{address}/pools` |
+| Pulse: trending on Solana | `GET /onchain/networks/solana/trending_pools?include=base_token` |
 
 Measured on 10 Dec 2026: for very active wallets the newest indexed trade was 1–2 minutes old, so a 5-minute sync keeps the feed close to real time.
 

@@ -42,6 +42,8 @@ describe('formatUsd', () => {
 describe('formatPrice and formatAmount', () => {
   it('group big prices and keep small ones precise', () => {
     expect(formatPrice(3027.456)).toBe('$3,027.46')
+    expect(formatPrice(133.8)).toBe('$133.80')
+    expect(formatPrice(5)).toBe('$5.00')
     expect(formatPrice(0.00001234)).toBe('$0.00001234')
     expect(formatAmount(1500)).toBe('1.5k')
     expect(formatAmount(999_960)).toBe('1.00M')

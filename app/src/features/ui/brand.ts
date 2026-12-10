@@ -53,5 +53,5 @@ export const JERSEYS = [
   '#546E7A', // slate
   '#795548', // brown
   '#5F6B12', // olive
-  '#AB47BC', // orchid
+  '#7E6B8F', // mauve
 ] as const
