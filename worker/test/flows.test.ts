@@ -211,10 +211,12 @@ describe('tails', () => {
     return { alice: await createSession(env.DB, 'alice'), bob: await createSession(env.DB, 'bob') }
   }
 
-  /** Alice swaps USDC into Tok: her Tok account appears after the swap. */
-  function swapInto(mint: string, signer = 'alice'): ParsedTx {
+  /** Alice swaps into (or out of) a token: her balance of it moves by `delta`. */
+  function swapInto(mint: string, signer = 'alice', delta = 5n, blockTime = Math.ceil(Date.now() / 1000) + 5) {
+    const row = (amount: bigint) => ({ accountIndex: 1, mint, owner: 'alice', uiTokenAmount: { amount: String(amount) } })
     return {
-      meta: { err: null, postTokenBalances: [{ accountIndex: 1, mint, owner: 'alice' }] },
+      blockTime,
+      meta: { err: null, postTokenBalances: [row(10n + delta)], preTokenBalances: [row(10n)] },
       transaction: {
         message: {
           accountKeys: [
@@ -224,7 +226,7 @@ describe('tails', () => {
           instructions: [],
         },
       },
-    }
+    } as unknown as ParsedTx
   }
 
   it('counts a verified tail once and shows it on the feed', async () => {
@@ -252,5 +254,21 @@ describe('tails', () => {
     expect((await call('/tails', bob, { tradeId: 't1', signature: sig(1) })).status).toBe(400)
     chainTx = null
     expect((await call('/tails', alice, { tradeId: 't1', signature: sig(1) })).status).toBe(503)
+  })
+
+  it('refuses a sale of the token, or a swap from before the trade', async () => {
+    const { alice } = await setup()
+    chainTx = swapInto('Tok', 'alice', -5n)
+    expect((await call('/tails', alice, { tradeId: 't1', signature: sig(1) })).status).toBe(400)
+    chainTx = swapInto('Tok', 'alice', 5n, Math.floor(Date.now() / 1000) - 3600)
+    expect((await call('/tails', alice, { tradeId: 't1', signature: sig(1) })).status).toBe(400)
+  })
+
+  it('only counts tails from someone in a crew with the trader', async () => {
+    await setup()
+    await env.DB.prepare('INSERT INTO athletes (wallet, created_at) VALUES (?, ?)').bind('carol', Date.now()).run()
+    const carol = await createSession(env.DB, 'carol')
+    chainTx = swapInto('Tok', 'carol')
+    expect((await call('/tails', carol, { tradeId: 't1', signature: sig(1) })).status).toBe(403)
   })
 })

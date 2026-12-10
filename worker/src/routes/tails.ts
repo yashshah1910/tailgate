@@ -1,9 +1,8 @@
 import { createSolanaRpc, signature as toSignature } from '@solana/kit'
 import { Hono } from 'hono'
 import { HTTPException } from 'hono/http-exception'
-import type { ParsedTx } from '../kudos'
 import { requireSession, type AppEnv } from '../session'
-import { checkTailTx } from '../tails'
+import { checkTailTx, type TailTx } from '../tails'
 
 export const tails = new Hono<AppEnv>()
 tails.use('*', requireSession)
@@ -15,11 +14,18 @@ tails.use('*', requireSession)
 tails.post('/', async (c) => {
   const body = await c.req.json<{ tradeId?: string; signature?: string }>()
   if (!body.tradeId || !body.signature) throw new HTTPException(400, { message: 'tradeId and signature are required.' })
-  const trade = await c.env.DB.prepare('SELECT wallet, token_address FROM trades WHERE id = ?')
+  const trade = await c.env.DB.prepare('SELECT wallet, token_address, side, block_ts FROM trades WHERE id = ?')
     .bind(body.tradeId)
-    .first<{ wallet: string; token_address: string }>()
+    .first<{ wallet: string; token_address: string; side: string; block_ts: number }>()
   if (!trade) throw new HTTPException(404, { message: 'Trade not found.' })
   if (trade.wallet === c.var.wallet) throw new HTTPException(400, { message: "You can't tail your own trade." })
+  // Tails are a crew signal: only someone who shares a crew with the trader can add one.
+  const shared = await c.env.DB.prepare(
+    `SELECT 1 FROM crew_members a JOIN crew_members b ON a.crew_id = b.crew_id WHERE a.wallet = ? AND b.wallet = ? LIMIT 1`,
+  )
+    .bind(c.var.wallet, trade.wallet)
+    .first()
+  if (!shared) throw new HTTPException(403, { message: 'You can only tail trades from your crews.' })
 
   let sig: ReturnType<typeof toSignature>
   try {
@@ -27,15 +33,15 @@ tails.post('/', async (c) => {
   } catch {
     throw new HTTPException(400, { message: 'That is not a Solana transaction signature.' })
   }
-  let tx: ParsedTx | null
+  let tx: TailTx
   try {
     tx = (await createSolanaRpc(c.env.SOLANA_RPC_URL)
       .getTransaction(sig, { encoding: 'jsonParsed', maxSupportedTransactionVersion: 0, commitment: 'confirmed' })
-      .send()) as unknown as ParsedTx | null
+      .send()) as unknown as TailTx
   } catch {
     throw new HTTPException(503, { message: 'Could not reach Solana. Try again.' })
   }
-  const check = checkTailTx(tx, c.var.wallet, trade.token_address)
+  const check = checkTailTx(tx, c.var.wallet, trade)
   // Not indexed yet is worth retrying (503); anything else is final (400).
   if (!check.ok) throw new HTTPException(tx ? 400 : 503, { message: check.reason })
 

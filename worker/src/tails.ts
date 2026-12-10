@@ -1,21 +1,45 @@
 import type { ParsedTx } from './kudos'
 
+interface TokenBalance {
+  accountIndex: number
+  mint: string
+  owner?: string
+  uiTokenAmount?: { amount?: string }
+}
+
+export type TailTx =
+  | (Omit<ParsedTx, 'meta'> & {
+      blockTime?: number | bigint | null
+      meta: { err: unknown; preTokenBalances?: TokenBalance[]; postTokenBalances?: TokenBalance[] } | null
+    })
+  | null
+
+/** How much `owner`'s balance of `mint` changed in a transaction, in the token's smallest unit. */
+function balanceChange(meta: NonNullable<NonNullable<TailTx>['meta']>, owner: string, mint: string) {
+  const total = (rows: TokenBalance[] | undefined) =>
+    (rows ?? []).filter((b) => b.mint === mint && b.owner === owner).reduce((n, b) => n + BigInt(b.uiTokenAmount?.amount ?? '0'), 0n)
+  return total(meta.postTokenBalances) - total(meta.preTokenBalances)
+}
+
 /**
- * Checks that a confirmed transaction is `wallet` swapping `mint`: it succeeded, `wallet` signed
- * it, and a token account of `wallet`'s holds `mint` afterwards or held it before. That is enough
- * to show a tail; the app never asks the server to move anything.
+ * Checks that a confirmed transaction is `wallet` tailing a trade: it succeeded, `wallet` signed
+ * it, it landed after the trade, and it moved `wallet`'s balance of the token the same way the
+ * trade did (up for a buy, down for a sell). The app never asks the server to move anything.
  */
-export function checkTailTx(
-  tx: (ParsedTx & { meta: { preTokenBalances?: { mint: string; owner?: string }[] } | null }) | null,
-  wallet: string,
-  mint: string,
-) {
+export function checkTailTx(tx: TailTx, wallet: string, trade: { token_address: string; side: string; block_ts: number }) {
   if (!tx) return { ok: false as const, reason: 'Transaction not found yet.' }
   if (tx.meta?.err) return { ok: false as const, reason: 'Transaction failed.' }
   const signers = tx.transaction.message.accountKeys.filter((k) => k.signer).map((k) => String(k.pubkey))
   if (!signers.includes(wallet)) return { ok: false as const, reason: 'Not signed by you.' }
-  const balances = [...(tx.meta?.preTokenBalances ?? []), ...(tx.meta?.postTokenBalances ?? [])]
-  if (!balances.some((b) => b.mint === mint && b.owner === wallet))
-    return { ok: false as const, reason: "This transaction didn't trade that token." }
+  // CoinGecko's trade time is to the second; a tail can't come before the move it follows.
+  if (tx.blockTime == null || Number(tx.blockTime) * 1000 < trade.block_ts - 1000)
+    return { ok: false as const, reason: 'This transaction is older than the trade.' }
+  const change = tx.meta ? balanceChange(tx.meta, wallet, trade.token_address) : 0n
+  if (change === 0n) return { ok: false as const, reason: "This transaction didn't trade that token." }
+  if ((trade.side === 'buy') !== change > 0n)
+    return {
+      ok: false as const,
+      reason: trade.side === 'buy' ? 'This transaction sold it, not bought it.' : 'This transaction bought it, not sold it.',
+    }
   return { ok: true as const }
 }
