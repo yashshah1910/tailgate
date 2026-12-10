@@ -1,7 +1,7 @@
 import { useInfiniteQuery } from '@tanstack/react-query'
 import Ionicons from '@/features/ui/ionicons'
 import { useRouter } from 'expo-router'
-import { useMemo, useState } from 'react'
+import { useMemo, useRef, useState } from 'react'
 import { FlatList, Pressable, RefreshControl, Text, View } from 'react-native'
 
 import { apiFetch } from '@/features/api/api-client'
@@ -10,11 +10,12 @@ import { CrewPicker } from '@/features/crews/crew-picker'
 import { useActiveCrew } from '@/features/crews/use-crews'
 import { FeedCard } from '@/features/feed/feed-card'
 import { foldStreaks, groupFeed } from '@/features/feed/group'
+import Animated, { FadeInUp, FadeOutUp } from 'react-native-reanimated'
 import { KudosButton } from '@/features/kudos/kudos-button'
 import { useRequiredSession } from '@/features/session/session-provider'
 import { BRAND } from '@/features/ui/brand'
 import { FeedSkeleton } from '@/features/feed/feed-skeleton'
-import { Kickoff, markKickoff, useKickoff } from '@/features/feed/kickoff'
+import { Kickoff, KickoffPill, markKickoff, useKickoff } from '@/features/feed/kickoff'
 import { StarterScouts, useStarterScouts } from '@/features/crews/starter-scouts'
 import { ExitNews, useMyTails } from '@/features/tail/tail-report'
 import { scoutChip } from '@/features/tail/tail-rules'
@@ -55,6 +56,10 @@ export function FeedScreen() {
   const items = useMemo(() => groupFeed(feed.data?.pages.flatMap((p) => p.items) ?? []), [feed.data])
   const [expanded, setExpanded] = useState<ReadonlySet<string>>(new Set())
   const rows = useMemo(() => foldStreaks(items, expanded), [items, expanded])
+  // Where the guide card ends in the list, and whether it's scrolled past: then a pill stands in.
+  const list = useRef<FlatList<(typeof rows)[number]>>(null)
+  const [guideEnd, setGuideEnd] = useState<number | null>(null)
+  const [pastGuide, setPastGuide] = useState(false)
 
   // The guided first run. It waits for your tails to load, so a play you've done never flashes undone.
   const myTails = useMyTails()
@@ -98,112 +103,134 @@ export function FeedScreen() {
   }
 
   return (
-    <FlatList
-      ListEmptyComponent={
-        feed.isLoading ? (
-          <FeedSkeleton />
-        ) : feed.error ? (
-          <ErrorState error={feed.error} onRetry={() => feed.refetch()} />
-        ) : (
-          <EmptyState
-            body="Trades appear here on their own when anyone in the crew swaps on Solana."
-            icon="pulse-outline"
-            title="Quiet week"
-          />
-        )
-      }
-      ListFooterComponent={items.length ? <DataByCoinGecko /> : undefined}
-      ListHeaderComponent={
-        <View>
-          <CrewPicker activeId={active.id} crews={crews.data ?? []} onChange={setActive} />
-          {/* A trader you tailed has sold and you still hold: the most useful news there is. */}
-          <ExitNews />
-          {/* No crew of your own yet: offer a feed of your own picks instead of the demo banner. */}
-          {starter.show ? <StarterScouts onDismiss={starter.dismiss} /> : null}
-          {showKickoff ? (
-            <Kickoff
-              demoCrew={active.isDemo ? active.name : undefined}
-              onDismiss={() => markKickoff(me.wallet, 'dismissed')}
-              elsewhere={
-                !tailable && demo && !feed.isLoading ? { name: demo.name, open: () => setActive(demo.id) } : undefined
-              }
-              onTail={tailable ? () => openTrade(tailable, 'tail', true) : undefined}
-              state={kickoff}
+    <View style={{ flex: 1 }}>
+      <FlatList
+        ListEmptyComponent={
+          feed.isLoading ? (
+            <FeedSkeleton />
+          ) : feed.error ? (
+            <ErrorState error={feed.error} onRetry={() => feed.refetch()} />
+          ) : (
+            <EmptyState
+              body="Trades appear here on their own when anyone in the crew swaps on Solana."
+              icon="pulse-outline"
+              title="Quiet week"
             />
-          ) : null}
-          {active.isDemo && starter.settled && !starter.show && !showKickoff ? (
-            <Pressable
-              accessibilityRole="button"
-              className="flex-row items-center gap-3 px-4 py-3"
-              onPress={() => router.navigate('/crews')}
-              style={{ backgroundColor: BRAND.ink, borderRadius: 12, marginBottom: 12, marginHorizontal: 12 }}
-            >
-              <Ionicons color={BRAND.boardLamp} name="eye-outline" size={18} />
-              <Text className="flex-1 text-sm leading-5" style={{ color: BRAND.boardText }}>
-                {`You're watching ${active.name}, a demo crew of public wallets making real trades. Start a crew with your friends.`}
-              </Text>
-              <Ionicons color={BRAND.boardDim} name="chevron-forward" size={16} />
-            </Pressable>
-          ) : null}
-        </View>
-      }
-      contentContainerClassName="pb-6"
-      data={rows}
-      keyExtractor={(r) => (r.kind === 'post' ? r.entry.id : `more:${r.key}`)}
-      onEndReached={() => {
-        if (feed.hasNextPage && !feed.isFetchingNextPage) void feed.fetchNextPage()
-      }}
-      refreshControl={<RefreshControl onRefresh={onPull} refreshing={pulling} tintColor={BRAND.accent} />}
-      renderItem={({ item: row }) => {
-        if (row.kind === 'more')
-          return (
-            <Pressable
-              accessibilityRole="button"
-              className="flex-row items-center justify-center gap-2 py-3"
-              onPress={() => setExpanded((prev) => new Set(prev).add(row.key))}
-              style={{
-                borderColor: BRAND.graphite,
-                borderRadius: 12,
-                borderStyle: 'dashed',
-                borderWidth: 1.5,
-                marginBottom: 12,
-                marginHorizontal: 12,
-              }}
-            >
-              <Text className="text-sm font-semibold" style={{ color: BRAND.accent }}>
-                {`Show ${row.hidden} more from ${row.name}`}
-              </Text>
-              <Ionicons color={BRAND.accent} name="chevron-down" size={16} />
-            </Pressable>
           )
-        const item = row.entry
-        const stranger = !!item.athlete.isScout || item.athlete.isDemoWallet
-        const open = (kind?: 'tail' | 'moved' | 'out' | null) => openTrade(item, kind)
-        return (
-          <FeedCard
-            // Every buy you could copy gets the same Tail chip, a friend's included: seeing their move
-            // and following it is the whole loop. Crewmates get kudos beside it; a scout or a demo
-            // wallet isn't a crewmate, so the one thing to do with their move is copy it.
-            action={
-              stranger ? (
-                <ScoutChip item={item} onPress={open} />
-              ) : (
-                <View className="flex-row flex-wrap items-center gap-3">
-                  {item.athlete.wallet !== me.wallet ? <ScoutChip item={item} onPress={open} /> : null}
-                  <KudosButton item={item} />
-                </View>
-              )
-            }
-            item={item}
-            // A buy they've since sold, or one that's run too far, opens as a plain buy: never a tail.
-            onPress={() => open(item.side === 'buy' && item.soldAt != null ? 'out' : scoutChip(item))}
-            onPressAthlete={() =>
-              router.push({ params: { wallet: item.athlete.wallet }, pathname: '/athlete/[wallet]' })
-            }
-          />
-        )
-      }}
-    />
+        }
+        ListFooterComponent={items.length ? <DataByCoinGecko /> : undefined}
+        ListHeaderComponent={
+          <View>
+            <CrewPicker activeId={active.id} crews={crews.data ?? []} onChange={setActive} />
+            {/* A trader you tailed has sold and you still hold: the most useful news there is. */}
+            <ExitNews />
+            {/* No crew of your own yet: offer a feed of your own picks instead of the demo banner. */}
+            {starter.show ? <StarterScouts onDismiss={starter.dismiss} /> : null}
+            {showKickoff ? (
+              <View onLayout={(e) => setGuideEnd(e.nativeEvent.layout.y + e.nativeEvent.layout.height)}>
+                <Kickoff
+                  demoCrew={active.isDemo ? active.name : undefined}
+                  onDismiss={() => markKickoff(me.wallet, 'dismissed')}
+                  elsewhere={
+                    !tailable && demo && !feed.isLoading
+                      ? { name: demo.name, open: () => setActive(demo.id) }
+                      : undefined
+                  }
+                  onTail={tailable ? () => openTrade(tailable, 'tail', true) : undefined}
+                  state={kickoff}
+                />
+              </View>
+            ) : null}
+            {active.isDemo && starter.settled && !starter.show && !showKickoff ? (
+              <Pressable
+                accessibilityRole="button"
+                className="flex-row items-center gap-3 px-4 py-3"
+                onPress={() => router.navigate('/crews')}
+                style={{ backgroundColor: BRAND.ink, borderRadius: 12, marginBottom: 12, marginHorizontal: 12 }}
+              >
+                <Ionicons color={BRAND.boardLamp} name="eye-outline" size={18} />
+                <Text className="flex-1 text-sm leading-5" style={{ color: BRAND.boardText }}>
+                  {`You're watching ${active.name}, a demo crew of public wallets making real trades. Start a crew with your friends.`}
+                </Text>
+                <Ionicons color={BRAND.boardDim} name="chevron-forward" size={16} />
+              </Pressable>
+            ) : null}
+          </View>
+        }
+        contentContainerClassName="pb-6"
+        data={rows}
+        onScroll={(e) => {
+          const past = guideEnd != null && e.nativeEvent.contentOffset.y > guideEnd
+          if (past !== pastGuide) setPastGuide(past)
+        }}
+        ref={list}
+        scrollEventThrottle={64}
+        keyExtractor={(r) => (r.kind === 'post' ? r.entry.id : `more:${r.key}`)}
+        onEndReached={() => {
+          if (feed.hasNextPage && !feed.isFetchingNextPage) void feed.fetchNextPage()
+        }}
+        refreshControl={<RefreshControl onRefresh={onPull} refreshing={pulling} tintColor={BRAND.accent} />}
+        renderItem={({ item: row }) => {
+          if (row.kind === 'more')
+            return (
+              <Pressable
+                accessibilityRole="button"
+                className="flex-row items-center justify-center gap-2 py-3"
+                onPress={() => setExpanded((prev) => new Set(prev).add(row.key))}
+                style={{
+                  borderColor: BRAND.graphite,
+                  borderRadius: 12,
+                  borderStyle: 'dashed',
+                  borderWidth: 1.5,
+                  marginBottom: 12,
+                  marginHorizontal: 12,
+                }}
+              >
+                <Text className="text-sm font-semibold" style={{ color: BRAND.accent }}>
+                  {`Show ${row.hidden} more from ${row.name}`}
+                </Text>
+                <Ionicons color={BRAND.accent} name="chevron-down" size={16} />
+              </Pressable>
+            )
+          const item = row.entry
+          const stranger = !!item.athlete.isScout || item.athlete.isDemoWallet
+          const open = (kind?: 'tail' | 'moved' | 'out' | null) => openTrade(item, kind)
+          return (
+            <FeedCard
+              // Every buy you could copy gets the same Tail chip, a friend's included: seeing their move
+              // and following it is the whole loop. Crewmates get kudos beside it; a scout or a demo
+              // wallet isn't a crewmate, so the one thing to do with their move is copy it.
+              action={
+                stranger ? (
+                  <ScoutChip item={item} onPress={open} />
+                ) : (
+                  <View className="flex-row flex-wrap items-center gap-3">
+                    {item.athlete.wallet !== me.wallet ? <ScoutChip item={item} onPress={open} /> : null}
+                    <KudosButton item={item} />
+                  </View>
+                )
+              }
+              item={item}
+              // A buy they've since sold, or one that's run too far, opens as a plain buy: never a tail.
+              onPress={() => open(item.side === 'buy' && item.soldAt != null ? 'out' : scoutChip(item))}
+              onPressAthlete={() =>
+                router.push({ params: { wallet: item.athlete.wallet }, pathname: '/athlete/[wallet]' })
+              }
+            />
+          )
+        }}
+      />
+      {showKickoff && pastGuide && kickoff.next ? (
+        <Animated.View
+          entering={FadeInUp.duration(180)}
+          exiting={FadeOutUp.duration(140)}
+          pointerEvents="box-none"
+          style={{ alignItems: 'center', left: 0, position: 'absolute', right: 0, top: 8 }}
+        >
+          <KickoffPill onPress={() => list.current?.scrollToOffset({ animated: true, offset: 0 })} state={kickoff} />
+        </Animated.View>
+      ) : null}
+    </View>
   )
 }
 

@@ -49,6 +49,54 @@ const PLAYS: Record<
 }
 
 /**
+ * The guide, scrolled out of sight: a pill over the feed with the plays as three dots and the
+ * next one named. A tap takes you back up to it.
+ */
+export function KickoffPill({ state, onPress }: { state: ReturnType<typeof kickoffState>; onPress: () => void }) {
+  if (!state.next) return null
+  const next = PLAYS[state.next]
+  return (
+    <Pressable
+      accessibilityHint="Scrolls back up to the guide"
+      accessibilityLabel={`Getting started, ${state.count} of 3 done. Next: ${next.title}`}
+      accessibilityRole="button"
+      className="flex-row items-center gap-2 py-2 pl-3 pr-4"
+      onPress={onPress}
+      style={({ pressed }) => ({
+        backgroundColor: BRAND.board,
+        borderRadius: 999,
+        elevation: 6,
+        opacity: pressed ? 0.85 : 1,
+        shadowColor: '#000',
+        shadowOffset: { height: 3, width: 0 },
+        shadowOpacity: 0.2,
+        shadowRadius: 8,
+      })}
+    >
+      <View className="flex-row items-center gap-1">
+        {KICKOFF_PLAYS.map((play) => (
+          <View
+            key={play}
+            style={{
+              backgroundColor: state.done[play] ? BRAND.boardUp : play === state.next ? BRAND.boardText : 'transparent',
+              borderColor: state.done[play] ? BRAND.boardUp : play === state.next ? BRAND.boardText : BRAND.boardDim,
+              borderRadius: 4,
+              borderWidth: 1.5,
+              height: 8,
+              width: 8,
+            }}
+          />
+        ))}
+      </View>
+      <Text className="text-sm font-semibold" style={{ color: BRAND.boardText }}>
+        {`Next: ${next.title}`}
+      </Text>
+      <Ionicons color={BRAND.boardDim} name="arrow-up" size={14} />
+    </Pressable>
+  )
+}
+
+/**
  * The guided first run: three plays down a dashed line, like a play drawn on a whiteboard. Only
  * the next one has a button, and each ticks itself when it's done, wherever it was done from.
  */
