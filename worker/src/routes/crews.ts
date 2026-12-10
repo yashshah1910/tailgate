@@ -3,6 +3,7 @@ import { createSolanaRpc } from '@solana/kit'
 import { Hono } from 'hono'
 import { HTTPException } from 'hono/http-exception'
 import { CoinGecko } from '../coingecko'
+import { scoutIdeas } from '../scout-ideas'
 import { isOffensive } from '../moderation'
 import { notifyCrewmates } from '../push'
 import { publicScore, rankScores, scoreWeek, tradesByWallet, weekRange, RANK_RULES, type WeeklyScore } from '../scoring'
@@ -225,6 +226,9 @@ crews.delete('/:id/members/:wallet', async (c) => {
   if (!gone.meta.changes) throw new HTTPException(404, { message: "They aren't in this crew." })
   return c.json({ inviteCode: await newCode(c.env, crew.id) })
 })
+
+/** Wallets worth scouting, so the form never starts from a blank box: trending pools' big buyers. */
+crews.get('/scout-ideas', async (c) => c.json({ ideas: await scoutIdeas(c.env, new CoinGecko(c.env)) }))
 
 /**
  * Scout a public wallet: any member can add a trader the crew rates, by address or .skr name, with

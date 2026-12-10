@@ -1,13 +1,19 @@
-import { useMutation, useQueryClient } from '@tanstack/react-query'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
 import { Text, TextInput, View } from 'react-native'
 
 import { apiFetch } from '@/features/api/api-client'
-import { useActiveCrew } from '@/features/crews/use-crews'
+import { useActiveCrew, useCrew } from '@/features/crews/use-crews'
 import { useRequiredSession } from '@/features/session/session-provider'
 import { BRAND } from '@/features/ui/brand'
 import { ActionButton, Card } from '@/features/ui/components'
 import { formatError } from '@/features/wallet/util/format-error'
+
+interface ScoutIdea {
+  wallet: string
+  label: string
+  reason: string
+}
 
 /**
  * Scout a trader: any public Solana wallet, or a .skr name, joins this crew's feed and table with no
@@ -19,12 +25,17 @@ export function ScoutForm({ crewId, autoFocus = false }: { crewId: string; autoF
   const queryClient = useQueryClient()
   const [target, setTarget] = useState('')
   const [label, setLabel] = useState('')
+  // Wallets worth a look, so the form never starts cold: today's big buyers in trending pools.
+  const ideas = useQuery({
+    queryFn: () => apiFetch<{ ideas: ScoutIdea[] }>('/crews/scout-ideas', { token }),
+    queryKey: ['scout-ideas', token],
+    staleTime: 5 * 60_000,
+  })
+  const crew = useCrew(crewId)
+  const onRoster = new Set((crew.data?.members ?? []).map((m) => m.wallet))
   const add = useMutation({
-    mutationFn: () =>
-      apiFetch<{ wallet: string; name: string }>(`/crews/${crewId}/scouts`, {
-        body: { label: label.trim() || undefined, target: target.trim() },
-        token,
-      }),
+    mutationFn: (v: { target: string; label?: string }) =>
+      apiFetch<{ wallet: string; name: string }>(`/crews/${crewId}/scouts`, { body: v, token }),
     onSuccess: async () => {
       setTarget('')
       setLabel('')
@@ -35,6 +46,7 @@ export function ScoutForm({ crewId, autoFocus = false }: { crewId: string; autoF
       )
     },
   })
+  const submit = () => add.mutate({ label: label.trim() || undefined, target: target.trim() })
   const input = {
     backgroundColor: BRAND.ground,
     borderColor: BRAND.rule,
@@ -67,7 +79,7 @@ export function ScoutForm({ crewId, autoFocus = false }: { crewId: string; autoF
         accessibilityLabel="Nickname, optional"
         maxLength={24}
         onChangeText={setLabel}
-        onSubmitEditing={() => target.trim() && add.mutate()}
+        onSubmitEditing={() => target.trim() && submit()}
         placeholder="Nickname (optional), e.g. Whale Watch"
         placeholderTextColor={BRAND.graphite}
         returnKeyType="done"
@@ -78,8 +90,8 @@ export function ScoutForm({ crewId, autoFocus = false }: { crewId: string; autoF
         disabled={!target.trim()}
         icon="eye-outline"
         label="Scout this wallet"
-        loading={add.isPending}
-        onPress={() => add.mutate()}
+        loading={add.isPending && add.variables?.target === target.trim()}
+        onPress={submit}
       />
       <View accessibilityLiveRegion="polite">
         {add.error ? (
@@ -92,6 +104,38 @@ export function ScoutForm({ crewId, autoFocus = false }: { crewId: string; autoF
           </Text>
         ) : null}
       </View>
+      {ideas.data?.ideas.filter((i) => !onRoster.has(i.wallet)).length ? (
+        <View className="gap-2 pt-1">
+          <Text className="text-sm font-semibold" style={{ color: BRAND.ink }}>
+            Big buyers in today&apos;s trending pools
+          </Text>
+          {ideas.data.ideas
+            .filter((i) => !onRoster.has(i.wallet))
+            .map((i) => (
+              <View className="flex-row items-center gap-3" key={i.wallet}>
+                <View className="flex-1">
+                  <Text className="text-sm font-semibold" numberOfLines={1} style={{ color: BRAND.ink }}>
+                    {`${i.wallet.slice(0, 4)}…${i.wallet.slice(-4)}`}
+                  </Text>
+                  <Text className="text-xs" numberOfLines={1} style={{ color: BRAND.graphite }}>
+                    {i.reason}
+                  </Text>
+                </View>
+                <ActionButton
+                  accessibilityLabel={`Scout ${i.label}`}
+                  label="Scout"
+                  loading={add.isPending && add.variables?.target === i.wallet}
+                  onPress={() => add.mutate({ label: i.label, target: i.wallet })}
+                  size="sm"
+                  variant="secondary"
+                />
+              </View>
+            ))}
+          <Text className="text-xs" style={{ color: BRAND.graphite }}>
+            From CoinGecko&apos;s pool trades. Bots and quick flippers are left out.
+          </Text>
+        </View>
+      ) : null}
     </Card>
   )
 }

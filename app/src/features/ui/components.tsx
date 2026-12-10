@@ -487,8 +487,11 @@ export function ActionButton({
   loading = false,
   icon,
   danger = false,
+  accessibilityLabel,
 }: {
   label: string
+  /** When the visible label alone is ambiguous, e.g. a row of "Scout" buttons. */
+  accessibilityLabel?: string
   onPress: () => void
   variant?: 'primary' | 'secondary' | 'ghost'
   size?: 'sm' | 'md' | 'lg'
@@ -512,6 +515,7 @@ export function ActionButton({
   const pad = size === 'lg' ? 'py-4' : size === 'sm' ? 'py-2 px-4' : 'py-3 px-5'
   return (
     <Pressable
+      accessibilityLabel={accessibilityLabel}
       accessibilityRole="button"
       accessibilityState={{ busy: loading, disabled: off }}
       disabled={off}

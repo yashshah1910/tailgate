@@ -51,6 +51,15 @@ export interface TrendingToken extends TokenMeta {
   change24hPct: number | null
   volume24hUsd: number | null
   pool: string
+  /** The trending pool's own address, for its trades. */
+  poolAddress: string
+}
+
+/** One swap in a pool, as CoinGecko's pool trades list it. */
+export interface PoolTrade {
+  wallet: string
+  side: 'buy' | 'sell'
+  volumeUsd: number
 }
 
 /** Base tokens that aren't a pick: a SOL / USDC pool trending says nothing about a coin. */
@@ -201,6 +210,7 @@ export class CoinGecko {
       data: {
         attributes: {
           name: string
+          address: string
           base_token_price_usd: string | null
           price_change_percentage?: { h24?: string }
           volume_usd?: { h24?: string }
@@ -229,10 +239,25 @@ export class CoinGecko {
         change24hPct: num(p.attributes.price_change_percentage?.h24),
         volume24hUsd: num(p.attributes.volume_usd?.h24),
         pool: p.attributes.name,
+        poolAddress: p.attributes.address,
       })
       if (out.length >= limit) break
     }
     return out
+  }
+
+  /** A pool's swaps from the last day, at least `minUsd` each, cached for five minutes. */
+  async poolTrades(pool: string, minUsd = 500): Promise<PoolTrade[]> {
+    const res = await this.get<{
+      data: { attributes: { tx_from_address: string; kind: string; volume_in_usd: string } }[]
+    }>(`/onchain/networks/solana/pools/${pool}/trades`, { trade_volume_in_usd_greater_than: minUsd }, 300_000)
+    return res.data
+      .filter((t) => t.attributes.tx_from_address && (t.attributes.kind === 'buy' || t.attributes.kind === 'sell'))
+      .map((t) => ({
+        wallet: t.attributes.tx_from_address,
+        side: t.attributes.kind as 'buy' | 'sell',
+        volumeUsd: Number(t.attributes.volume_in_usd) || 0,
+      }))
   }
 
   tokenInfo(address: string) {
