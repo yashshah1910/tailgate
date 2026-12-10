@@ -318,7 +318,7 @@ export function Segmented<T extends string>({
             onPress={() => onChange(o.value)}
             style={{ backgroundColor: active ? BRAND.accent : 'transparent' }}
           >
-            <Text className="text-sm font-semibold" numberOfLines={1} style={{ color: active ? '#000' : BRAND.muted }}>
+            <Text className="text-sm font-semibold" numberOfLines={1} style={{ color: active ? BRAND.night : BRAND.muted }}>
               {o.label}
             </Text>
           </Pressable>
@@ -342,7 +342,7 @@ export function Pill({ label, active, onPress }: { label: string; active?: boole
         borderWidth: 1,
       }}
     >
-      <Text className="text-sm font-semibold" style={{ color: active ? '#000' : BRAND.chalk }}>
+      <Text className="text-sm font-semibold" style={{ color: active ? BRAND.night : BRAND.chalk }}>
         {label}
       </Text>
     </Pressable>
@@ -382,7 +382,7 @@ export function ActionButton({
     variant === 'primary'
       ? off && !loading
         ? BRAND.muted
-        : '#000'
+        : BRAND.night
       : danger
         ? BRAND.down
         : off

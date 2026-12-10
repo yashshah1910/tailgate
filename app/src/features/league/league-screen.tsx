@@ -199,7 +199,7 @@ function PodiumStep({
           height,
         }}
       >
-        <Display color={first ? '#000' : BRAND.muted} size={first ? 44 : 36} weight="black">
+        <Display color={first ? BRAND.night : BRAND.muted} size={first ? 44 : 36} weight="black">
           {place}
         </Display>
       </View>

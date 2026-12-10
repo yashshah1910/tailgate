@@ -49,9 +49,9 @@ export function KudosButton({ item }: { item: FeedItem }) {
             {kudos.isPending ? (
               <Spinner color={BRAND.accent} size="sm" />
             ) : (
-              <Ionicons color={sent ? '#000' : BRAND.accent} name={sent ? 'flame' : 'flame-outline'} size={14} />
+              <Ionicons color={sent ? BRAND.night : BRAND.accent} name={sent ? 'flame' : 'flame-outline'} size={14} />
             )}
-            <Text className="text-xs font-semibold" style={{ color: sent ? '#000' : BRAND.chalk }}>
+            <Text className="text-xs font-semibold" style={{ color: sent ? BRAND.night : BRAND.chalk }}>
               {sent ? 'Sent' : `${KUDOS_SKR} SKR`}
             </Text>
           </View>
