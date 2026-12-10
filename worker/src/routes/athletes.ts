@@ -95,6 +95,8 @@ athletes.get('/:wallet', async (c) => {
     wallet,
     name: athlete?.skr_name ?? athlete?.label ?? null,
     verified: athlete?.sgt_mint != null,
+    // A Seeker on the public board you don't share a crew with: you can follow them as a scout.
+    scoutable: percentagesOnly,
     realizedPnlUsd: usd(p.total_realized_pnl_usd),
     unrealizedPnlUsd: usd(p.total_unrealized_pnl_usd),
     tokensTraded: p.total_tokens,

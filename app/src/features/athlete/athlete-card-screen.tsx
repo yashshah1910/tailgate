@@ -6,6 +6,7 @@ import Svg, { Line } from 'react-native-svg'
 
 import { apiFetch } from '@/features/api/api-client'
 import type { AthleteCard } from '@/features/api/api-types'
+import { ScoutButton } from '@/features/crews/scout-form'
 import { useCrews } from '@/features/crews/use-crews'
 import { useRequiredSession } from '@/features/session/session-provider'
 import { BRAND } from '@/features/ui/brand'
@@ -144,6 +145,8 @@ export function AthleteCardView({ wallet, footer }: { wallet: string; footer?: R
             </View>
           )}
         </View>
+
+        {a.scoutable ? <ScoutButton name={a.name ?? shortAddress(a.wallet)} wallet={a.wallet} /> : null}
 
         {quiet ? (
           <EmptyState

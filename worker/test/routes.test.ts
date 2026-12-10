@@ -392,6 +392,23 @@ describe('scouts', () => {
     expect((await add(alice, 'friends', 'not a wallet!')).status).toBe(400)
   })
 
+  it('lets a crew scout a verified Seeker from the public board, in percentages only', async () => {
+    const alice = await athlete('alice')
+    await crew('friends', ['alice'])
+    const seeker = 'Seeker1111111111111111111111111111111111111'
+    await athlete(seeker)
+    await env.DB.prepare("UPDATE athletes SET sgt_mint = 'sgt1', in_seeker_league = 1 WHERE wallet = ?").bind(seeker).run()
+    const added = await call('/crews/friends/scouts', alice, { body: JSON.stringify({ target: seeker }), method: 'POST' })
+    expect(added.status).toBe(201)
+    await boughtThisWeek(seeker)
+    const feed = await call('/crews/friends/feed', alice)
+    const post = feed.body.items.find((i: any) => i.athlete.wallet === seeker)
+    expect(post.volumeUsd).toBeNull()
+    expect(post.changePct).not.toBeNull()
+    const league = await call('/crews/friends/league', alice)
+    expect(league.body.rows.find((r: any) => r.athlete.wallet === seeker).pnlUsd).toBeNull()
+  })
+
   it('lets only whoever added a scout, or the starter, drop it', async () => {
     const alice = await athlete('alice')
     const bob = await athlete('bob')

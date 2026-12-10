@@ -59,6 +59,15 @@ function memberView(m: MemberRow, viewer?: string) {
   }
 }
 
+/**
+ * Dollar amounts stay off for an athlete who hides them, and for a Seeker athlete followed as a
+ * scout: they agreed to a public board in percentages, not to strangers seeing their sizes.
+ */
+function amountsHidden(m: MemberRow, viewer: string) {
+  if (m.wallet === viewer) return false
+  return m.show_amounts === 0 || (m.scouted_by != null && m.sgt_mint != null)
+}
+
 /** Scouts one crew can watch: enough for a shortlist of traders, few enough to sync every few minutes. */
 export const MAX_SCOUTS = 10
 
@@ -211,9 +220,12 @@ crews.post('/:id/scouts', async (c) => {
   const target = await scoutTarget(c.env, body.target ?? '')
   if (!target) throw new HTTPException(400, { message: 'That isn’t a Solana address or a .skr name we can find.' })
   if (members.some((m) => m.wallet === target.wallet)) throw new HTTPException(409, { message: 'That wallet is already in this crew.' })
-  // Tailgate athletes choose who sees them: they join with an invite, never as someone's scout.
-  const athlete = await c.env.DB.prepare('SELECT 1 FROM athletes WHERE wallet = ?').bind(target.wallet).first()
-  if (athlete) throw new HTTPException(409, { message: 'You can’t scout that wallet. Send them your invite instead.' })
+  // Tailgate athletes choose who sees them. Only verified Seekers on the public Seeker League board
+  // can be scouted (and then in percentages only); anyone else joins with an invite.
+  const athlete = await c.env.DB.prepare('SELECT sgt_mint IS NOT NULL AND in_seeker_league = 1 AS public FROM athletes WHERE wallet = ?')
+    .bind(target.wallet)
+    .first<{ public: number }>()
+  if (athlete && !athlete.public) throw new HTTPException(409, { message: 'You can’t scout that wallet. Send them your invite instead.' })
   if (members.filter((m) => m.scouted_by != null).length >= MAX_SCOUTS)
     throw new HTTPException(409, { message: `A crew can scout ${MAX_SCOUTS} wallets. Drop one to add another.` })
   if (members.length >= MAX_CREW_MEMBERS) throw new HTTPException(409, { message: `This crew is full (${MAX_CREW_MEMBERS}).` })
@@ -299,7 +311,7 @@ crews.get('/:id/feed', async (c) => {
   return c.json({
     items: rows.map((r) => {
       const m = byWallet.get(r.wallet)!
-      const hideAmounts = m.show_amounts === 0 && m.wallet !== c.var.wallet
+      const hideAmounts = amountsHidden(m, c.var.wallet)
       return {
         id: r.id,
         athlete: memberView(m),
@@ -363,7 +375,7 @@ crews.get('/:id/league', async (c) => {
     rules: RANK_RULES,
     rows: scores.map((s, i) => {
       const m = byWallet.get(s.wallet)!
-      const hideAmounts = m.show_amounts === 0 && m.wallet !== c.var.wallet
+      const hideAmounts = amountsHidden(m, c.var.wallet)
       return { rank: s.ranked ? i + 1 : null, athlete: memberView(m), ...publicScore(s, hideAmounts) }
     }),
   })

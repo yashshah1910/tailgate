@@ -137,6 +137,8 @@ export interface AthleteCard {
   wallet: string
   name: string | null
   verified: boolean
+  /** A Seeker League athlete outside your crews, whom you can scout. */
+  scoutable?: boolean
   realizedPnlUsd: number | null
   unrealizedPnlUsd: number | null
   tokensTraded: number

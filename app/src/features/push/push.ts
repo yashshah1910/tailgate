@@ -71,13 +71,15 @@ export async function registerForPush(sessionToken: string): Promise<PushStatus>
 
 /** Where a notification about a crewmate's trade should open. */
 export function routeForNotification(data: unknown) {
-  const d = data as { token?: unknown; crewId?: unknown; side?: unknown } | undefined
+  const d = data as { token?: unknown; crewId?: unknown; side?: unknown; tradeId?: unknown } | undefined
   if (typeof d?.token !== 'string') return null
   return {
     params: {
       mint: d.token,
       ...(typeof d.crewId === 'string' ? { crew: d.crewId } : {}),
       ...(d.side === 'sell' ? { side: 'sell' } : {}),
+      // The crewmate's trade itself, so the sheet opens ready to tail it rather than as a plain buy.
+      ...(typeof d.tradeId === 'string' ? { trade: d.tradeId } : {}),
     },
     pathname: '/token/[mint]' as const,
   }
