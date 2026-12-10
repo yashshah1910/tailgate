@@ -68,9 +68,17 @@ export function CrewDetailScreen({ id, scouting = false }: { id: string; scoutin
   if (crew.isLoading) return <Loading />
   if (crew.error || !crew.data) return <ErrorState error={crew.error} onRetry={() => crew.refetch()} />
   const c = crew.data
+  const crewmates = c.members.filter((m) => !m.isScout).length
+  const scouts = c.members.filter((m) => m.isScout).length
   const confirmLeave = () =>
     confirmAction({
-      body: 'You can rejoin later with the invite code.',
+      // The last one out closes the crew: its scouts go and its invite code stops working.
+      body:
+        crewmates > 1
+          ? 'You can rejoin later with the invite code.'
+          : scouts
+            ? `You're the last one here, so the crew closes: its ${scouts === 1 ? 'scout is' : `${scouts} scouts are`} dropped and the invite code stops working.`
+            : "You're the last one here, so the crew closes and the invite code stops working.",
       cancel: 'Stay',
       confirm: 'Leave crew',
       danger: true,

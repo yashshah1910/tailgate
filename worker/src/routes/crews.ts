@@ -212,13 +212,19 @@ crews.post('/join', async (c) => {
 
 crews.post('/:id/leave', async (c) => {
   const id = c.req.param('id')
+  const empty = `NOT EXISTS (SELECT 1 FROM crew_members WHERE crew_id = ? AND scouted_by IS NULL)`
   await c.env.DB.batch([
     c.env.DB.prepare('DELETE FROM crew_members WHERE crew_id = ? AND wallet = ?').bind(id, c.var.wallet),
-    // Scouts are watched for the crew's members: with none left, nobody is watching.
+    // The crew is run by whoever started it; if they go, the longest-standing member takes over.
     c.env.DB.prepare(
-      `DELETE FROM crew_members WHERE crew_id = ? AND scouted_by IS NOT NULL
-         AND NOT EXISTS (SELECT 1 FROM crew_members WHERE crew_id = ? AND scouted_by IS NULL)`,
-    ).bind(id, id),
+      `UPDATE crews SET created_by = (SELECT wallet FROM crew_members WHERE crew_id = crews.id AND scouted_by IS NULL
+         ORDER BY joined_at, wallet LIMIT 1)
+       WHERE id = ? AND created_by = ? AND is_demo = 0 AND NOT ${empty}`,
+    ).bind(id, c.var.wallet, id),
+    // The last one out closes it. Scouts are watched for the crew's members: with none left,
+    // nobody is watching. And a fresh code nobody has means old links can't open an empty crew.
+    c.env.DB.prepare(`DELETE FROM crew_members WHERE crew_id = ? AND scouted_by IS NOT NULL AND ${empty}`).bind(id, id),
+    c.env.DB.prepare(`UPDATE crews SET invite_code = ? WHERE id = ? AND is_demo = 0 AND ${empty}`).bind(inviteCode(), id, id),
   ])
   return c.json({ ok: true })
 })

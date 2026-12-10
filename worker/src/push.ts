@@ -142,6 +142,7 @@ export async function notifyCrewmates(env: Env, wallet: string, trades: Trade[])
 
 /** Every 5 minutes: refresh crew members and verified athletes, then push new trades. */
 const WATCHED_HEAD_START_MS = 15 * 60_000
+const IDLE_SYNC_MS = 30 * 60_000
 
 export async function runScheduledSync(env: Env) {
   const now = Date.now()
@@ -150,23 +151,27 @@ export async function runScheduledSync(env: Env) {
     env.DB.prepare('DELETE FROM sessions WHERE expires_at < ?').bind(now),
     env.DB.prepare('DELETE FROM suggested_wallets WHERE seen_at < ?').bind(now - SUGGESTED_FOR_MS),
   ])
-  // The stalest wallets first, but a wallet someone gets pushes about counts as stale 15 minutes
-  // sooner than one nobody's phone is waiting on: a pile of scouts can't slow a friend's push.
-  // A scout row counts only while its crew still has a real member.
+  // Who is waiting on a wallet decides how often it's read, which is also what keeps CoinGecko
+  // credits in check: a crewmate someone gets pushes about every run, and 15 minutes ahead of the
+  // queue; a scout someone gets pushes about every run; anyone else (Seeker League athletes, crews
+  // with pushes off) every 30 minutes. A scout row counts only while its crew has a real member.
   const wallets = (
     await env.DB.prepare(
       `SELECT w.wallet FROM (
-         SELECT m.wallet, EXISTS (SELECT 1 FROM crew_members m2 JOIN push_tokens p ON p.wallet = m2.wallet
-           WHERE m2.crew_id = m.crew_id AND m2.scouted_by IS NULL AND m2.wallet != m.wallet) AS watched
+         SELECT m.wallet,
+           CASE WHEN NOT EXISTS (SELECT 1 FROM crew_members m2 JOIN push_tokens p ON p.wallet = m2.wallet
+               WHERE m2.crew_id = m.crew_id AND m2.scouted_by IS NULL AND m2.wallet != m.wallet) THEN 0
+             WHEN m.scouted_by IS NULL THEN 2 ELSE 1 END AS watched
          FROM crew_members m
          WHERE ${liveRow('m')} AND (m.scouted_by IS NULL
            OR EXISTS (SELECT 1 FROM crew_members r WHERE r.crew_id = m.crew_id AND r.scouted_by IS NULL))
          UNION ALL SELECT wallet, 0 FROM athletes WHERE sgt_mint IS NOT NULL) w
        LEFT JOIN wallet_sync s ON s.wallet = w.wallet
        GROUP BY w.wallet
-       ORDER BY COALESCE(MAX(s.synced_at), 0) - MAX(w.watched) * ? LIMIT 60`,
+       HAVING MAX(w.watched) > 0 OR COALESCE(MAX(s.synced_at), 0) < ?
+       ORDER BY COALESCE(MAX(s.synced_at), 0) - (MAX(w.watched) = 2) * ? LIMIT 60`,
     )
-      .bind(WATCHED_HEAD_START_MS)
+      .bind(now - IDLE_SYNC_MS, WATCHED_HEAD_START_MS)
       .all<{ wallet: string }>()
   ).results.map((r) => r.wallet)
 
