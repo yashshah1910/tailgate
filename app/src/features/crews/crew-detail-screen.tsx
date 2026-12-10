@@ -1,13 +1,23 @@
+import Ionicons from '@expo/vector-icons/Ionicons'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { Stack, useRouter } from 'expo-router'
-import { Button } from 'heroui-native/button'
-import { Pressable, ScrollView, Share, Text, View } from 'react-native'
+import { Alert, Pressable, ScrollView, Share, Text, View } from 'react-native'
 
 import { apiFetch } from '@/features/api/api-client'
 import { useCrew } from '@/features/crews/use-crews'
 import { useRequiredSession } from '@/features/session/session-provider'
 import { BRAND } from '@/features/ui/brand'
-import { AthleteName, Card, ErrorState, Loading } from '@/features/ui/components'
+import {
+  ActionButton,
+  AthleteAvatar,
+  AthleteName,
+  Card,
+  CrewCrest,
+  Display,
+  ErrorState,
+  Loading,
+  SectionTitle,
+} from '@/features/ui/components'
 import { shortAddress } from '@/features/ui/format'
 
 export function CrewDetailScreen({ id }: { id: string }) {
@@ -26,63 +36,83 @@ export function CrewDetailScreen({ id }: { id: string }) {
   if (crew.isLoading) return <Loading />
   if (crew.error || !crew.data) return <ErrorState error={crew.error} onRetry={() => crew.refetch()} />
   const c = crew.data
+  const confirmLeave = () =>
+    Alert.alert(`Leave ${c.name}?`, 'You can rejoin later with the invite code.', [
+      { style: 'cancel', text: 'Stay' },
+      { onPress: () => leave.mutate(), style: 'destructive', text: 'Leave crew' },
+    ])
 
   return (
     <>
-      <Stack.Screen options={{ title: c.name }} />
-      <ScrollView contentContainerClassName="gap-4 px-4 pb-8">
-        {c.inviteCode ? (
-          <Card className="items-center gap-3">
-            <Text className="text-sm text-neutral-400">Invite code</Text>
-            <Text className="text-4xl font-black tracking-[8px]" style={{ color: BRAND.accent }}>
-              {c.inviteCode}
+      <Stack.Screen options={{ title: '' }} />
+      <ScrollView contentContainerClassName="gap-4 px-4 pb-10">
+        <View className="flex-row items-center gap-4">
+          <CrewCrest demo={c.isDemo} id={c.id} name={c.name} size={64} />
+          <View className="flex-1 gap-1">
+            <Display numberOfLines={2} size={34}>
+              {c.name}
+            </Display>
+            <Text className="text-sm" style={{ color: BRAND.muted }}>
+              {`${c.members.length} ${c.members.length === 1 ? 'athlete' : 'athletes'}`}
             </Text>
-            <Button
-              onPress={() =>
-                void Share.share({
-                  message: `Join my crew "${c.name}" on Tailgate. Our real trades, straight from the chain. Invite code: ${c.inviteCode}`,
-                })
-              }
-              size="sm"
-              variant="secondary"
-            >
-              <Button.Label>Share invite</Button.Label>
-            </Button>
-          </Card>
-        ) : null}
+          </View>
+        </View>
+
         {c.isDemo ? (
-          <Text className="text-sm text-neutral-400">
-            A read-only crew of public Solana wallets so you can see Tailgate working before your friends join. Their
+          <Text className="text-sm leading-5" style={{ color: BRAND.muted }}>
+            A read-only crew of public Solana wallets, so you can see Tailgate working before your friends join. Their
             trades are real and live.
           </Text>
         ) : null}
 
-        <Text className="pt-2 text-base font-bold text-white">Athletes</Text>
-        {c.members.map((m) => (
-          <Pressable
-            key={m.wallet}
-            onPress={() => router.push({ params: { wallet: m.wallet }, pathname: '/me/athlete/[wallet]' })}
-          >
-            <Card className="flex-row items-center justify-between">
-              <View className="gap-1">
-                <AthleteName
-                  name={m.wallet === athlete.wallet ? 'You' : m.name}
-                  verified={m.verified}
-                  wallet={m.wallet}
-                />
-                <Text className="text-xs text-neutral-500">
-                  {shortAddress(m.wallet)}
-                  {m.verified ? ' · Seeker verified' : m.isDemoWallet ? ' · demo wallet' : ' · guest'}
-                </Text>
-              </View>
-            </Card>
-          </Pressable>
-        ))}
+        {c.inviteCode ? (
+          <Card className="items-center gap-3">
+            <Text className="text-sm" style={{ color: BRAND.muted }}>
+              Invite code
+            </Text>
+            <Display color={BRAND.accent} selectable size={52} style={{ letterSpacing: 10 }} weight="black">
+              {c.inviteCode}
+            </Display>
+            <ActionButton
+              icon="share-outline"
+              label="Share invite"
+              onPress={() =>
+                void Share.share({
+                  message: `Join my crew "${c.name}" on Tailgate: our real trades, straight from the chain. Invite code: ${c.inviteCode}`,
+                })
+              }
+              size="sm"
+            />
+          </Card>
+        ) : null}
+
+        <SectionTitle>Roster</SectionTitle>
+        <View className="rounded-2xl" style={{ backgroundColor: BRAND.card, borderColor: BRAND.border, borderWidth: 1 }}>
+          {c.members.map((m, i) => {
+            const you = m.wallet === athlete.wallet
+            return (
+              <Pressable
+                accessibilityRole="button"
+                className="flex-row items-center gap-3 px-4 py-3"
+                key={m.wallet}
+                onPress={() => router.push({ params: { wallet: m.wallet }, pathname: '/crews/athlete/[wallet]' })}
+                style={{ borderTopColor: BRAND.border, borderTopWidth: i === 0 ? 0 : 1 }}
+              >
+                <AthleteAvatar name={m.name} size={40} verified={m.verified} wallet={m.wallet} />
+                <View className="flex-1 gap-0.5">
+                  <AthleteName name={you ? 'You' : m.name} verified={false} wallet={m.wallet} />
+                  <Text className="text-xs" style={{ color: BRAND.muted }}>
+                    {`${shortAddress(m.wallet)}, ${m.verified ? 'Seeker verified' : m.isDemoWallet ? 'demo wallet' : 'guest'}`}
+                  </Text>
+                </View>
+                <Ionicons color={BRAND.muted} name="chevron-forward" size={18} />
+              </Pressable>
+            )
+          })}
+        </View>
 
         {!c.isDemo ? (
-          <Button isDisabled={leave.isPending} onPress={() => leave.mutate()} variant="ghost">
-            <Button.Label>Leave crew</Button.Label>
-          </Button>
+          <ActionButton danger label="Leave crew" loading={leave.isPending} onPress={confirmLeave} variant="ghost" />
         ) : null}
       </ScrollView>
     </>
