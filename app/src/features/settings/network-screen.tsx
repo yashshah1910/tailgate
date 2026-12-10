@@ -1,6 +1,7 @@
 import Ionicons from '@/features/ui/ionicons'
 import { useState } from 'react'
-import { Pressable, ScrollView, Text, TextInput, View } from 'react-native'
+import { Pressable, Text, TextInput, View } from 'react-native'
+import { KeyboardAwareScrollView } from 'react-native-keyboard-controller'
 
 import { useAppCluster } from '@/features/cluster/data-access/cluster-provider'
 import { BRAND } from '@/features/ui/brand'
@@ -23,7 +24,11 @@ export function NetworkScreen() {
     .filter((c): c is (typeof clusters)[number] => c != null)
 
   return (
-    <ScrollView contentContainerClassName="gap-4 px-4 pb-10" keyboardShouldPersistTaps="handled">
+    <KeyboardAwareScrollView
+      bottomOffset={24}
+      contentContainerStyle={{ gap: 16, paddingBottom: 40, paddingHorizontal: 16 }}
+      keyboardShouldPersistTaps="handled"
+    >
       <Text className="text-sm leading-5" style={{ color: BRAND.muted }}>
         Tailing a trade needs Mainnet. On Devnet, kudos send a memo without any SKR, so you can practise for free.
       </Text>
@@ -110,6 +115,6 @@ export function NetworkScreen() {
           variant="ghost"
         />
       </Card>
-    </ScrollView>
+    </KeyboardAwareScrollView>
   )
 }

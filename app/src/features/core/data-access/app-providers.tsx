@@ -4,6 +4,7 @@ import { MobileWalletProvider } from '@wallet-ui/react-native-kit'
 import { HeroUINativeProvider } from 'heroui-native/provider'
 import { View } from 'react-native'
 import { GestureHandlerRootView } from 'react-native-gesture-handler'
+import { KeyboardProvider } from 'react-native-keyboard-controller'
 import type { PropsWithChildren, ReactNode } from 'react'
 
 import { ApiError } from '@/features/api/api-client'
@@ -26,13 +27,15 @@ const clusterConfig = createClusterProps()
 export function AppProviders({ children }: { children: ReactNode }) {
   return (
     <GestureHandlerRootView style={{ flex: 1 }}>
-      <HeroUINativeProvider config={{ devInfo: { stylingPrinciples: false } }}>
-        <QueryClientProvider client={queryClient}>
-          <ClusterProvider store={clusterConfig.store}>
-            <AppWalletProviders>{children}</AppWalletProviders>
-          </ClusterProvider>
-        </QueryClientProvider>
-      </HeroUINativeProvider>
+      <KeyboardProvider>
+        <HeroUINativeProvider config={{ devInfo: { stylingPrinciples: false } }}>
+          <QueryClientProvider client={queryClient}>
+            <ClusterProvider store={clusterConfig.store}>
+              <AppWalletProviders>{children}</AppWalletProviders>
+            </ClusterProvider>
+          </QueryClientProvider>
+        </HeroUINativeProvider>
+      </KeyboardProvider>
     </GestureHandlerRootView>
   )
 }

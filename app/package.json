@@ -62,6 +62,7 @@
     "react-dom": "19.3.0",
     "react-native": "0.88.0",
     "react-native-gesture-handler": "~3.3.0",
+    "react-native-keyboard-controller": "1.22.7",
     "react-native-mmkv": "^4.3.1",
     "react-native-nitro-modules": "^0.36.5",
     "react-native-quick-base64": "^3.0.1",
