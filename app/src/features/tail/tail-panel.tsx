@@ -2,7 +2,7 @@ import { getBase58Decoder, getBase64Encoder, getTransactionDecoder } from '@sola
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useMobileWallet } from '@wallet-ui/react-native-kit'
 import * as Linking from 'expo-linking'
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Alert, Text, View } from 'react-native'
 
 import type { TokenSheet } from '@/features/api/api-types'
@@ -12,7 +12,14 @@ import { buildSwap, getQuote, type JupiterQuote, SOL_MINT, toInputAmount, USDC_M
 import { BRAND } from '@/features/ui/brand'
 import { ActionButton, Card, Segmented, SectionTitle } from '@/features/ui/components'
 import { formatAmount, formatUsd } from '@/features/ui/format'
-import { confirmSignature } from '@/features/wallet/util/confirm-signature'
+import { clearPendingTail, getPendingTail, savePendingTail } from '@/features/tail/pending-tail'
+import { isQuoteStale, newPendingTail, type PendingTail, quoteWorsened } from '@/features/tail/tail-rules'
+import {
+  confirmSignature,
+  TxExpiredError,
+  TxFailedError,
+  TxPendingError,
+} from '@/features/wallet/util/confirm-signature'
 import { formatError } from '@/features/wallet/util/format-error'
 
 const AMOUNTS = [5, 10, 25, 50]
@@ -55,26 +62,55 @@ export function TailPanel({ sheet }: { sheet: TokenSheet }) {
       const account = wallet.account ?? (await wallet.connect())
       await assertCanPay(client, account.address.toString(), payWith, BigInt(shown.inAmount))
       let q = shown
-      if (Date.now() - quote.dataUpdatedAt > MAX_QUOTE_AGE_MS) {
+      if (isQuoteStale(quote.dataUpdatedAt, MAX_QUOTE_AGE_MS)) {
         q = await getQuote({
           amount: amount!,
           inputMint: payWith === 'USDC' ? USDC_MINT : SOL_MINT,
           outputMint: sheet.address,
           slippageBps: SLIPPAGE_BPS,
         })
-        if (BigInt(q.outAmount) * 100n < BigInt(shown.outAmount) * 99n) {
+        if (quoteWorsened(shown.outAmount, q.outAmount)) {
           queryClient.setQueryData(quoteKey, q)
           throw new Error('The price moved since this quote. Check the new amount and tap again.')
         }
       }
-      const { swapTransaction } = await buildSwap(q, account.address.toString())
+      const { lastValidBlockHeight, swapTransaction } = await buildSwap(q, account.address.toString())
       const tx = getTransactionDecoder().decode(getBase64Encoder().encode(swapTransaction))
       const slot = await client.rpc.getSlot({ commitment: 'confirmed' }).send()
       const signature = getBase58Decoder().decode(await wallet.signAndSendTransaction(tx, slot))
-      await confirmSignature(client, signature)
-      return signature
+      const sent = newPendingTail(signature, lastValidBlockHeight)
+      savePendingTail(sheet.address, sent)
+      setInFlight(sent)
+      return settle(sent)
     },
   })
+
+  // A swap sent earlier (maybe before the app was closed) that hasn't settled: keep checking it.
+  const [inFlight, setInFlight] = useState<PendingTail | null>(() => getPendingTail(sheet.address))
+  const resume = useMutation({ mutationFn: (sent: PendingTail) => settle(sent) })
+  useEffect(() => {
+    if (inFlight && !tail.isPending && resume.isIdle) resume.mutate(inFlight)
+    // Only on mount: a swap sent from this screen is already being settled by `tail`.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
+
+  /** Waits for a sent swap to land or provably drop. Only then may the user tail again. */
+  async function settle(sent: PendingTail) {
+    try {
+      await confirmSignature(client, sent.signature, BigInt(sent.lastValidBlockHeight))
+    } catch (err) {
+      if (err instanceof TxFailedError || err instanceof TxExpiredError) {
+        clearPendingTail(sheet.address)
+        setInFlight(null)
+      }
+      throw err
+    }
+    clearPendingTail(sheet.address)
+    setInFlight(null)
+    return sent.signature
+  }
+  const done = tail.data ?? resume.data
+  const settleError = [tail.error, resume.error].find((e) => e instanceof TxPendingError)
 
   const decimals = sheet.decimals ?? guessDecimals(quote.data, sheet)
   const outTokens = quote.data && decimals != null ? Number(quote.data.outAmount) / 10 ** decimals : null
@@ -145,7 +181,31 @@ export function TailPanel({ sheet }: { sheet: TokenSheet }) {
           ) : null}
         </View>
 
-        {tail.data ? (
+        {inFlight && !done ? (
+          <View className="gap-2">
+            <Text className="font-semibold" style={{ color: BRAND.chalk }}>
+              {settleError
+                ? 'Your tail was sent but is not confirmed yet. Check it on Solscan before trying again.'
+                : 'Your tail is on its way. Confirming on Solana…'}
+            </Text>
+            <ActionButton
+              icon="open-outline"
+              label="View on Solscan"
+              onPress={() => void Linking.openURL(`https://solscan.io/tx/${inFlight.signature}`)}
+              size="sm"
+              variant="secondary"
+            />
+            {settleError ? (
+              <ActionButton
+                label="Check again"
+                loading={resume.isPending}
+                onPress={() => resume.mutate(inFlight)}
+                size="sm"
+                variant="secondary"
+              />
+            ) : null}
+          </View>
+        ) : done ? (
           <View className="gap-2">
             <Text className="font-semibold" style={{ color: BRAND.up }}>
               Tailed. It will show in your crew&apos;s feed in a minute or two.
@@ -153,7 +213,7 @@ export function TailPanel({ sheet }: { sheet: TokenSheet }) {
             <ActionButton
               icon="open-outline"
               label="View on Solscan"
-              onPress={() => void Linking.openURL(`https://solscan.io/tx/${tail.data}`)}
+              onPress={() => void Linking.openURL(`https://solscan.io/tx/${done}`)}
               size="sm"
               variant="secondary"
             />
@@ -186,7 +246,7 @@ export function TailPanel({ sheet }: { sheet: TokenSheet }) {
             size="lg"
           />
         )}
-        {tail.error ? (
+        {tail.error && !(tail.error instanceof TxPendingError) ? (
           <Text className="text-sm" style={{ color: BRAND.down }}>
             {formatError(tail.error)}
           </Text>
