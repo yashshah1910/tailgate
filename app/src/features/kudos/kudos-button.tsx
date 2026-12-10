@@ -1,4 +1,5 @@
 import Ionicons from '@/features/ui/ionicons'
+import { useRouter } from 'expo-router'
 import { Spinner } from 'heroui-native/spinner'
 import { Alert, Pressable, Text, View } from 'react-native'
 
@@ -20,7 +21,11 @@ export function KudosButton({ item }: { item: FeedItem }) {
   const kudos = useKudos()
   const { cluster } = useAppCluster()
   const isMainnet = cluster.id === 'solana:mainnet'
-  const canGive = item.athlete.wallet !== athlete.wallet && !(isMainnet && item.athlete.isDemoWallet)
+  const yours = item.athlete.wallet === athlete.wallet
+  // Demo wallets are strangers: no SKR tips. The chip still shows, and explains how kudos work.
+  const demo = isMainnet && item.athlete.isDemoWallet
+  const canGive = !yours && !demo
+  const router = useRouter()
   const count = kudos.data?.kudos ?? item.kudos
   const sent = kudos.isSuccess || item.youGaveKudos
   // Sent on chain but not recorded yet (timeout, offline): finishing it costs nothing more.
@@ -50,6 +55,35 @@ export function KudosButton({ item }: { item: FeedItem }) {
             {count}
           </Text>
         </View>
+      ) : null}
+      {demo ? (
+        <Pressable
+          accessibilityHint="Explains how kudos work"
+          accessibilityLabel="Kudos"
+          accessibilityRole="button"
+          hitSlop={10}
+          onPress={() =>
+            Alert.alert(
+              'Kudos are for your crew',
+              `A kudos sends ${KUDOS_SKR} SKR straight to a crewmate's wallet for a good call. These demo wallets are strangers, so start a crew with your friends to give and get them.`,
+              [
+                { style: 'cancel', text: 'Not now' },
+                { onPress: () => router.navigate('/crews'), text: 'Start a crew' },
+              ],
+            )
+          }
+          style={({ pressed }) => ({ opacity: pressed ? 0.7 : 1 })}
+        >
+          <View
+            className="flex-row items-center gap-1 rounded-full px-3 py-1.5"
+            style={{ borderColor: BRAND.rule, borderStyle: 'dashed', borderWidth: 1 }}
+          >
+            <Ionicons color={BRAND.graphite} name="flame-outline" size={14} />
+            <Text className="text-xs font-semibold" style={{ color: BRAND.graphite }}>
+              Kudos
+            </Text>
+          </View>
+        </Pressable>
       ) : null}
       {!canGive ? null : (
         <Pressable
