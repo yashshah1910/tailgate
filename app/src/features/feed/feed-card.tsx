@@ -5,7 +5,15 @@ import { Pressable, Text, View } from 'react-native'
 import { dexName, type FeedEntry } from '@/features/feed/group'
 import { BRAND } from '@/features/ui/brand'
 import { AthleteAvatar, AthleteName, Display, jerseyOf, Move, Ticket, TokenAvatar } from '@/features/ui/components'
-import { formatAmount, formatPrice, formatUsd, shortAddress, spokenPct, timeAgo } from '@/features/ui/format'
+import {
+  displaySymbol,
+  formatAmount,
+  formatPrice,
+  formatUsd,
+  shortAddress,
+  spokenPct,
+  timeAgo,
+} from '@/features/ui/format'
 
 const AVATAR = 40
 
@@ -25,7 +33,7 @@ export function FeedCard({
   /** Shown along the bottom of the ticket, e.g. the kudos chip. */
   action?: ReactNode
 }) {
-  const symbol = item.token.symbol ?? item.token.address.slice(0, 4)
+  const symbol = displaySymbol(item.token.symbol) ?? item.token.address.slice(0, 4)
   const sell = item.side === 'sell'
   const where = dexName(item.dex)
   // "3 buys" rather than "Bought 3 times", so the time still fits on one line.

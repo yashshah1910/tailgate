@@ -59,7 +59,27 @@ export function safetyTally(s: TokenSheet) {
     s.safety.freezeAuthorityRevoked == null ? null : !s.safety.freezeAuthorityRevoked,
     s.safety.top10HolderPct == null ? null : s.safety.top10HolderPct > 50,
   ]
-  return { flagged: readings.filter((r) => r === true).length, known: readings.filter((r) => r != null).length }
+  const flagged = readings.filter((r) => r === true).length
+  const known = readings.filter((r) => r != null).length
+  return { flagged, known, missing: readings.length - known, total: readings.length }
+}
+
+/** The tally as the heading says it, counting every row shown, the ones without data included. */
+export function tallyLabel(t: { flagged: number; known: number; missing: number }) {
+  const noData = t.missing ? `, ${t.missing} no data` : ''
+  if (!t.known) return 'No data yet'
+  return t.flagged ? `${t.flagged} flagged${noData}` : `${t.known} passed${noData}`
+}
+
+/**
+ * The chart's line, ending on the price shown above it, so the headline move, the line and its
+ * colour all come from the same two numbers.
+ */
+export function chartToNow(chart: { t: number; close: number }[], priceUsd: number | null, now = Date.now()) {
+  if (priceUsd == null || !chart.length) return chart
+  const last = chart[chart.length - 1]!
+  if (last.close === priceUsd) return chart
+  return [...chart, { close: priceUsd, t: Math.max(now, last.t + 1) }]
 }
 
 export type BuyBlock = 'honeypot' | 'unvetted' | 'impact'

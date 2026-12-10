@@ -9,7 +9,7 @@ import type { TokenSheet } from '@/features/api/api-types'
 import { useRequiredSession } from '@/features/session/session-provider'
 import { premiumVsEntryPct } from '@/features/token/impact'
 import { PriceChart } from '@/features/token/price-chart'
-import { safetyTally, THIN_POOL_USD } from '@/features/token/safety'
+import { chartToNow, safetyTally, tallyLabel, THIN_POOL_USD } from '@/features/token/safety'
 import { BRAND } from '@/features/ui/brand'
 import {
   DataByCoinGecko,
@@ -20,7 +20,7 @@ import {
   SectionTitle,
   TokenAvatar,
 } from '@/features/ui/components'
-import { formatPrice, formatUsd, shortAddress, timeAgo } from '@/features/ui/format'
+import { displaySymbol, formatPrice, formatUsd, shortAddress, timeAgo } from '@/features/ui/format'
 
 export function TokenScreen({
   mint,
@@ -41,7 +41,9 @@ export function TokenScreen({
   if (q.isLoading) return <Loading />
   if (q.error || !q.data) return <ErrorState error={q.error} onRetry={() => q.refetch()} />
   const s = q.data
-  const first = s.chart[0]?.close
+  // One "now" for the headline price, its move and the end of the line.
+  const chart = chartToNow(s.chart, s.priceUsd, q.dataUpdatedAt)
+  const first = chart[0]?.close
   const weekChange = first && s.priceUsd ? (s.priceUsd / first - 1) * 100 : null
   const lastBuy = s.entries.find((e) => e.side === 'buy')
   const premium = premiumVsEntryPct(s.priceUsd, lastBuy?.priceUsd)
@@ -56,7 +58,7 @@ export function TokenScreen({
           <TokenAvatar address={s.address} imageUrl={s.imageUrl} size={48} symbol={s.symbol} />
           <View className="flex-1">
             <Display numberOfLines={1} size={40} weight="black">
-              {s.symbol ?? shortAddress(mint)}
+              {displaySymbol(s.symbol) ?? shortAddress(mint)}
             </Display>
             <Text className="text-sm" numberOfLines={1} style={{ color: BRAND.graphite }}>
               {s.name ?? 'Unknown token'}
@@ -72,11 +74,21 @@ export function TokenScreen({
             <View className="items-end">
               <Move size={26} value={weekChange} />
               <Text className="text-xs" style={{ color: BRAND.graphite }}>
-                {chartLabel(s)}
+                {chartLabel(s.chartRange, chart)}
               </Text>
             </View>
           </View>
-          <PriceChart chart={s.chart} entries={s.entries} />
+          <PriceChart chart={chart} entries={s.entries} />
+          {chart.length > 1 ? (
+            <View className="flex-row justify-between">
+              <Text className="text-xs" style={{ color: BRAND.graphite }}>
+                {timeAgo(chart[0]!.t, q.dataUpdatedAt)}
+              </Text>
+              <Text className="text-xs" style={{ color: BRAND.graphite }}>
+                Now
+              </Text>
+            </View>
+          ) : null}
           {s.entries.length ? (
             <View className="flex-row gap-4">
               <Legend color={BRAND.accent} filled label="Crew bought" />
@@ -89,9 +101,7 @@ export function TokenScreen({
           right={
             checks.known ? (
               <Text className="pb-1 text-sm font-semibold" style={{ color: checks.flagged ? BRAND.warn : BRAND.up }}>
-                {checks.flagged
-                  ? `${checks.flagged} of ${checks.known} flagged`
-                  : `${checks.known} of ${checks.known} passed`}
+                {tallyLabel(checks)}
               </Text>
             ) : null
           }
@@ -102,14 +112,14 @@ export function TokenScreen({
           {lastBuy ? (
             <Row
               icon="person-outline"
-              label={`${lastBuy.name ?? shortAddress(lastBuy.wallet)} got in ${timeAgo(lastBuy.at)} at ${formatPrice(lastBuy.priceUsd)}`}
+              label={`${lastBuy.name ?? shortAddress(lastBuy.wallet)}'s last buy, ${timeAgo(lastBuy.at)}, at ${formatPrice(lastBuy.priceUsd)}`}
               info
               value={
                 premium == null
                   ? '—'
                   : Math.abs(premium) < 0.5
                     ? 'Same price now'
-                    : `${Math.abs(premium).toFixed(premium >= 10 || premium <= -10 ? 0 : 1)}% ${premium > 0 ? 'above' : 'below'} now`
+                    : `Now ${Math.abs(premium).toFixed(premium >= 10 || premium <= -10 ? 0 : 1)}% ${premium > 0 ? 'higher' : 'lower'}`
               }
             />
           ) : null}
@@ -146,7 +156,7 @@ export function TokenScreen({
           {s.safety.top10HolderPct != null ? (
             <Row
               icon="pie-chart-outline"
-              label="Top 10 holders own"
+              label="Top 10 holders own, pools included"
               value={`${s.safety.top10HolderPct.toFixed(1)}%`}
               warn={s.safety.top10HolderPct > 50}
             />
@@ -233,8 +243,8 @@ function authorityLabel(revoked: boolean | null) {
 }
 
 /** What the % change covers: the span the chart actually has, which is short for a young token. */
-function chartLabel(s: TokenSheet) {
-  if (s.chartRange !== '24h') return '7 days'
-  const hours = s.chart.length > 1 ? (s.chart[s.chart.length - 1]!.t - s.chart[0]!.t) / 3600_000 : 0
+function chartLabel(range: TokenSheet['chartRange'], chart: TokenSheet['chart']) {
+  if (range !== '24h') return '7 days'
+  const hours = chart.length > 1 ? (chart[chart.length - 1]!.t - chart[0]!.t) / 3600_000 : 0
   return hours >= 22 ? '24 hours' : `last ${Math.max(1, Math.round(hours))} h`
 }

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { formatAmount, formatPrice, formatUsd, groupDigits } from '@/features/ui/format'
+import { displaySymbol, formatAmount, formatPrice, formatUsd, groupDigits, timeAgo } from '@/features/ui/format'
 
 describe('groupDigits', () => {
   it('groups in threes without Intl, trimming trailing zeros', () => {
@@ -19,6 +19,7 @@ describe('formatUsd', () => {
     expect(formatUsd(3000)).toBe('$3k')
     expect(formatUsd(535)).toBe('$535')
     expect(formatUsd(9.5)).toBe('$9.50')
+    expect(formatUsd(10)).toBe('$10')
     expect(formatUsd(2_500_000)).toBe('$2.50M')
   })
 
@@ -34,5 +35,20 @@ describe('formatPrice and formatAmount', () => {
     expect(formatPrice(0.00001234)).toBe('$0.00001234')
     expect(formatAmount(1500)).toBe('1.5k')
     expect(formatAmount(0.12345)).toBe('0.1235')
+  })
+})
+
+describe('timeAgo', () => {
+  it('keeps the phrase together so it never wraps mid-way', () => {
+    expect(timeAgo(0, 15 * 60_000)).toBe('15\u00A0min\u00A0ago')
+    expect(timeAgo(0, 3 * 3600_000)).not.toMatch(/ /)
+  })
+})
+
+describe('displaySymbol', () => {
+  it('capitalises an all-lowercase ticker and keeps deliberate mixed case', () => {
+    expect(displaySymbol('coc')).toBe('COC')
+    expect(displaySymbol('jitoSOL')).toBe('jitoSOL')
+    expect(displaySymbol(null)).toBeNull()
   })
 })

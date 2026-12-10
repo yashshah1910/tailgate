@@ -20,7 +20,7 @@ import {
   Segmented,
   TokenAvatar,
 } from '@/features/ui/components'
-import { formatPct, formatPrice, formatUsd, shortAddress, spokenPct } from '@/features/ui/format'
+import { displaySymbol, formatPct, formatPrice, formatUsd, shortAddress, spokenPct } from '@/features/ui/format'
 
 type Tab = 'crew' | 'seekers' | 'pulse'
 
@@ -394,7 +394,7 @@ function Pulse() {
             const total = t.buyers + t.sellers || 1
             return (
               <Pressable
-                accessibilityLabel={`${t.symbol ?? t.address.slice(0, 4)}, ${formatPrice(t.priceUsd)}, ${t.buyers} bought, ${t.sellers} sold`}
+                accessibilityLabel={`${displaySymbol(t.symbol) ?? t.address.slice(0, 4)}, ${formatPrice(t.priceUsd)}, ${t.buyers} bought, ${t.sellers} sold`}
                 accessibilityRole="button"
                 className="gap-2 px-4 py-3"
                 key={t.address}
@@ -405,7 +405,7 @@ function Pulse() {
                   <TokenAvatar address={t.address} imageUrl={t.imageUrl} size={36} symbol={t.symbol} />
                   <View className="flex-1">
                     <Display color={BRAND.boardText} size={22}>
-                      {t.symbol ?? t.address.slice(0, 4)}
+                      {displaySymbol(t.symbol) ?? t.address.slice(0, 4)}
                     </Display>
                     <Text className="text-xs" style={{ color: BRAND.boardDim }}>
                       {formatPrice(t.priceUsd)}

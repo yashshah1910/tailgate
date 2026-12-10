@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 
 import type { TokenSheet } from '@/features/api/api-types'
 import { estimatedImpactPct, signingTail, slippageBps, tailMode, walletSentNothing } from '@/features/tail/tail-rules'
-import { buyBlock, safetyFlags, safetyTally } from '@/features/token/safety'
+import { buyBlock, chartToNow, safetyFlags, safetyTally, tallyLabel } from '@/features/token/safety'
 
 function sheet(over: Partial<TokenSheet['safety']> = {}, reserveUsd: number | null = 1_000_000): TokenSheet {
   return {
@@ -31,7 +31,7 @@ function sheet(over: Partial<TokenSheet['safety']> = {}, reserveUsd: number | nu
 describe('safety', () => {
   it('raises nothing for a deep, clean token', () => {
     expect(safetyFlags(sheet())).toEqual([])
-    expect(safetyTally(sheet())).toEqual({ flagged: 0, known: 6 })
+    expect(safetyTally(sheet())).toEqual({ flagged: 0, known: 6, missing: 0, total: 6 })
   })
 
   it('names every flag the sheet shows, so the confirm matches it', () => {
@@ -121,5 +121,26 @@ describe('estimatedImpactPct', () => {
     expect(estimatedImpactPct(10, 9, null)).toBeNull()
     expect(estimatedImpactPct(0, 9, 1)).toBeNull()
     expect(estimatedImpactPct(10, null, 1)).toBeNull()
+  })
+})
+
+describe('tallyLabel', () => {
+  it('counts every row shown, the ones without data included', () => {
+    expect(tallyLabel({ flagged: 3, known: 5, missing: 1 })).toBe('3 flagged, 1 no data')
+    expect(tallyLabel({ flagged: 0, known: 6, missing: 0 })).toBe('6 passed')
+    expect(tallyLabel({ flagged: 0, known: 0, missing: 6 })).toBe('No data yet')
+  })
+})
+
+describe('chartToNow', () => {
+  it('ends the line on the price shown above it', () => {
+    const chart = [
+      { close: 1, t: 0 },
+      { close: 2, t: 10 },
+    ]
+    expect(chartToNow(chart, 1.5, 20)).toEqual([...chart, { close: 1.5, t: 20 }])
+    expect(chartToNow(chart, 2, 20)).toBe(chart)
+    expect(chartToNow(chart, null, 20)).toBe(chart)
+    expect(chartToNow([], 2, 20)).toEqual([])
   })
 })

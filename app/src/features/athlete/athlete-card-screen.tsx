@@ -22,7 +22,7 @@ import {
   SectionTitle,
   TokenAvatar,
 } from '@/features/ui/components'
-import { formatUsd, shortAddress } from '@/features/ui/format'
+import { displaySymbol, formatUsd, shortAddress } from '@/features/ui/format'
 
 function pnlColor(v: number | null) {
   return v == null || Math.abs(v) < 0.005 ? BRAND.ink : v > 0 ? BRAND.up : BRAND.down
@@ -177,7 +177,7 @@ export function AthleteCardView({ wallet, footer }: { wallet: string; footer?: R
                       )
                     }
                     subtitle={t.boughtUsd ? `${formatUsd(t.boughtUsd)} in` : t.name}
-                    title={t.symbol}
+                    title={displaySymbol(t.symbol) ?? t.symbol}
                   />
                 )
               })}
@@ -196,7 +196,7 @@ export function AthleteCardView({ wallet, footer }: { wallet: string; footer?: R
                   left={<TokenAvatar address={h.address} imageUrl={h.imageUrl ?? null} size={36} symbol={h.symbol} />}
                   right={<Move size={20} value={h.change24hPct} />}
                   subtitle={h.valueUsd != null ? `${formatUsd(h.valueUsd)}, 24h change` : '24h change'}
-                  title={h.symbol}
+                  title={displaySymbol(h.symbol) ?? h.symbol}
                 />
               ))}
             </Rows>

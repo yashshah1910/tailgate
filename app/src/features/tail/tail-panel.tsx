@@ -13,7 +13,7 @@ import { assertCanPay, assertCanSell, tokenBalance } from '@/features/tail/can-p
 import { buildSwap, getQuote, type JupiterQuote, SOL_MINT, toInputAmount, USDC_MINT } from '@/features/tail/jupiter'
 import { BRAND } from '@/features/ui/brand'
 import { ActionButton, Card, Segmented, SectionTitle } from '@/features/ui/components'
-import { formatAmount, formatUsd, groupDigits } from '@/features/ui/format'
+import { displaySymbol, formatAmount, formatUsd, groupDigits } from '@/features/ui/format'
 import { clearPendingTail, getPendingTail, savePendingTail } from '@/features/tail/pending-tail'
 import {
   isQuoteStale,
@@ -63,7 +63,7 @@ export function TailPanel({
   const queryClient = useQueryClient()
   const isMainnet = cluster.id === 'solana:mainnet'
   const owner = wallet.account?.address.toString()
-  const symbol = sheet.symbol ?? 'this token'
+  const symbol = displaySymbol(sheet.symbol) ?? 'this token'
 
   const holding = useQuery({
     enabled: isMainnet && side === 'sell' && !!owner,

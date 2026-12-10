@@ -33,7 +33,7 @@ export function formatUsd(v: number | null | undefined, opts: { signed?: boolean
         ? `${oneDecimal(a / 1000)}k`
         : a >= 100
           ? a.toFixed(0)
-          : a.toFixed(2)
+          : a.toFixed(2).replace(/\.00$/, '')
   return `${sign}$${body}`
 }
 
@@ -57,17 +57,27 @@ export function formatAmount(v: number | null | undefined) {
 }
 
 export function timeAgo(ts: number, now = Date.now()) {
+  // Non-breaking spaces, so "15 min ago" never wraps mid-phrase.
   const s = Math.max(0, Math.round((now - ts) / 1000))
-  if (s < 60) return 'just now'
+  if (s < 60) return 'just\u00A0now'
   const m = Math.round(s / 60)
-  if (m < 60) return `${m} min ago`
+  if (m < 60) return `${m}\u00A0min\u00A0ago`
   const h = Math.round(m / 60)
-  if (h < 24) return `${h} h ago`
-  return `${Math.round(h / 24)} d ago`
+  if (h < 24) return `${h}\u00A0h\u00A0ago`
+  return `${Math.round(h / 24)}\u00A0d\u00A0ago`
 }
 
 /** A percentage as a screen reader should say it: "up 12.5 percent". */
 export function spokenPct(v: number | null | undefined) {
   if (v == null || !Number.isFinite(v)) return 'no change data'
   return `${v >= 0 ? 'up' : 'down'} ${Math.abs(v).toFixed(Math.abs(v) >= 100 ? 0 : 1)} percent`
+}
+
+/**
+ * A ticker as people write it: all-lowercase symbols ("coc") are shown in capitals like every
+ * other ticker, while deliberate mixed case ("jitoSOL") is kept.
+ */
+export function displaySymbol(symbol: string | null | undefined) {
+  if (!symbol) return null
+  return symbol === symbol.toLowerCase() ? symbol.toUpperCase() : symbol
 }
