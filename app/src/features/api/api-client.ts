@@ -15,6 +15,13 @@ export class ApiError extends Error {
 
 export class NetworkError extends Error {}
 
+let onUnauthorized: ((token: string) => void) | null = null
+
+/** Called when the API rejects our bearer token (expired or revoked), so the app can sign out. */
+export function setUnauthorizedHandler(handler: ((token: string) => void) | null) {
+  onUnauthorized = handler
+}
+
 /** Resolves once the app is in the foreground (or after `timeoutMs`). */
 function whenActive(timeoutMs = 5000) {
   if (AppState.currentState === 'active') return Promise.resolve()
@@ -62,6 +69,7 @@ export async function apiFetch<T>(
     method,
   })
   const json = (await res.json().catch(() => null)) as { error?: string } | null
+  if (res.status === 401 && token) onUnauthorized?.(token)
   if (!res.ok) throw new ApiError(res.status, json?.error ?? `Request failed (${res.status})`)
   return json as T
 }

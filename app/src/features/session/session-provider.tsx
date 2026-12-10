@@ -1,6 +1,7 @@
-import { createContext, useCallback, useContext, useMemo, useState, type ReactNode } from 'react'
+import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react'
 import { createMMKV } from 'react-native-mmkv'
 
+import { setUnauthorizedHandler } from '@/features/api/api-client'
 import type { Athlete } from '@/features/api/api-types'
 
 const storage = createMMKV({ id: 'tailgate-session' })
@@ -41,6 +42,15 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     storage.remove(KEY)
     setState(null)
   }, [])
+
+  // An expired or revoked token sends you back to the welcome screen instead of a dead "Try again".
+  useEffect(() => {
+    // Only the token we still hold: a late reply for an older session must not sign out a newer one.
+    setUnauthorizedHandler((rejected) => {
+      if (readStored()?.token === rejected) clearSession()
+    })
+    return () => setUnauthorizedHandler(null)
+  }, [clearSession])
 
   const value = useMemo(() => ({ clearSession, session, setSession }), [clearSession, session, setSession])
   return <SessionContext.Provider value={value}>{children}</SessionContext.Provider>
