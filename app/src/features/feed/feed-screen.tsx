@@ -14,6 +14,7 @@ import { KudosButton } from '@/features/kudos/kudos-button'
 import { useRequiredSession } from '@/features/session/session-provider'
 import { BRAND } from '@/features/ui/brand'
 import { FeedSkeleton } from '@/features/feed/feed-skeleton'
+import { StarterScouts } from '@/features/crews/starter-scouts'
 import { ActionButton, DataByCoinGecko, EmptyState, ErrorState, Loading } from '@/features/ui/components'
 
 export function FeedScreen() {
@@ -83,6 +84,8 @@ export function FeedScreen() {
       ListHeaderComponent={
         <View>
           <CrewPicker activeId={active.id} crews={crews.data ?? []} onChange={setActive} />
+          {/* No crew of your own yet: offer a feed of your own picks before the demo. */}
+          {active.isDemo && !(crews.data ?? []).some((c) => !c.isDemo && c.joined) ? <StarterScouts /> : null}
           {active.isDemo ? (
             <Pressable
               accessibilityRole="button"

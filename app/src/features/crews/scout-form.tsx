@@ -18,7 +18,7 @@ export const SCOUTS_CREW = 'My scouts'
 /** Matches the server's MAX_SCOUTS. */
 const MAX_SCOUTS = 10
 
-interface ScoutIdea {
+export interface ScoutIdea {
   wallet: string
   label: string
   reason: string
