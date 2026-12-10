@@ -68,13 +68,15 @@ export async function notifyCrewmates(env: Env, wallet: string, trades: Trade[])
   if (!recipients.length) return
   // Symbols in one query, not one per trade.
   const addresses = [...new Set(recent.map((t) => t.tokenAddress))]
-  const symbols = new Map(
-    (
-      await env.DB.prepare(`SELECT address, symbol FROM tokens WHERE address IN (${addresses.map(() => '?').join(',')})`)
-        .bind(...addresses)
-        .all<{ address: string; symbol: string | null }>()
-    ).results.map((r) => [r.address, r.symbol]),
-  )
+  // In groups well under D1's 100 bound values per query: a sniper can touch hundreds of tokens.
+  const symbols = new Map<string, string | null>()
+  for (let i = 0; i < addresses.length; i += 90) {
+    const group = addresses.slice(i, i + 90)
+    const rows = await env.DB.prepare(`SELECT address, symbol FROM tokens WHERE address IN (${group.map(() => '?').join(',')})`)
+      .bind(...group)
+      .all<{ address: string; symbol: string | null }>()
+    for (const r of rows.results) symbols.set(r.address, r.symbol)
+  }
   const latest = recent.reduce((a, b) => (b.blockTs > a.blockTs ? b : a))
   const title = digestHeadline(
     name,

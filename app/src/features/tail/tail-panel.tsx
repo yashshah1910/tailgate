@@ -42,6 +42,12 @@ import { formatError } from '@/features/wallet/util/format-error'
 
 const AMOUNTS = [5, 10, 25, 50]
 const SHARES = [25, 50, 100]
+/** The quote the user saw, with when it was fetched, so its age is judged honestly. */
+interface ShownQuote {
+  quote: JupiterQuote
+  at: number
+}
+
 /** A quote older than this is refreshed before signing. */
 const MAX_QUOTE_AGE_MS = 25_000
 
@@ -115,10 +121,10 @@ export function TailPanel({
   const tail = useMutation({
     // Signs the quote on screen. A stale one is refreshed first, and if the new one gives
     // noticeably less, the user sees it before anything is signed.
-    mutationFn: async (shown: JupiterQuote) => {
+    mutationFn: async ({ quote: shown, at }: ShownQuote) => {
       // The claim was taken in `start`, before this ran; it is let go once the tail is saved or abandoned.
       try {
-        return await sendTail(shown)
+        return await sendTail(shown, at)
       } finally {
         releaseTailClaim(pendingKey)
       }
@@ -136,13 +142,13 @@ export function TailPanel({
    * Starts a tail, once. The claim is checked and taken synchronously, before `mutate`, so a double
    * tap (or a second panel) is a silent no-op: it never replaces the first tail's state on screen.
    */
-  function start(shown: JupiterQuote) {
+  function start(shown: ShownQuote) {
     if (tail.isPending || !claimTail(pendingKey)) return
     tail.mutate(shown)
   }
 
   /** Checks, quotes, signs and settles one tail. Only ever run under the claim taken in `start`. */
-  async function sendTail(shown: JupiterQuote) {
+  async function sendTail(shown: JupiterQuote, shownAt: number) {
     const account = wallet.account ?? (await wallet.connect())
     const me = account.address.toString()
     // The crew credits the signed-in athlete, so the swap must come from that same wallet.
@@ -153,7 +159,9 @@ export function TailPanel({
     if (tradeMode === 'buy') await assertCanPay(client, me, coin, BigInt(shown.inAmount))
     else await assertCanSell(client, me, sheet.address, BigInt(shown.inAmount))
     let q = shown
-    if (isQuoteStale(quote.dataUpdatedAt, MAX_QUOTE_AGE_MS)) {
+    // Aged from when this quote was fetched, not the query's latest refetch: the confirm sheet may
+    // have stayed open while a newer one arrived behind it.
+    if (isQuoteStale(shownAt, MAX_QUOTE_AGE_MS)) {
       q = await fetchQuote()
       if (quoteWorsened(shown.outAmount, q.outAmount)) {
         queryClient.setQueryData(quoteKey, q)
@@ -297,7 +305,7 @@ export function TailPanel({
                   ? `Buy ${formatUsd(usd)}`
                   : `Tail ${formatUsd(usd)}`
 
-  const confirmAndGo = (shown: JupiterQuote) => {
+  const confirmAndGo = (shown: ShownQuote) => {
     // What the sheet flagged is what the user is asked about, all at once, before the wallet opens.
     const flags = mode === 'buy' ? safetyFlags(sheet) : []
     const tokenFlags = flags.length
@@ -477,7 +485,7 @@ export function TailPanel({
             disabled={!quote.data || !!block || !tradeMode}
             label={actionLabel}
             loading={tail.isPending}
-            onPress={() => quote.data && confirmAndGo(quote.data)}
+            onPress={() => quote.data && confirmAndGo({ at: quote.dataUpdatedAt, quote: quote.data })}
             size="lg"
           />
         )}
