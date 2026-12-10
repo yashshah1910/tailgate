@@ -15,7 +15,7 @@ vi.mock('react-native-mmkv', () => {
 const { claimTail, clearPendingTail, getPendingTail, releaseTailClaim, savePendingTail } =
   await import('@/features/tail/pending-tail')
 
-const record = { at: 1, lastValidBlockHeight: 10, owner: 'me', signature: '' }
+const record = { at: 1, lastValidBlockHeight: '10', owner: 'me', signature: '' }
 
 describe('claimTail', () => {
   it('lets only the first of two taps through, until it is released', () => {
