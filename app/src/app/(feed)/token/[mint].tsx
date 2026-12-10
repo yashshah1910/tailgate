@@ -1,5 +1,8 @@
-import { Loading } from '@/features/ui/components'
+import { useLocalSearchParams } from 'expo-router'
 
-export default function Screen() {
-  return <Loading />
+import { TokenScreen } from '@/features/token/token-screen'
+
+export default function Token() {
+  const { mint, crew } = useLocalSearchParams<{ mint: string; crew?: string }>()
+  return <TokenScreen crewId={crew} mint={mint} />
 }
