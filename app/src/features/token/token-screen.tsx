@@ -80,7 +80,9 @@ export function TokenScreen({
   const first = chart[0]?.close
   const weekChange = first && s.priceUsd ? (s.priceUsd / first - 1) * 100 : null
   const lastBuy = s.entries.find((e) => e.side === 'buy')
-  const premium = premiumVsEntryPct(s.priceUsd, lastBuy?.priceUsd)
+  // The level on the chart: the move the sheet was opened on, else the crew's latest buy.
+  const line = (tradeId ? s.entries.find((e) => e.id === tradeId) : undefined) ?? lastBuy
+  const premium = premiumVsEntryPct(s.priceUsd, line?.priceUsd)
   // The checks with a reading, and how many of those raised a flag; shown beside the heading.
   const checks = safetyTally(s)
   const title = typeof heading === 'function' ? heading(s) : heading
@@ -147,10 +149,10 @@ export function TokenScreen({
             chart={chart}
             entries={s.entries}
             reference={
-              lastBuy
+              line
                 ? {
-                    label: `${lastBuy.name ?? 'Their'}${lastBuy.name ? "'s" : ''} buy, ${formatPrice(lastBuy.priceUsd)}`,
-                    price: lastBuy.priceUsd,
+                    label: `${line.name ?? 'Their'}${line.name ? "'s" : ''} ${line.side === 'sell' ? 'sale' : 'buy'}, ${formatPrice(line.priceUsd)}`,
+                    price: line.priceUsd,
                   }
                 : null
             }
@@ -188,10 +190,10 @@ export function TokenScreen({
           {title}
         </SectionTitle>
         <View style={{ backgroundColor: BRAND.stock, borderRadius: 14, overflow: 'hidden' }}>
-          {lastBuy ? (
+          {line ? (
             <Row
               icon="person-outline"
-              label={`${lastBuy.name ?? shortAddress(lastBuy.wallet)}'s last buy, ${timeAgo(lastBuy.at)}, at ${formatPrice(lastBuy.priceUsd)}`}
+              label={`${line.name ?? shortAddress(line.wallet)}'s ${line === lastBuy ? 'last buy' : line.side === 'sell' ? 'sale' : 'buy'}, ${timeAgo(line.at)}, at ${formatPrice(line.priceUsd)}`}
               info
               value={
                 premium == null
@@ -261,7 +263,7 @@ export function TokenScreen({
               onPress={() => setShowChecks(true)}
               style={({ pressed }) => ({
                 borderTopColor: BRAND.rule,
-                borderTopWidth: lastBuy ? 1 : 0,
+                borderTopWidth: line ? 1 : 0,
                 opacity: pressed ? 0.7 : 1,
               })}
             >

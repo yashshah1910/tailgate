@@ -122,7 +122,8 @@ export interface TokenSheet {
   solPriceUsd: number | null
   chart: { t: number; close: number }[]
   chartRange?: '7d' | '24h'
-  entries: { wallet: string; side: string; priceUsd: number; at: number; name: string | null }[]
+  /** `id` is missing from servers older than the opened-trade line. */
+  entries: { id?: string; wallet: string; side: string; priceUsd: number; at: number; name: string | null }[]
   /** Opened on a crew buy: when the trader got out of it (half sold), else null. */
   tradeSoldAt?: number | null
   safety: {

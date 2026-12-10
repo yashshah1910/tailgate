@@ -174,7 +174,7 @@ token.get('/:mint', async (c) => {
     holders?: { count?: number; distribution_percentage?: { top_10?: string } } | null
   }
 
-  let entries: { wallet: string; side: string; priceUsd: number; at: number; name: string | null }[] = []
+  let entries: { id: string; wallet: string; side: string; priceUsd: number; at: number; name: string | null }[] = []
   let tradeSoldAt: number | null = null
   if (crewId) {
     const member = await c.env.DB.prepare(
@@ -184,14 +184,14 @@ token.get('/:mint', async (c) => {
       .first()
     if (member) {
       const rows = await c.env.DB.prepare(
-        `SELECT t.wallet, t.side, t.price_usd, t.block_ts, COALESCE(a.skr_name, m.label) AS name
+        `SELECT t.id, t.wallet, t.side, t.price_usd, t.block_ts, COALESCE(a.skr_name, m.label) AS name
          FROM trades t JOIN crew_members m ON m.wallet = t.wallet AND m.crew_id = ? AND ${liveRow('m')}
          LEFT JOIN athletes a ON a.wallet = t.wallet
          WHERE t.token_address = ? AND t.is_anomalous = 0 ORDER BY t.block_ts DESC LIMIT 50`,
       )
         .bind(crewId, mint)
-        .all<{ wallet: string; side: string; price_usd: number; block_ts: number; name: string | null }>()
-      entries = rows.results.map((r) => ({ wallet: r.wallet, side: r.side, priceUsd: r.price_usd, at: r.block_ts, name: r.name }))
+        .all<{ id: string; wallet: string; side: string; price_usd: number; block_ts: number; name: string | null }>()
+      entries = rows.results.map((r) => ({ id: r.id, wallet: r.wallet, side: r.side, priceUsd: r.price_usd, at: r.block_ts, name: r.name }))
       // Opened on a crew trade (a push, a card): whether the trader is out of that buy since, by the
       // same rule as the feed, so a buy they've left is never offered as a tail.
       const tradeId = c.req.query('trade')
