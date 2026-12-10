@@ -30,7 +30,7 @@ export function WelcomeScreen() {
   const signIn = useTailgateSignIn()
 
   return (
-    <SafeAreaView className="flex-1 bg-black">
+    <SafeAreaView style={{ backgroundColor: '#000', flex: 1 }}>
       <View className="flex-1 justify-between px-6 pb-6 pt-10">
         <View className="gap-3">
           <Text className="text-5xl font-black tracking-tight text-white">
