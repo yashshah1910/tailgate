@@ -5,6 +5,7 @@ import Animated, { FadeOut, LinearTransition, ZoomIn } from 'react-native-reanim
 
 import { type KickoffPlay, KICKOFF_PLAYS, kickoffState, parseKickoff } from '@/features/feed/kickoff-rules'
 import { BRAND } from '@/features/ui/brand'
+import { formatPct } from '@/features/ui/format'
 import { ActionButton, Display } from '@/features/ui/components'
 import Ionicons from '@/features/ui/ionicons'
 
@@ -105,6 +106,7 @@ export function Kickoff({
   onTail,
   elsewhere,
   demoCrew,
+  recentExit,
   onDismiss,
 }: {
   state: ReturnType<typeof kickoffState>
@@ -114,6 +116,8 @@ export function Kickoff({
   elsewhere?: { name: string; open: () => void }
   /** The demo crew's name, when that's what you're watching. */
   demoCrew?: string
+  /** A real round trip from the feed, to show what a Final whistle looks like; else a sample. */
+  recentExit?: RecentExit
   onDismiss: () => void
 }) {
   const router = useRouter()
@@ -148,7 +152,7 @@ export function Kickoff({
             </Text>
           </View>
         </View>
-        <WhistleSample />
+        <WhistleSample exit={recentExit} />
         <View className="flex-row">
           <ActionButton label="Done" onPress={onDismiss} size="sm" variant="secondary" />
         </View>
@@ -272,10 +276,24 @@ export function Kickoff({
  * What the Final whistle looks like, drawn small and marked as a sample: the payoff of tailing is
  * being told when they get out, and a first run shouldn't end on a sentence about it.
  */
-function WhistleSample() {
+export interface RecentExit {
+  name: string
+  symbol: string
+  pct: number
+}
+
+/**
+ * What a Final whistle looks like, on a real exit from the feed when there is one (you didn't tail
+ * it, so only their side is shown), else on a sample, labelled as one.
+ */
+function WhistleSample({ exit }: { exit?: RecentExit }) {
+  const them = exit?.pct ?? 24
+  const tone = them >= 0 ? BRAND.boardUp : BRAND.boardDown
+  const name = exit?.name ?? 'Keen Comet'
+  const symbol = exit?.symbol ?? 'BONK'
   return (
     <View
-      accessibilityLabel="Sample: Final whistle. The trader is out of the token. Them at the exit, plus 24 percent. You so far, plus 19 percent. Sell too, or keep holding."
+      accessibilityLabel={`${exit ? 'From your feed' : 'Sample'}: Final whistle. ${name} is out of ${symbol}. Them at the exit, ${formatPct(them)}.${exit ? '' : ' You so far, plus 19 percent.'} Sell too, or keep holding.`}
       accessible
       className="gap-2 rounded-xl p-3"
       style={{ backgroundColor: BRAND.board }}
@@ -287,29 +305,31 @@ function WhistleSample() {
         </Display>
         <View className="flex-1" />
         <Text className="text-xs" style={{ color: BRAND.boardDim }}>
-          Sample
+          {exit ? 'From your feed' : 'Sample'}
         </Text>
       </View>
-      <Display color={BRAND.boardText} size={20} weight="black">
-        Keen Comet is out of BONK
+      <Display color={BRAND.boardText} numberOfLines={1} size={20} weight="black">
+        {`${name} is out of ${symbol}`}
       </Display>
       <View className="flex-row items-end gap-4">
         <View>
           <Text className="text-xs" style={{ color: BRAND.boardDim }}>
             Them, at the exit
           </Text>
-          <Display color={BRAND.boardUp} size={24} weight="black">
-            +24%
+          <Display color={tone} size={24} weight="black">
+            {formatPct(them, 0)}
           </Display>
         </View>
-        <View>
-          <Text className="text-xs" style={{ color: BRAND.boardDim }}>
-            You, so far
-          </Text>
-          <Display color={BRAND.boardUp} size={24} weight="black">
-            +19%
-          </Display>
-        </View>
+        {exit ? null : (
+          <View>
+            <Text className="text-xs" style={{ color: BRAND.boardDim }}>
+              You, so far
+            </Text>
+            <Display color={BRAND.boardUp} size={24} weight="black">
+              +19%
+            </Display>
+          </View>
+        )}
         <View className="flex-1" />
         <View className="rounded-lg px-3 py-1.5" style={{ backgroundColor: BRAND.accent }}>
           <Display color={BRAND.onAccent} size={15} weight="bold">

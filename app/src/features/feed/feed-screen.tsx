@@ -20,7 +20,7 @@ import { Kickoff, KickoffPill, markKickoff, useKickoff } from '@/features/feed/k
 import { StarterScouts, useStarterScouts } from '@/features/crews/starter-scouts'
 import { ExitNews, useMyTails } from '@/features/tail/tail-report'
 import { scoutChip } from '@/features/tail/tail-rules'
-import { timeAgo } from '@/features/ui/format'
+import { displaySymbol, shortAddress, timeAgo } from '@/features/ui/format'
 import { ActionButton, DataByCoinGecko, EmptyState, ErrorState, Loading } from '@/features/ui/components'
 
 export function FeedScreen() {
@@ -99,6 +99,15 @@ export function FeedScreen() {
     })
   // The newest buy you could copy at its price now: what "Show me one" opens.
   const tailable = items.find((i) => i.athlete.wallet !== me.wallet && scoutChip(i) === 'tail')
+  // The newest trader to get out of a buy, for the guide's look at a real Final whistle.
+  const exited = items.find((i) => i.roundTrip?.pct != null || (i.side === 'buy' && i.soldPct != null))
+  const recentExit = exited
+    ? {
+        name: exited.athlete.name ?? shortAddress(exited.athlete.wallet),
+        pct: exited.roundTrip?.pct ?? exited.soldPct!,
+        symbol: displaySymbol(exited.token.symbol) ?? shortAddress(exited.token.address),
+      }
+    : undefined
   // Nothing to copy here right now: the demo crew trades all day, so the guide offers it instead.
   const demo = (crews.data ?? []).find((c) => c.isDemo && c.id !== crewId)
 
@@ -176,6 +185,7 @@ export function FeedScreen() {
                       : undefined
                   }
                   onTail={tailable ? () => openTrade(tailable, 'tail', true) : undefined}
+                  recentExit={recentExit}
                   state={kickoff}
                 />
               </View>
