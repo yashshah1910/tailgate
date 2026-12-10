@@ -14,6 +14,7 @@ import { type ComponentProps, useEffect } from 'react'
 
 import { AppProviders } from '@/features/core/data-access/app-providers'
 import { parseInviteCode, savePendingInvite } from '@/features/crews/pending-invite'
+import { usePushNotifications } from '@/features/push/use-push'
 import { SessionProvider, useSession } from '@/features/session/session-provider'
 import { WelcomeScreen } from '@/features/session/welcome-screen'
 import { BRAND } from '@/features/ui/brand'
@@ -64,6 +65,7 @@ function tab(title: string, icon: IconName, activeIcon: IconName) {
 }
 
 function AppTabs() {
+  usePushNotifications()
   return (
     <Tabs
       screenOptions={{

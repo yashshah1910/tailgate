@@ -4,10 +4,12 @@ import { useMobileWallet } from '@wallet-ui/react-native-kit'
 import Constants from 'expo-constants'
 import { useRouter } from 'expo-router'
 import type { ReactNode } from 'react'
-import { Pressable, Switch, Text, View } from 'react-native'
+import { Linking, Pressable, Switch, Text, View } from 'react-native'
 
 import { apiFetch } from '@/features/api/api-client'
 import { AthleteCardView } from '@/features/athlete/athlete-card-screen'
+import { forgetPushToken, registeredPushToken } from '@/features/push/push'
+import { usePushStatus } from '@/features/push/use-push'
 import { useRequiredSession } from '@/features/session/session-provider'
 import { BRAND } from '@/features/ui/brand'
 import { SectionTitle } from '@/features/ui/components'
@@ -15,6 +17,7 @@ import { SectionTitle } from '@/features/ui/components'
 export function MeScreen() {
   const { athlete, token, clearSession } = useRequiredSession()
   const queryClient = useQueryClient()
+  const push = usePushStatus()
   const wallet = useMobileWallet()
   const router = useRouter()
   const me = useQuery({
@@ -81,6 +84,23 @@ export function MeScreen() {
               />
             ) : null}
             <SettingRow
+              icon="notifications-outline"
+              onPress={push.data === 'denied' ? () => void Linking.openSettings() : undefined}
+              right={
+                push.data === 'denied' ? <Ionicons color={BRAND.muted} name="chevron-forward" size={18} /> : undefined
+              }
+              subtitle={
+                push.data === 'on'
+                  ? "On. You'll hear when a crewmate trades."
+                  : push.data === 'denied'
+                    ? 'Off. Tap to allow them in system settings.'
+                    : push.isLoading
+                      ? 'Checking…'
+                      : 'Not available in this build yet.'
+              }
+              title="Crew trade notifications"
+            />
+            <SettingRow
               icon="globe-outline"
               onPress={() => router.push('/me/network')}
               right={<Ionicons color={BRAND.muted} name="chevron-forward" size={18} />}
@@ -93,10 +113,13 @@ export function MeScreen() {
               onPress={async () => {
                 // Revoke the token on the server too; never let a slow network block signing out.
                 await Promise.race([
-                  apiFetch('/auth/logout', { method: 'POST', token }).catch(() => undefined),
+                  apiFetch('/auth/logout', { body: { pushToken: registeredPushToken() }, token }).catch(
+                    () => undefined,
+                  ),
                   new Promise((resolve) => setTimeout(resolve, 3000)),
                 ])
                 await wallet.disconnect().catch(() => undefined)
+                forgetPushToken()
                 queryClient.clear()
                 clearSession()
               }}
