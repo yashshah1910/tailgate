@@ -31,6 +31,7 @@ secrets/
 # Local agent tooling and private notes
 .claude/
 .agents/
+skills-lock.json
 app/skills-lock.json
 notes/
 research/
