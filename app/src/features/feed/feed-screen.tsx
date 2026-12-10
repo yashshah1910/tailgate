@@ -21,7 +21,7 @@ import { timeAgo } from '@/features/ui/format'
 import { ActionButton, DataByCoinGecko, EmptyState, ErrorState, Loading } from '@/features/ui/components'
 
 export function FeedScreen() {
-  const { token } = useRequiredSession()
+  const { token, athlete: me } = useRequiredSession()
   const router = useRouter()
   const { active, crews, setActive } = useActiveCrew()
   const starter = useStarterScouts()
@@ -155,31 +155,24 @@ export function FeedScreen() {
           })
         return (
           <FeedCard
-            // A scout or a demo wallet isn't a crewmate, so no kudos: the one thing to do with their
-            // move is copy it, while it's fresh and near their price (see scoutChip).
+            // Every buy you could copy gets the same Tail chip, a friend's included: seeing their move
+            // and following it is the whole loop. Crewmates get kudos beside it; a scout or a demo
+            // wallet isn't a crewmate, so the one thing to do with their move is copy it.
             action={
               stranger ? (
                 <ScoutChip item={item} onPress={(kind) => openTrade(kind !== 'tail')} />
-              ) : soldLater(item) ? (
-                // A crewmate's buy they've already sold: kudos still, and the news that they're out.
-                <View className="flex-row flex-wrap items-center gap-3">
-                  <KudosButton item={item} />
-                  <View accessible className="flex-row items-center gap-1">
-                    <Ionicons color={BRAND.graphite} name="exit-outline" size={14} />
-                    <Text className="text-xs font-semibold" style={{ color: BRAND.graphite }}>
-                      {soldLater(item)}
-                    </Text>
-                  </View>
-                </View>
               ) : (
-                <KudosButton item={item} />
+                <View className="flex-row flex-wrap items-center gap-3">
+                  {item.athlete.wallet !== me.wallet ? (
+                    <ScoutChip item={item} onPress={(kind) => openTrade(kind !== 'tail')} />
+                  ) : null}
+                  <KudosButton item={item} />
+                </View>
               )
             }
             item={item}
             // A buy they've since sold, or one that's run too far, opens as a plain buy: never a tail.
-            onPress={() =>
-              openTrade((item.side === 'buy' && item.soldAt != null) || (stranger && scoutChip(item) === 'moved'))
-            }
+            onPress={() => openTrade((item.side === 'buy' && item.soldAt != null) || scoutChip(item) === 'moved')}
             onPressAthlete={() =>
               router.push({ params: { wallet: item.athlete.wallet }, pathname: '/athlete/[wallet]' })
             }

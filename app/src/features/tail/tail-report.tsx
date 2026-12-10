@@ -7,7 +7,7 @@ import { useRequiredSession } from '@/features/session/session-provider'
 import { markExitDone, useExitsDone } from '@/features/tail/exits-done'
 import { EXIT_NEWS_MS, openExits, tailVerdict } from '@/features/tail/tail-rules'
 import { BRAND } from '@/features/ui/brand'
-import { Card, Display, ErrorState, SectionTitle, TokenAvatar } from '@/features/ui/components'
+import { Card, Display, ErrorState, TokenAvatar } from '@/features/ui/components'
 import { formatPct, shortAddress, timeAgo } from '@/features/ui/format'
 import Ionicons from '@/features/ui/ionicons'
 
@@ -69,79 +69,140 @@ export function TailReport() {
   if (q.error) return <ErrorState error={q.error} onRetry={() => q.refetch()} />
   if (!q.data) return null
   const { items, leaders, summary } = q.data
-  // Nothing to report yet: one quiet line, not a second empty section under the card's own.
-  if (!items.length)
-    return (
-      <Text className="px-1 text-sm leading-5" style={{ color: BRAND.graphite }}>
-        Tail a move from your feed and Tailgate scores it here against the trader&apos;s own, and tells you when they
-        sell.
-      </Text>
-    )
   const verdict = tailVerdict(summary)
   const exits = openExits(items, undefined, Infinity, done)
   const nameOf = (l: { wallet: string; name: string | null }) => l.name ?? shortAddress(l.wallet)
 
+  // Them against you over the same tails: were you as good as the people you copied?
+  const both = items.filter((t) => t.resultPct != null && t.theirResultPct != null)
+  const mean = (xs: number[]) => (xs.length ? xs.reduce((a, b) => a + b, 0) / xs.length : null)
+  const theirs = mean(both.map((t) => t.theirResultPct!))
+  const lit = (pct: number | null) => (pct == null ? BRAND.boardDim : pct >= 0 ? BRAND.boardUp : BRAND.boardDown)
+
   return (
     <View className="gap-3">
-      <SectionTitle>Did tailing pay?</SectionTitle>
-      <Card className="gap-3">
-        {verdict ? (
-          <Text className="text-base font-semibold" style={{ color: tone(summary.averagePct) }}>
-            {verdict}
-          </Text>
-        ) : null}
-        {exits.length ? (
-          <FinalWhistle
-            exit={exits[0]!}
-            more={exits.length - 1}
-            onSell={() => router.push({ params: exitParams(exits[0]!), pathname: '/me/token/[mint]' })}
-          />
-        ) : null}
-        {items.slice(0, SHOWN).map((t) => {
-          const who = nameOf(t.leader)
-          return (
-            <Pressable
-              accessibilityHint="Opens the token"
-              accessibilityLabel={`${t.side === 'buy' ? 'Bought' : 'Sold'} ${t.token.symbol ?? 'a token'} after ${who}: ${formatPct(t.resultPct)} for you, ${formatPct(t.theirResultPct)} for them`}
-              accessibilityRole="button"
-              className="flex-row items-center gap-3"
-              key={t.tradeId}
-              // A buy whose trader got out while you hold opens ready to sell too, as a tail of their sell.
-              onPress={() =>
-                router.push({
-                  params: exits.some((e) => e.token.address === t.token.address)
-                    ? exitParams(t)
-                    : { mint: t.token.address },
-                  pathname: '/me/token/[mint]',
-                })
-              }
-              style={({ pressed }) => ({ opacity: pressed ? 0.7 : 1 })}
-            >
-              <TokenAvatar
-                address={t.token.address}
-                imageUrl={t.token.imageUrl}
-                size={32}
-                symbol={t.token.symbol ?? '?'}
-              />
-              <View className="flex-1">
-                <Text className="text-sm font-semibold" numberOfLines={1} style={{ color: BRAND.ink }}>
-                  {`${t.side === 'buy' ? 'Bought' : 'Sold'} ${t.token.symbol ?? 'token'} after ${who}`}
-                </Text>
-                <Text className="text-xs" style={{ color: BRAND.graphite }}>
-                  {`${timeAgo(t.at)}${t.closed ? ', you sold' : ''}, ${t.leaderSoldAt ? 'they got out at' : "they're"} ${formatPct(t.theirResultPct)}${t.estimated ? ' (your price pending)' : ''}`}
-                </Text>
-              </View>
-              <Text className="text-base font-bold" style={{ color: tone(t.resultPct) }}>
-                {formatPct(t.resultPct)}
+      {/* The scoreboard: the one number that says whether copying your crew is working. */}
+      <View
+        accessibilityLabel={`Did tailing pay? ${verdict ?? 'No results yet'}${theirs != null ? `. The traders you copied made ${formatPct(theirs)} on the same calls.` : ''}`}
+        accessible
+        className="gap-3 rounded-2xl p-4"
+        style={{ backgroundColor: BRAND.board }}
+      >
+        <View className="flex-row items-center gap-2">
+          <View style={{ backgroundColor: BRAND.boardLamp, borderRadius: 4, height: 8, width: 8 }} />
+          <Display color={BRAND.boardLamp} size={15} weight="bold">
+            Did tailing pay?
+          </Display>
+        </View>
+        {!items.length ? (
+          // Nothing yet: the empty board, so you know what this panel will keep score of.
+          <>
+            <Display color={BRAND.boardDim} size={44} weight="black">
+              –/–
+            </Display>
+            <Text className="text-sm leading-5" style={{ color: BRAND.boardDim }}>
+              Tail a move from your feed and it&apos;s scored here against the trader&apos;s own. When they sell,
+              you&apos;re told.
+            </Text>
+          </>
+        ) : summary.scored ? (
+          <>
+            <View className="flex-row items-end gap-2">
+              <Display color={BRAND.boardText} size={56} weight="black">
+                {`${summary.paid}/${summary.scored}`}
+              </Display>
+              <Text className="pb-2 text-sm" style={{ color: BRAND.boardDim }}>
+                {`${summary.scored === 1 ? 'tail' : 'tails'} paid`}
               </Text>
-            </Pressable>
-          )
-        })}
-        <Text className="text-xs" style={{ color: BRAND.graphite }}>
-          A buy pays when the price rose by the time you sold (or since, while you hold); a sell, when it fell. Prices
-          from CoinGecko.
-        </Text>
-      </Card>
+            </View>
+            <View className="flex-row" style={{ borderColor: BRAND.boardRule, borderTopWidth: 1, paddingTop: 10 }}>
+              {(
+                [
+                  ['You, on average', summary.averagePct],
+                  ['Them, same calls', theirs],
+                ] as const
+              ).map(([label, pct], i) => (
+                <View
+                  className="flex-1"
+                  key={label}
+                  style={i ? { borderColor: BRAND.boardRule, borderLeftWidth: 1, paddingLeft: 14 } : undefined}
+                >
+                  <Text className="text-xs" style={{ color: BRAND.boardDim }}>
+                    {label}
+                  </Text>
+                  <Display color={lit(pct)} size={30} weight="black">
+                    {formatPct(pct)}
+                  </Display>
+                </View>
+              ))}
+            </View>
+          </>
+        ) : (
+          <Text className="text-sm" style={{ color: BRAND.boardDim }}>
+            Your tails are scored once CoinGecko has your price, usually within minutes.
+          </Text>
+        )}
+      </View>
+      {items.length ? (
+        <Card className="gap-3">
+          {exits.length ? (
+            <FinalWhistle
+              exit={exits[0]!}
+              more={exits.length - 1}
+              onSell={() => router.push({ params: exitParams(exits[0]!), pathname: '/me/token/[mint]' })}
+            />
+          ) : null}
+          {items.slice(0, SHOWN).map((t) => {
+            const who = nameOf(t.leader)
+            return (
+              <Pressable
+                accessibilityHint="Opens the token"
+                accessibilityLabel={`${t.side === 'buy' ? 'Bought' : 'Sold'} ${t.token.symbol ?? 'a token'} after ${who}: ${formatPct(t.resultPct)} for you, ${formatPct(t.theirResultPct)} for them`}
+                accessibilityRole="button"
+                className="flex-row items-center gap-3"
+                key={t.tradeId}
+                // A buy whose trader got out while you hold opens ready to sell too, as a tail of their sell.
+                onPress={() =>
+                  router.push({
+                    params: exits.some((e) => e.token.address === t.token.address)
+                      ? exitParams(t)
+                      : { mint: t.token.address },
+                    pathname: '/me/token/[mint]',
+                  })
+                }
+                style={({ pressed }) => ({ opacity: pressed ? 0.7 : 1 })}
+              >
+                <TokenAvatar
+                  address={t.token.address}
+                  imageUrl={t.token.imageUrl}
+                  size={32}
+                  symbol={t.token.symbol ?? '?'}
+                />
+                <View className="flex-1">
+                  <Text className="text-sm font-semibold" numberOfLines={1} style={{ color: BRAND.ink }}>
+                    {`${t.side === 'buy' ? 'Bought' : 'Sold'} ${t.token.symbol ?? 'token'} after ${who}`}
+                  </Text>
+                  <Text className="text-xs" style={{ color: BRAND.graphite }}>
+                    {`${timeAgo(t.at)}${t.closed ? ', you sold' : ''}${t.leaderSoldAt ? ", they're out" : ''}${t.estimated ? ', your price pending' : ''}`}
+                  </Text>
+                </View>
+                <View className="items-end">
+                  <Display color={tone(t.resultPct)} size={22} weight="black">
+                    {formatPct(t.resultPct)}
+                  </Display>
+                  <Text className="text-xs" style={{ color: BRAND.graphite }}>
+                    {`them ${formatPct(t.theirResultPct)}`}
+                  </Text>
+                </View>
+              </Pressable>
+            )
+          })}
+          <Text className="text-xs" style={{ color: BRAND.graphite }}>
+            A buy pays when the price rose by the time you sold (or since, while you hold); a sell, when it fell. Prices
+            from CoinGecko.
+          </Text>
+        </Card>
+      ) : null}
       {leaders.length > 1 ? (
         <Card className="gap-3">
           <Text className="text-base font-semibold" style={{ color: BRAND.ink }}>
