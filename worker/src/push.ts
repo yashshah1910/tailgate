@@ -84,6 +84,7 @@ export async function runScheduledSync(env: Env) {
   ).results.map((r) => r.wallet)
 
   let newTrades = 0
+  let failed = 0
   for (let i = 0; i < wallets.length; i += 6) {
     const batch = wallets.slice(i, i + 6)
     const results = await Promise.allSettled(
@@ -94,8 +95,10 @@ export async function runScheduledSync(env: Env) {
       }),
     )
     results.forEach((r, j) => {
-      if (r.status === 'rejected') console.error('sync failed', batch[j], String(r.reason))
+      if (r.status !== 'rejected') return
+      failed++
+      console.error('sync failed', batch[j], String(r.reason))
     })
   }
-  console.log(`cron: synced ${wallets.length} wallets, ${newTrades} new trades`)
+  console.log(`cron: ${wallets.length - failed}/${wallets.length} wallets synced, ${newTrades} new trades`)
 }
