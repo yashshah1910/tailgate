@@ -17,35 +17,44 @@ export function FeedCard({
   item,
   onPress,
   onPressAthlete,
-  footer,
+  action,
 }: {
   item: FeedEntry
   onPress: () => void
   onPressAthlete?: () => void
-  footer?: ReactNode
+  /** Shown at the top right of the post, e.g. the kudos chip. */
+  action?: ReactNode
 }) {
   const symbol = item.token.symbol ?? item.token.address.slice(0, 4)
   const sell = item.side === 'sell'
   const verb = sell ? 'Sold' : 'Bought'
   const where = dexName(item.dex)
-  const runs = item.count > 1 ? ` in ${item.count} ${sell ? 'sells' : 'buys'}` : ''
+  const runs = item.count > 1 ? ` ${item.count} times` : ''
 
   return (
     <View className="gap-3 px-4 py-4" style={{ borderBottomColor: BRAND.border, borderBottomWidth: 1 }}>
-      <Pressable className="flex-row items-center gap-3" disabled={!onPressAthlete} onPress={onPressAthlete}>
-        <AthleteAvatar name={item.athlete.name} size={AVATAR} verified={item.athlete.verified} wallet={item.athlete.wallet} />
-        <View className="flex-1 gap-0.5">
-          <View className="flex-row items-center justify-between gap-2">
+      <View className="flex-row items-center gap-3">
+        <Pressable
+          accessibilityRole="button"
+          className="flex-1 flex-row items-center gap-3"
+          disabled={!onPressAthlete}
+          onPress={onPressAthlete}
+        >
+          <AthleteAvatar
+            name={item.athlete.name}
+            size={AVATAR}
+            verified={item.athlete.verified}
+            wallet={item.athlete.wallet}
+          />
+          <View className="flex-1 gap-0.5">
             <AthleteName name={item.athlete.name} verified={false} wallet={item.athlete.wallet} />
-            <Text className="text-xs" style={{ color: BRAND.muted }}>
-              {timeAgo(item.at)}
+            <Text className="text-sm" numberOfLines={1} style={{ color: BRAND.muted }}>
+              {`${verb}${runs}${where ? ` on ${where}` : ''}, ${timeAgo(item.at)}`}
             </Text>
           </View>
-          <Text className="text-sm" numberOfLines={1} style={{ color: BRAND.muted }}>
-            {`${verb}${runs}${where ? ` on ${where}` : ''}`}
-          </Text>
-        </View>
-      </Pressable>
+        </Pressable>
+        {action}
+      </View>
 
       <Pressable
         accessibilityHint="Opens the chart and safety checks"
@@ -57,14 +66,23 @@ export function FeedCard({
           className="flex-row items-center gap-3 rounded-2xl px-3 py-3"
           style={{ backgroundColor: BRAND.card, borderColor: BRAND.border, borderWidth: 1 }}
         >
-          <TokenAvatar address={item.token.address} imageUrl={item.token.imageUrl} size={38} symbol={item.token.symbol} />
+          <TokenAvatar
+            address={item.token.address}
+            imageUrl={item.token.imageUrl}
+            size={38}
+            symbol={item.token.symbol}
+          />
           <View className="flex-1 gap-0.5">
             <Display numberOfLines={1} size={22}>
               {symbol}
             </Display>
             <Text className="text-xs" numberOfLines={1} style={{ color: BRAND.muted }}>
               {[
-                item.volumeUsd != null ? formatUsd(item.volumeUsd) : item.tokenAmount != null ? formatAmount(item.tokenAmount) : null,
+                item.volumeUsd != null
+                  ? formatUsd(item.volumeUsd)
+                  : item.tokenAmount != null
+                    ? formatAmount(item.tokenAmount)
+                    : null,
                 `at ${formatPrice(item.priceUsd)}`,
               ]
                 .filter(Boolean)
@@ -88,7 +106,6 @@ export function FeedCard({
           </Text>
         </View>
       ) : null}
-      {footer ? <View style={{ marginLeft: AVATAR + 12 }}>{footer}</View> : null}
     </View>
   )
 }

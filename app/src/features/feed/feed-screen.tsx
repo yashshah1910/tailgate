@@ -93,9 +93,11 @@ export function FeedScreen() {
       }
       renderItem={({ item }) => (
         <FeedCard
-          footer={<KudosButton item={item} />}
+          action={<KudosButton item={item} />}
           item={item}
-          onPress={() => router.push({ params: { crew: active.id, mint: item.token.address }, pathname: '/token/[mint]' })}
+          onPress={() =>
+            router.push({ params: { crew: active.id, mint: item.token.address }, pathname: '/token/[mint]' })
+          }
           onPressAthlete={() => router.push({ params: { wallet: item.athlete.wallet }, pathname: '/athlete/[wallet]' })}
         />
       )}
