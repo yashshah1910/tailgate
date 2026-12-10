@@ -30,7 +30,8 @@ kudos.post('/', async (c) => {
     throw new HTTPException(503, { message: 'Could not reach Solana. Try again.' })
   }
   const check = checkKudosTx(tx, c.var.wallet, trade.wallet, body.tradeId)
-  if (!check.ok) throw new HTTPException(400, { message: check.reason })
+  // Not indexed yet is worth retrying with the same signature (503); anything else is final (400).
+  if (!check.ok) throw new HTTPException(tx ? 400 : 503, { message: check.reason })
 
   // Only crewmates' kudos count (the public demo crew doesn't make you a crewmate), so throwaway
   // wallets can't pump a stranger's count. Practice kudos (devnet, no SKR) are kept but not counted.
