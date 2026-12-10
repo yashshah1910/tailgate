@@ -1,11 +1,26 @@
 import { Hono } from 'hono'
 import { cors } from 'hono/cors'
+import { HTTPException } from 'hono/http-exception'
+import { CoinGeckoError } from './coingecko'
 import type { Env } from './env'
+import { auth } from './routes/auth'
+import type { AppEnv } from './session'
 
-const app = new Hono<{ Bindings: Env }>()
+const app = new Hono<AppEnv>()
 
 app.use('*', cors())
 app.get('/health', (c) => c.json({ ok: true }))
+app.route('/auth', auth)
+
+app.onError((err, c) => {
+  if (err instanceof HTTPException) return c.json({ error: err.message }, err.status)
+  if (err instanceof CoinGeckoError) {
+    console.error(err.message)
+    return c.json({ error: 'Market data is unavailable right now.' }, 502)
+  }
+  console.error(err)
+  return c.json({ error: 'Something went wrong.' }, 500)
+})
 
 export default {
   fetch: app.fetch,
