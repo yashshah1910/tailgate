@@ -1,9 +1,6 @@
 import { StatusBar } from 'expo-status-bar'
 
-import { useTheme } from '@/features/shell/data-access/use-theme'
-
+/** Tailgate is dark only: light status bar icons on the navy background. */
 export function ShellUiThemeStatusBar() {
-  const { isLight } = useTheme()
-
-  return <StatusBar animated style={isLight ? 'dark' : 'light'} />
+  return <StatusBar animated style="light" />
 }

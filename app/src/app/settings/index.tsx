@@ -1,5 +1,5 @@
-import { SettingsFeatureEntry } from '@/features/settings/settings-feature-entry'
+import { NetworkScreen } from '@/features/settings/network-screen'
 
 export default function Settings() {
-  return <SettingsFeatureEntry />
+  return <NetworkScreen />
 }
