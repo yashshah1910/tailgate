@@ -2,7 +2,7 @@ import Ionicons from '@/features/ui/ionicons'
 import { Spinner } from 'heroui-native/spinner'
 import { type ReactNode, useState } from 'react'
 import { Image, Pressable, Text, type TextStyle, View } from 'react-native'
-import Svg, { Path } from 'react-native-svg'
+import Svg, { Circle, Defs, LinearGradient, Path, Stop } from 'react-native-svg'
 
 import { BRAND, FONT, JERSEYS } from '@/features/ui/brand'
 import { formatPct, shortAddress, spokenPct } from '@/features/ui/format'
@@ -155,6 +155,7 @@ export function TokenAvatar({
   size?: number
 }) {
   const [failed, setFailed] = useState(false)
+  if (address === SOL_MINT_ADDRESS || (!address && symbol === 'SOL')) return <SolMark size={size} />
   if (imageUrl && !failed)
     return (
       <Image
@@ -179,6 +180,26 @@ export function TokenAvatar({
         {(symbol ?? '?').replace(/^\$/, '').slice(0, 2).toUpperCase()}
       </Display>
     </View>
+  )
+}
+
+const SOL_MINT_ADDRESS = 'So11111111111111111111111111111111111111112'
+
+/** SOL's own mark, bundled: the most common holding shouldn't depend on a logo download. */
+function SolMark({ size }: { size: number }) {
+  return (
+    <Svg accessibilityLabel="SOL" height={size} viewBox="0 0 100 100" width={size}>
+      <Defs>
+        <LinearGradient id="sol" x1="0" x2="1" y1="1" y2="0">
+          <Stop offset="0" stopColor="#9945FF" />
+          <Stop offset="1" stopColor="#14F195" />
+        </LinearGradient>
+      </Defs>
+      <Circle cx="50" cy="50" fill="#15171D" r="50" />
+      <Path d="M33 28 H80 L69 39 H22 Z" fill="url(#sol)" />
+      <Path d="M22 45 H69 L80 56 H33 Z" fill="url(#sol)" />
+      <Path d="M33 62 H80 L69 73 H22 Z" fill="url(#sol)" />
+    </Svg>
   )
 }
 
@@ -546,14 +567,17 @@ export function EmptyState({
   title,
   body,
   children,
+  compact,
 }: {
   icon: keyof typeof Ionicons.glyphMap
   title: string
   body: string
   children?: ReactNode
+  /** Inside a screen with other content above it, rather than filling it. */
+  compact?: boolean
 }) {
   return (
-    <View className="items-center gap-3 px-8 py-16">
+    <View className="items-center gap-3 px-8" style={{ paddingVertical: compact ? 20 : 64 }}>
       <View
         className="h-16 w-16 items-center justify-center"
         style={{ backgroundColor: BRAND.accentSoft, borderRadius: 14 }}

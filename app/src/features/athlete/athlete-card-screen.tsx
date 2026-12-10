@@ -97,8 +97,15 @@ export function AthleteCardView({ wallet, footer }: { wallet: string; footer?: R
                 </Text>
                 {chip ? (
                   <View
-                    className="flex-row items-center gap-1 rounded-full px-2.5 py-0.5"
-                    style={{ backgroundColor: '#fff' }}
+                    style={{
+                      alignItems: 'center',
+                      backgroundColor: '#fff',
+                      borderRadius: 999,
+                      flexDirection: 'row',
+                      gap: 4,
+                      paddingHorizontal: 12,
+                      paddingVertical: 3,
+                    }}
                   >
                     {a.verified ? <Ionicons color={team} name="checkmark-circle" size={13} /> : null}
                     <Text className="text-xs font-bold" style={{ color: a.verified ? team : BRAND.ink }}>
@@ -130,6 +137,7 @@ export function AthleteCardView({ wallet, footer }: { wallet: string; footer?: R
 
         {quiet ? (
           <EmptyState
+            compact
             body={
               isYou
                 ? 'Swaps from this wallet show up here, and in your crews, once CoinGecko sees them on chain.'

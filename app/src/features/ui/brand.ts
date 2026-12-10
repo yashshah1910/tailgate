@@ -40,18 +40,21 @@ export const FONT = {
   displaySemi: 'BigShouldersDisplay_600SemiBold',
 } as const
 
-/** Jersey colours, picked from the wallet so each athlete keeps theirs. Dark enough for white numbers. */
+/**
+ * Jersey colours, picked from the wallet so each athlete keeps theirs. One per hue family, so two
+ * crewmates never wear near-identical blues. All dark enough for white numbers.
+ */
 export const JERSEYS = [
-  '#2D2AE0',
-  '#6A1FD1',
-  '#C2185B',
-  '#00796B',
-  '#D84315',
-  '#2E7D32',
-  '#1565C0',
-  '#8E24AA',
-  '#AD1457',
-  '#283593',
-  '#00695C',
-  '#BF360C',
+  '#2D2AE0', // royal
+  '#C62828', // crimson
+  '#1B7F3B', // forest
+  '#00838F', // teal
+  '#6A1FD1', // purple
+  '#C2410C', // burnt orange
+  '#B0136E', // magenta
+  '#1E2A5A', // navy
+  '#8A5A00', // old gold
+  '#455A64', // slate
+  '#7B1F2E', // maroon
+  '#4D6B12', // olive
 ] as const

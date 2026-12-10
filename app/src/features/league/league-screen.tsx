@@ -28,7 +28,8 @@ export function LeagueScreen() {
   const [tab, setTab] = useState<Tab>('crew')
   return (
     <View className="flex-1">
-      <View className="px-4 pb-3">
+      {/* A hard edge under the tabs, so a row scrolled up under it reads as tucked away, not cut off. */}
+      <View className="px-4 pb-3" style={{ borderBottomColor: BRAND.rule, borderBottomWidth: 1 }}>
         <Segmented
           onChange={setTab}
           options={[
@@ -176,7 +177,7 @@ function CrewTable() {
               }
               subtitle={[
                 `${r.trades} trades`,
-                r.winRate != null ? `${Math.round(r.winRate * 100)}% green` : 'no positions',
+                r.winRate != null ? `${Math.round(r.winRate * 100)}% green` : 'no positions this week',
                 r.best ? `best ${formatPct(r.best.returnPct, 0)}` : null,
               ]
                 .filter(Boolean)
