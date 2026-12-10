@@ -118,9 +118,17 @@ export async function syncMembers(
   wallets: string[],
 ) {
   // Trades first seen here are announced too; otherwise the cron would treat them as old news.
-  const work = Promise.allSettled(wallets.map(async (w) => notifyCrewmates(c.env, w, await syncWallet(c.env, w))))
+  const work = Promise.allSettled(
+    wallets.map(async (w) => {
+      const fresh = await syncWallet(c.env, w)
+      await notifyCrewmates(c.env, w, fresh)
+      return fresh.length
+    }),
+  )
   c.executionCtx.waitUntil(work)
-  await Promise.race([work, new Promise((resolve) => setTimeout(resolve, SYNC_BUDGET_MS))])
+  const done = await Promise.race([work, new Promise<null>((resolve) => setTimeout(() => resolve(null), SYNC_BUDGET_MS))])
+  // Whether anything new may have come in: still running counts as maybe.
+  return done == null || done.some((r) => r.status === 'fulfilled' && r.value > 0)
 }
 
 crews.get('/', async (c) => {

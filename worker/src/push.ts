@@ -52,6 +52,20 @@ async function sendPushes(messages: { to: string; title: string; body: string; d
 export const YOUR_TAIL_AT = `COALESCE((SELECT ys.block_ts FROM trades ys WHERE ys.tx_hash = tl.tx_signature AND ys.wallet = tl.wallet
   LIMIT 1), tl.created_at)`
 
+/**
+ * SQL for the first sale you made of a buy tail's token (`tl` on trade `t`) after tailing: your own
+ * synced sell, else a sell you tailed (its swap is verified on chain when reported). `col` picks
+ * the price or the time; null while you hold.
+ */
+export function yourExitSql(col: 'price_usd' | 'block_ts') {
+  return `COALESCE(
+    (SELECT y.${col} FROM trades y WHERE y.wallet = tl.wallet AND y.token_address = t.token_address
+       AND y.side = 'sell' AND y.block_ts > ${YOUR_TAIL_AT} ORDER BY y.block_ts LIMIT 1),
+    (SELECT ${col === 'price_usd' ? 'st.price_usd' : 'ts.created_at'} FROM tails ts JOIN trades st ON st.id = ts.trade_id
+       WHERE ts.wallet = tl.wallet AND st.token_address = t.token_address AND st.side = 'sell'
+         AND ts.created_at > tl.created_at ORDER BY ts.created_at LIMIT 1))`
+}
+
 /** How long after you tail a buy you're told when the trader sells. */
 export const EXIT_ALERT_DAYS = 30
 
@@ -74,8 +88,7 @@ export async function notifyTailers(env: Env, wallet: string, recent: Trade[]) {
        WHERE t.wallet = ? AND t.side = 'buy' AND tl.created_at > ? AND tl.exit_alerted_at IS NULL
          AND t.token_address IN (${sold.map(() => '?').join(',')})
          AND ${visibleSql('t.wallet', 'tl.wallet')}
-         AND NOT EXISTS (SELECT 1 FROM trades y WHERE y.wallet = tl.wallet AND y.token_address = t.token_address
-           AND y.side = 'sell' AND y.block_ts > ${YOUR_TAIL_AT})`,
+         AND ${yourExitSql('block_ts')} IS NULL`,
     )
       .bind(wallet, Date.now() - EXIT_ALERT_DAYS * 86_400_000, ...sold)
       .all<{ tail: string; device: string; token_address: string; name: string | null }>()

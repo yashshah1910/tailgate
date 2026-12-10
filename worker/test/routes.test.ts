@@ -868,6 +868,33 @@ describe('pushes about a scout', () => {
     expect(proTail.leaderSellId).toBe('pro-sell')
   })
 
+  it('scores a round trip at your sale: a buy tail closed by a sell tail is one result, not two', async () => {
+    await athlete('alice')
+    await env.DB.prepare(
+      "INSERT INTO crews (id, name, invite_code, created_by, created_at, is_demo) VALUES ('d', 'Open', 'DEMODM', 'x', 0, 1)",
+    ).run()
+    await env.DB.prepare("INSERT INTO crew_members (crew_id, wallet, label, joined_at) VALUES ('d', 'pro', 'The Closer', 0)").run()
+    await boughtThisWeek('pro', 'rb', [TOKEN]) // their buy at $1
+    await env.DB.prepare(
+      `INSERT INTO trades (id, wallet, block_ts, tx_hash, side, token_address, quote_address, token_amount, price_usd, volume_usd)
+       VALUES ('rs', 'pro', ?, 'hs', 'sell', ?, 'q', 100, 3, 300)`,
+    )
+      .bind(Date.now() - 20_000, TOKEN)
+      .run()
+    for (const [sig, id, at] of [
+      ['tb', 'rb', Date.now() - 50_000],
+      ['ts', 'rs', Date.now() - 10_000],
+    ] as const)
+      await env.DB.prepare('INSERT INTO tails (tx_signature, wallet, trade_id, created_at) VALUES (?, ?, ?, ?)')
+        .bind(sig, 'alice', id, at)
+        .run()
+    const report = (await call('/tails/mine', await createSession(env.DB, 'alice'))).body
+    // Price now is $2, but the round trip closed at $3: +200%, theirs too. The sell isn't scored again.
+    expect(report.items).toHaveLength(1)
+    expect(report.items[0]).toMatchObject({ closed: true, resultPct: 200, theirResultPct: 200, tradeId: 'rb', youSold: true })
+    expect(report.summary).toMatchObject({ paid: 1, scored: 1 })
+  })
+
   it('one exit push per device naming every token sold, and none for tailers who already sold', async () => {
     const { notifyCrewmates } = await import('../src/push')
     await athlete('alice')
