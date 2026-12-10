@@ -1,0 +1,192 @@
+import { ed25519 } from '@noble/curves/ed25519'
+import { getBase58Decoder } from '@solana/kit'
+import { createSignInMessage } from '@solana/wallet-standard-util'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import worker from '../src/index'
+import type { Env } from '../src/env'
+import { kudosMemo, SKR_MINT, type ParsedTx } from '../src/kudos'
+import { createSession } from '../src/session'
+import type { IssuedSignIn } from '../src/siws'
+import { createTestD1 } from './helpers/d1'
+
+// The Seeker lookups go through RPC; the tests decide what they find.
+const seeker = vi.hoisted(() => ({ mints: [] as string[], fail: false }))
+vi.mock('@solana-mobile/skr-genesis-token', () => ({
+  getSeekerGenesisTokens: async () => {
+    if (seeker.fail) throw new Error('rpc down')
+    return seeker.mints.map((mint) => ({ mint }))
+  },
+}))
+vi.mock('@solana-mobile/skr-domain', () => ({ getPrimarySkrDomain: async () => null }))
+
+let env: Env
+const ctx = { waitUntil: () => undefined, passThroughOnException: () => undefined } as unknown as ExecutionContext
+/** A well-formed transaction signature (64 bytes, base58). */
+const sig = (n: number) => getBase58Decoder().decode(new Uint8Array(64).fill(n))
+/** What getTransaction answers for the kudos tests. */
+let chainTx: ParsedTx | null = null
+
+beforeEach(() => {
+  seeker.mints = []
+  seeker.fail = false
+  chainTx = null
+  env = {
+    DB: createTestD1(),
+    COINGECKO_API_KEY: 'test',
+    COINGECKO_PLAN: 'demo',
+    SOLANA_RPC_URL: 'https://rpc.test',
+    SIWS_DOMAIN: 'tailgate.test',
+  } as unknown as Env
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const body = typeof init?.body === 'string' ? init.body : input instanceof Request ? await input.clone().text() : ''
+      if (body.includes('"getTransaction"')) {
+        const { id } = JSON.parse(body)
+        return Response.json({ jsonrpc: '2.0', id, result: chainTx })
+      }
+      return Response.json({ data: [], meta: { next_cursor: null } })
+    }),
+  )
+})
+afterEach(() => vi.unstubAllGlobals())
+
+async function call(path: string, token?: string, body?: unknown) {
+  const headers = new Headers({ 'content-type': 'application/json' })
+  if (token) headers.set('authorization', `Bearer ${token}`)
+  const res = await worker.fetch(
+    new Request(`https://api.test${path}`, { method: 'POST', headers, body: JSON.stringify(body ?? {}) }),
+    env,
+    ctx,
+  )
+  return { status: res.status, body: (await res.json()) as any }
+}
+
+function newWallet() {
+  const secret = ed25519.utils.randomPrivateKey()
+  return { secret, address: getBase58Decoder().decode(ed25519.getPublicKey(secret)) }
+}
+
+async function signIn(w = newWallet()) {
+  const issued = (await call('/auth/nonce')).body as IssuedSignIn
+  const signedMessage = createSignInMessage({ ...issued, address: w.address })
+  const proof = {
+    address: w.address,
+    nonce: issued.nonce,
+    signature: [...ed25519.sign(signedMessage, w.secret)],
+    signedMessage: [...signedMessage],
+  }
+  return { proof, res: await call('/auth/verify', undefined, proof), wallet: w }
+}
+
+describe('sign in with Solana', () => {
+  it('signs in a Seeker owner as a verified athlete', async () => {
+    seeker.mints = ['sgt-mint-1']
+    const { res, wallet } = await signIn()
+    expect(res.status).toBe(200)
+    expect(res.body.athlete).toMatchObject({ wallet: wallet.address, sgtMint: 'sgt-mint-1', verified: true })
+    const me = await worker.fetch(
+      new Request('https://api.test/athletes/me', { headers: { authorization: `Bearer ${res.body.token}` } }),
+      env,
+      ctx,
+    )
+    expect(((await me.json()) as any).verified).toBe(true)
+  })
+
+  it('signs in a wallet without a Seeker as a guest', async () => {
+    const { res } = await signIn()
+    expect(res.body.athlete.verified).toBe(false)
+  })
+
+  it('never accepts the same signed proof twice', async () => {
+    const { proof } = await signIn()
+    expect((await call('/auth/verify', undefined, proof)).status).toBe(400)
+  })
+
+  it('moves a Seeker to the wallet that proved it most recently', async () => {
+    seeker.mints = ['sgt-shared']
+    const first = await signIn()
+    await signIn()
+    const row = await env.DB.prepare('SELECT sgt_mint FROM athletes WHERE wallet = ?').bind(first.wallet.address).first<any>()
+    expect(row.sgt_mint).toBeNull()
+  })
+
+  it("answers 503 when Solana can't be reached, rather than calling the user a guest", async () => {
+    seeker.fail = true
+    const { res } = await signIn()
+    expect(res.status).toBe(503)
+  })
+})
+
+describe('kudos', () => {
+  async function setup() {
+    const now = Date.now()
+    for (const w of ['alice', 'bob'])
+      await env.DB.prepare('INSERT INTO athletes (wallet, created_at) VALUES (?, ?)').bind(w, now).run()
+    await env.DB.prepare("INSERT INTO crews (id, name, invite_code, created_by, created_at) VALUES ('c', 'c', 'CCCCCC', 'alice', ?)")
+      .bind(now)
+      .run()
+    for (const w of ['alice', 'bob'])
+      await env.DB.prepare("INSERT INTO crew_members (crew_id, wallet, joined_at) VALUES ('c', ?, ?)").bind(w, now).run()
+    await env.DB.prepare(
+      `INSERT INTO trades (id, wallet, block_ts, tx_hash, side, token_address, quote_address, token_amount, price_usd, volume_usd)
+       VALUES ('t1', 'bob', ?, 'sig', 'buy', 'Tok', 'So11111111111111111111111111111111111111112', 1, 1, 1)`,
+    )
+      .bind(now)
+      .run()
+    return createSession(env.DB, 'alice')
+  }
+
+  function skrKudos(): ParsedTx {
+    return {
+      meta: { err: null, postTokenBalances: [{ accountIndex: 2, mint: SKR_MINT, owner: 'bob' }] },
+      transaction: {
+        message: {
+          accountKeys: [
+            { pubkey: 'alice', signer: true },
+            { pubkey: 'bob', signer: false },
+            { pubkey: 'bobAta', signer: false },
+          ],
+          instructions: [
+            { program: 'spl-memo', parsed: kudosMemo('t1') },
+            {
+              program: 'spl-token',
+              parsed: {
+                type: 'transferChecked',
+                info: { mint: SKR_MINT, authority: 'alice', destination: 'bobAta', tokenAmount: { amount: '1000000' } },
+              },
+            },
+          ],
+        },
+      },
+    }
+  }
+
+  it("counts a crewmate's verified SKR kudos once", async () => {
+    const token = await setup()
+    chainTx = skrKudos()
+    const first = await call('/kudos', token, { tradeId: 't1', signature: sig(1), cluster: 'mainnet' })
+    expect(first.body.error).toBeUndefined()
+    expect(first.body).toMatchObject({ ok: true, skr: true, counted: true, kudos: 1 })
+    const again = await call('/kudos', token, { tradeId: 't1', signature: sig(2), cluster: 'mainnet' })
+    expect(again.status).toBe(409)
+  })
+
+  it('keeps devnet practice kudos without counting them', async () => {
+    const token = await setup()
+    chainTx = skrKudos()
+    const res = await call('/kudos', token, { tradeId: 't1', signature: sig(1), cluster: 'devnet' })
+    expect(res.body).toMatchObject({ ok: true, counted: false, kudos: 0 })
+  })
+
+  it('refuses a malformed signature for good instead of asking for a retry', async () => {
+    const token = await setup()
+    expect((await call('/kudos', token, { tradeId: 't1', signature: 'nope', cluster: 'mainnet' })).status).toBe(400)
+  })
+
+  it('asks the app to retry while the transaction is not indexed yet', async () => {
+    const token = await setup()
+    const res = await call('/kudos', token, { tradeId: 't1', signature: sig(1), cluster: 'mainnet' })
+    expect(res.status).toBe(503)
+  })
+})
