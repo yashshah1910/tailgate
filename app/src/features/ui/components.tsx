@@ -7,6 +7,12 @@ import { Image, Text, View } from 'react-native'
 import { BRAND } from '@/features/ui/brand'
 import { formatPct, shortAddress } from '@/features/ui/format'
 
+/**
+ * GeckoTerminal's image CDN answers 403 to Android's default okhttp user agent,
+ * so token logos never loaded. Any other agent string is let through.
+ */
+const IMAGE_HEADERS = { 'User-Agent': 'Tailgate/1.0 (Android)' }
+
 export function Card({ children, className = '' }: { children: ReactNode; className?: string }) {
   return (
     <View
@@ -32,7 +38,7 @@ export function TokenAvatar({
     return (
       <Image
         onError={() => setFailed(true)}
-        source={{ uri: imageUrl }}
+        source={{ headers: IMAGE_HEADERS, uri: imageUrl }}
         style={{ backgroundColor: BRAND.border, borderRadius: size / 2, height: size, width: size }}
       />
     )
