@@ -140,22 +140,32 @@ const IDS_PER_QUERY = 90
 
 /**
  * Each buy's exit by the rule above, keyed by buy id; buys still held are absent. Kept on the buy
- * once worked out (a trigger forgets it when a trade in that token comes in: migration 0015), so a feed page reads its buys, not their traders' histories.
+ * once worked out, so a feed page reads its buys, not their traders' histories. A trigger forgets
+ * it when a trade in that token comes in (migration 0015).
  */
 export async function exitsOf(db: D1Database, buys: BuyRef[]) {
   const out = new Map<string, Exit>()
   if (!buys.length) return out
   const stored = new Map<string, { exit_known: number; exit_id: string | null; exit_at: number | null; exit_price: number | null }>()
   const ids = [...new Set(buys.map((b) => b.id))]
-  for (let i = 0; i < ids.length; i += IDS_PER_QUERY) {
-    const chunk = ids.slice(i, i + IDS_PER_QUERY)
-    const rows = (
-      await db
-        .prepare(`SELECT id, exit_known, exit_id, exit_at, exit_price FROM trades WHERE id IN (${chunk.map(() => '?').join(',')})`)
-        .bind(...chunk)
-        .all<{ id: string; exit_known: number; exit_id: string | null; exit_at: number | null; exit_price: number | null }>()
-    ).results
-    for (const r of rows) stored.set(r.id, r)
+  // Without migration 0015's columns (a worker deployed ahead of it), every exit is worked out
+  // from the ledger and nothing is kept: slower, never wrong, and the feed stays up.
+  let canKeep = true
+  try {
+    for (let i = 0; i < ids.length; i += IDS_PER_QUERY) {
+      const chunk = ids.slice(i, i + IDS_PER_QUERY)
+      const rows = (
+        await db
+          .prepare(`SELECT id, exit_known, exit_id, exit_at, exit_price FROM trades WHERE id IN (${chunk.map(() => '?').join(',')})`)
+          .bind(...chunk)
+          .all<{ id: string; exit_known: number; exit_id: string | null; exit_at: number | null; exit_price: number | null }>()
+      ).results
+      for (const r of rows) stored.set(r.id, r)
+    }
+  } catch (err) {
+    if (!/no such column/i.test(String(err))) throw err
+    stored.clear()
+    canKeep = false
   }
   const todo: BuyRef[] = []
   for (const b of buys) {
@@ -167,26 +177,26 @@ export async function exitsOf(db: D1Database, buys: BuyRef[]) {
 
   const pairs = [...new Map(todo.map((b) => [`${b.wallet}|${b.token_address}`, b])).values()]
   const ledgers = new Map<string, LedgerRow[]>()
-  // The newest row read per pair: a write-back is skipped if the pair has gained one since.
-  const lastRow = new Map<string, number>()
+  // The table's newest row before the ledgers are read: a write-back is skipped if its pair has
+  // gained a row since. Rowids only grow, so the check reads just the rows added since then.
+  const before = canKeep ? ((await db.prepare('SELECT MAX(rowid) AS m FROM trades').first<{ m: number | null }>())?.m ?? 0) : 0
   for (let i = 0; i < pairs.length; i += PAIRS_PER_QUERY) {
     const chunk = pairs.slice(i, i + PAIRS_PER_QUERY)
     const rows = (
       await db
         .prepare(
-          `SELECT rowid AS rid, id, wallet, token_address, side, block_ts, token_amount, volume_usd FROM trades
+          `SELECT id, wallet, token_address, side, block_ts, token_amount, volume_usd FROM trades
            WHERE ${chunk.map(() => '(wallet = ? AND token_address = ?)').join(' OR ')}
            ORDER BY block_ts, id`,
         )
         .bind(...chunk.flatMap((b) => [b.wallet, b.token_address]))
-        .all<LedgerRow & { rid: number; wallet: string; token_address: string }>()
+        .all<LedgerRow & { wallet: string; token_address: string }>()
     ).results
     for (const r of rows) {
       const key = `${r.wallet}|${r.token_address}`
       const list = ledgers.get(key)
       if (list) list.push(r)
       else ledgers.set(key, [r])
-      lastRow.set(key, Math.max(lastRow.get(key) ?? 0, r.rid))
     }
   }
   const remember: D1PreparedStatement[] = []
@@ -194,16 +204,17 @@ export async function exitsOf(db: D1Database, buys: BuyRef[]) {
     const key = `${b.wallet}|${b.token_address}`
     const exit = exitFromLedger(ledgers.get(key) ?? [], b.block_ts)
     if (exit) out.set(b.id, exit)
+    if (!canKeep) continue
     remember.push(
       db
         .prepare(
           `UPDATE trades SET exit_known = 1, exit_id = ?, exit_at = ?, exit_price = ?
-           WHERE id = ? AND NOT EXISTS (SELECT 1 FROM trades x WHERE x.wallet = ? AND x.token_address = ? AND x.rowid > ?)`,
+           WHERE id = ? AND NOT EXISTS (SELECT 1 FROM trades x WHERE x.rowid > ? AND +x.wallet = ? AND +x.token_address = ?)`,
         )
-        .bind(exit?.id ?? null, exit?.at ?? null, exit?.avgPriceUsd ?? null, b.id, b.wallet, b.token_address, lastRow.get(key) ?? 0),
+        .bind(exit?.id ?? null, exit?.at ?? null, exit?.avgPriceUsd ?? null, b.id, before, b.wallet, b.token_address),
     )
   }
   // Keeping them is a saving, not a must: a failed write is worked out again next time.
-  await db.batch(remember).catch(() => undefined)
+  if (remember.length) await db.batch(remember).catch(() => undefined)
   return out
 }

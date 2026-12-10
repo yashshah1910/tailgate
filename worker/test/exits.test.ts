@@ -120,4 +120,22 @@ describe('exitsOf', () => {
     await add('b2', 4_000, 'buy', 50)
     expect(await known()).toEqual({ exit_id: 's2', exit_known: 1 })
   })
+
+  it('still works out exits on a database without the stored-exit columns', async () => {
+    const db = createTestD1()
+    await db.prepare('DROP TRIGGER trades_forget_exits').run()
+    for (const col of ['exit_known', 'exit_id', 'exit_at', 'exit_price']) await db.prepare(`ALTER TABLE trades DROP COLUMN ${col}`).run()
+    for (const [id, ts, side, amt] of [
+      ['b', 1_000, 'buy', 10],
+      ['s', 2_000, 'sell', 6],
+    ] as const)
+      await db
+        .prepare(
+          `INSERT INTO trades (id, wallet, block_ts, tx_hash, side, token_address, quote_address, token_amount, price_usd, volume_usd)
+           VALUES (?, ?, ?, ?, ?, ?, 'So11111111111111111111111111111111111111112', ?, 1, ?)`,
+        )
+        .bind(id, W, ts, `tx-${id}`, side, T, amt, amt)
+        .run()
+    expect((await exitsOf(db, [{ block_ts: 1_000, id: 'b', token_address: T, wallet: W }])).get('b')?.id).toBe('s')
+  })
 })
