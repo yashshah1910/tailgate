@@ -44,7 +44,7 @@ export function AthleteCardView({
   footer?: ReactNode
   /** The crew a Scout tap on this card goes into: the one whose suggestions led here. */
   scoutInto?: string
-  /** The nickname a suggestion carries, e.g. "TWO buyer 5pHe". */
+  /** The nickname a suggestion carries, e.g. "Quiet Falcon". */
   scoutLabel?: string
 }) {
   const { token, athlete } = useRequiredSession()

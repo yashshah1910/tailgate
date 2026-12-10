@@ -28,7 +28,8 @@ describe('pickIdeas', () => {
       new Set(),
     )
     expect(ideas.map((i) => i.wallet)).toEqual(['whale111', 'mid11111', 'fish1111'])
-    expect(ideas[0]).toMatchObject({ label: 'TWO buyer whal', reason: 'Net bought $12,000 of TWO today' })
+    expect(ideas[0]).toMatchObject({ reason: 'Net bought $12,000 of TWO today' })
+    expect(ideas[0]!.label).toMatch(/^[A-Z][a-z]+ [A-Z][a-z]+$/)
     expect(ideas[1]!.netUsd).toBe(7000)
   })
 
@@ -111,6 +112,13 @@ describe('track records', () => {
     // One lucky exit out, router (225k tokens) out, banked wins under bigger paper losses out.
     expect(ranked.map((i) => i.label)).toEqual(['Whale bbbb', 'Shark aaaa'])
     const plain = rankByRecord(ideas, [undefined, undefined, undefined, undefined, undefined])
-    expect(plain.map((i) => i.label)).toEqual(['TWO buyer aaaa', 'TWO buyer bbbb', 'TWO buyer cccc', 'TWO buyer dddd', 'TWO buyer eeee'])
+    // Memorable handles, and no two share jersey initials.
+    const initials = plain.map((i) =>
+      i.label
+        .split(' ')
+        .map((w) => w[0])
+        .join(''),
+    )
+    expect(new Set(initials).size).toBe(plain.length)
   })
 })

@@ -20,7 +20,7 @@ export interface TrackRecord {
 
 export interface ScoutIdea {
   wallet: string
-  /** A nickname to scout them under, e.g. "TWO buyer 5xzD". */
+  /** A nickname to scout them under, e.g. "Quiet Falcon": the token they bought is in `reason`. */
   label: string
   /** Why they're suggested, in a line. */
   reason: string
@@ -74,15 +74,77 @@ export function pickIdeas(
       if ((best.get(wallet)?.netUsd ?? 0) >= w.net) continue
       best.set(wallet, {
         wallet,
-        // The wallet's first letters keep two buyers of the same token apart in the feed.
-        label: `${symbol.slice(0, 12)} buyer ${wallet.slice(0, 4)}`,
+        label: '',
         reason: `Net bought ${dollars(w.net)} of ${symbol} today`,
         netUsd: w.net,
         record: null,
       })
     }
   }
-  return [...best.values()].sort((a, b) => b.netUsd - a.netUsd).slice(0, limit)
+  const picked = [...best.values()].sort((a, b) => b.netUsd - a.netUsd).slice(0, limit)
+  // A handle a person remembers, with jersey initials no other suggestion shares.
+  const taken = new Set<string>()
+  for (const idea of picked) idea.label = scoutHandle(idea.wallet, taken)
+  return picked
+}
+
+// Every adjective and every noun starts with its own letter, so each handle's initials
+// (what its jersey shows) tell it apart from the rest.
+const ADJECTIVES = [
+  'Bold',
+  'Cool',
+  'Dawn',
+  'Early',
+  'Fast',
+  'Gold',
+  'Hot',
+  'Iron',
+  'Jade',
+  'Keen',
+  'Lucky',
+  'Night',
+  'Quiet',
+  'Red',
+  'Steady',
+  'True',
+]
+const NOUNS = [
+  'Anchor',
+  'Bishop',
+  'Comet',
+  'Drifter',
+  'Eagle',
+  'Falcon',
+  'Gambit',
+  'Hunter',
+  'Lynx',
+  'Maverick',
+  'Nomad',
+  'Otter',
+  'Pilot',
+  'Raven',
+  'Striker',
+  'Whale',
+]
+
+/**
+ * "Quiet Falcon": a scouting handle from the wallet's address, the same every time, skipping
+ * any whose initials are in `taken` (and adding its own).
+ */
+export function scoutHandle(wallet: string, taken = new Set<string>()) {
+  let h = 2166136261
+  for (const c of wallet) h = Math.imul(h ^ c.charCodeAt(0), 16777619) >>> 0
+  const combos = ADJECTIVES.length * NOUNS.length
+  for (let i = 0; i < combos; i++) {
+    const n = (h + i * 17) % combos
+    const adjective = ADJECTIVES[n % ADJECTIVES.length]!
+    const noun = NOUNS[Math.floor(n / ADJECTIVES.length)]!
+    const initials = adjective[0]! + noun[0]!
+    if (taken.has(initials)) continue
+    taken.add(initials)
+    return `${adjective} ${noun}`
+  }
+  return `Scout ${wallet.slice(0, 4)}`
 }
 
 /** Realized profit and hit rate over the tokens a wallet has sold. Null when it has sold nothing. */
