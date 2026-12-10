@@ -1,5 +1,5 @@
-import { Loading } from '@/features/ui/components'
+import { FeedScreen } from '@/features/feed/feed-screen'
 
-export default function Screen() {
-  return <Loading />
+export default function Feed() {
+  return <FeedScreen />
 }
