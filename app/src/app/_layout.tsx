@@ -12,6 +12,7 @@ import { Tabs } from 'expo-router/js-tabs'
 import * as SplashScreen from 'expo-splash-screen'
 import { type ComponentProps, useEffect } from 'react'
 
+import { PrivacyPrompt } from '@/features/athlete/privacy-prompt'
 import { AppProviders } from '@/features/core/data-access/app-providers'
 import { parseInviteCode, savePendingInvite } from '@/features/crews/pending-invite'
 import { usePushNotifications } from '@/features/push/use-push'
@@ -67,21 +68,24 @@ function tab(title: string, icon: IconName, activeIcon: IconName) {
 function AppTabs() {
   usePushNotifications()
   return (
-    <Tabs
-      screenOptions={{
-        headerShown: false,
-        sceneStyle: { backgroundColor: BRAND.ground },
-        tabBarActiveTintColor: BRAND.accent,
-        tabBarHideOnKeyboard: true,
-        tabBarInactiveTintColor: BRAND.graphite,
-        tabBarLabelStyle: { fontSize: 11, fontWeight: '600' },
-        tabBarStyle: { backgroundColor: BRAND.ground, borderTopColor: BRAND.rule },
-      }}
-    >
-      <Tabs.Screen name="(feed)" options={tab('Feed', 'pulse-outline', 'pulse')} />
-      <Tabs.Screen name="league" options={tab('League', 'trophy-outline', 'trophy')} />
-      <Tabs.Screen name="crews" options={tab('Crews', 'people-outline', 'people')} />
-      <Tabs.Screen name="me" options={tab('Me', 'person-circle-outline', 'person-circle')} />
-    </Tabs>
+    <>
+      <PrivacyPrompt />
+      <Tabs
+        screenOptions={{
+          headerShown: false,
+          sceneStyle: { backgroundColor: BRAND.ground },
+          tabBarActiveTintColor: BRAND.accent,
+          tabBarHideOnKeyboard: true,
+          tabBarInactiveTintColor: BRAND.graphite,
+          tabBarLabelStyle: { fontSize: 11, fontWeight: '600' },
+          tabBarStyle: { backgroundColor: BRAND.ground, borderTopColor: BRAND.rule },
+        }}
+      >
+        <Tabs.Screen name="(feed)" options={tab('Feed', 'pulse-outline', 'pulse')} />
+        <Tabs.Screen name="league" options={tab('League', 'trophy-outline', 'trophy')} />
+        <Tabs.Screen name="crews" options={tab('Crews', 'people-outline', 'people')} />
+        <Tabs.Screen name="me" options={tab('Me', 'person-circle-outline', 'person-circle')} />
+      </Tabs>
+    </>
   )
 }

@@ -27,9 +27,9 @@ export function FeedCard({
 }) {
   const symbol = item.token.symbol ?? item.token.address.slice(0, 4)
   const sell = item.side === 'sell'
-  const verb = sell ? 'Sold' : 'Bought'
   const where = dexName(item.dex)
-  const runs = item.count > 1 ? ` ${item.count} times` : ''
+  // "3 buys" rather than "Bought 3 times", so the time still fits on one line.
+  const verb = item.count > 1 ? `${item.count} ${sell ? 'sells' : 'buys'}` : sell ? 'Sold' : 'Bought'
 
   const amount =
     item.volumeUsd != null
@@ -68,7 +68,7 @@ export function FeedCard({
       >
         <Pressable
           accessibilityHint={onPressAthlete ? 'Opens their athlete card' : undefined}
-          accessibilityLabel={`${item.athlete.name ?? shortAddress(item.athlete.wallet)}${item.athlete.verified ? ', Seeker verified' : ''}. ${verb}${runs}${where ? ` on ${where}` : ''}, ${timeAgo(item.at)}`}
+          accessibilityLabel={`${item.athlete.name ?? shortAddress(item.athlete.wallet)}${item.athlete.verified ? ', Seeker verified' : ''}. ${verb}${where ? ` on ${where}` : ''}, ${timeAgo(item.at)}`}
           accessibilityRole="button"
           disabled={!onPressAthlete}
           style={{ alignItems: 'center', flexDirection: 'row', gap: 10 }}
@@ -83,7 +83,7 @@ export function FeedCard({
           <View className="flex-1">
             <AthleteName name={item.athlete.name} verified={false} wallet={item.athlete.wallet} />
             <Text className="text-xs" numberOfLines={2} style={{ color: BRAND.graphite }}>
-              {`${verb}${runs}${where ? ` on ${where}` : ''}, ${timeAgo(item.at)}`}
+              {`${verb}${where ? ` on ${where}` : ''}, ${timeAgo(item.at)}`}
             </Text>
           </View>
         </Pressable>
