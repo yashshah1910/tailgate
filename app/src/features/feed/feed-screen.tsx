@@ -10,6 +10,7 @@ import { CrewPicker } from '@/features/crews/crew-picker'
 import { useActiveCrew } from '@/features/crews/use-crews'
 import { FeedCard } from '@/features/feed/feed-card'
 import { foldStreaks, groupFeed } from '@/features/feed/group'
+import { readSnapshot, writeSnapshot } from '@/features/api/snapshot'
 import Animated, { FadeInUp, FadeOutUp } from 'react-native-reanimated'
 import { KudosButton } from '@/features/kudos/kudos-button'
 import { useRequiredSession } from '@/features/session/session-provider'
@@ -28,6 +29,7 @@ export function FeedScreen() {
   const { active, crews, setActive } = useActiveCrew()
   const starter = useStarterScouts()
 
+  const feedKey = `feed:${me.wallet}:${active?.id}`
   const feed = useInfiniteQuery({
     enabled: !!active,
     getNextPageParam: (last: { items: FeedItem[] }) => {
@@ -38,11 +40,20 @@ export function FeedScreen() {
     initialPageParam: undefined as string | undefined,
     // Background refetches reload every loaded page, so keep at most five.
     maxPages: 5,
-    queryFn: ({ pageParam }) =>
-      apiFetch<{ items: FeedItem[] }>(
+    // The last first page this wallet saw of this crew, until a fresh one comes (see snapshot).
+    initialData: () => {
+      const snap = readSnapshot<{ items: FeedItem[] }>(feedKey)
+      return snap ? { pageParams: [undefined], pages: [snap.data] } : undefined
+    },
+    initialDataUpdatedAt: () => readSnapshot(feedKey)?.at,
+    queryFn: async ({ pageParam }) => {
+      const page = await apiFetch<{ items: FeedItem[] }>(
         `/crews/${active!.id}/feed${pageParam ? `?before=${encodeURIComponent(pageParam)}` : ''}`,
         { token },
-      ),
+      )
+      if (!pageParam) writeSnapshot(feedKey, page)
+      return page
+    },
     queryKey: ['feed', active?.id, token],
     refetchInterval: 60_000,
   })
@@ -89,7 +100,7 @@ export function FeedScreen() {
   const demo = (crews.data ?? []).find((c) => c.isDemo && c.id !== crewId)
 
   if (crews.isLoading) return <Loading />
-  if (crews.error) return <ErrorState error={crews.error} onRetry={() => crews.refetch()} />
+  if (crews.error && !crews.data) return <ErrorState error={crews.error} onRetry={() => crews.refetch()} />
   if (!active) {
     return (
       <EmptyState
@@ -122,6 +133,25 @@ export function FeedScreen() {
         ListHeaderComponent={
           <View>
             <CrewPicker activeId={active.id} crews={crews.data ?? []} onChange={setActive} />
+            {/* Showing what was saved last time, the server not answering: say so, and how old. */}
+            {(feed.error || crews.error) && items.length ? (
+              <Pressable
+                accessibilityHint="Tries to refresh the feed"
+                accessibilityLiveRegion="polite"
+                accessibilityRole="button"
+                className="mx-3 mb-3 flex-row items-center gap-2 rounded-xl px-3 py-2"
+                onPress={() => {
+                  void crews.refetch()
+                  void feed.refetch()
+                }}
+                style={{ backgroundColor: BRAND.warnSoft }}
+              >
+                <Ionicons color={BRAND.warn} name="cloud-offline-outline" size={16} />
+                <Text className="flex-1 text-sm" style={{ color: BRAND.ink }}>
+                  {`Couldn't refresh. Last updated ${timeAgo(feed.dataUpdatedAt)}. Tap to retry.`}
+                </Text>
+              </Pressable>
+            ) : null}
             {/* A trader you tailed has sold and you still hold: the most useful news there is. */}
             <ExitNews />
             {/* No crew of your own yet: offer a feed of your own picks instead of the demo banner. */}

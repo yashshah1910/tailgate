@@ -2,6 +2,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useState, t
 import * as SecureStore from 'expo-secure-store'
 import { createMMKV } from 'react-native-mmkv'
 
+import { clearSnapshots } from '@/features/api/snapshot'
 import { setUnauthorizedHandler } from '@/features/api/api-client'
 import type { Athlete } from '@/features/api/api-types'
 
@@ -50,6 +51,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
 
   const clearSession = useCallback(() => {
     void SecureStore.deleteItemAsync(KEY)
+    clearSnapshots()
     setState(null)
   }, [])
 
