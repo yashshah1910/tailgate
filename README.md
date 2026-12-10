@@ -8,8 +8,17 @@ Built for the Seeker Mobile Apps track of _Long Tail: a CoinGecko API Hackathon 
 
 Friends who trade together live in group chats full of PnL screenshots. Screenshots get edited, losing trades disappear, side wallets fake a track record, and copying a friend's move starts with "what's the CA?" and ends with guessing the slippage.
 
+## Try it in three minutes
+
+1. **Connect and sign** with your Seeker wallet (Mobile Wallet Adapter, one prompt). No crew yet? The Feed opens on _Open Market_, a demo crew of public wallets making real trades.
+2. **Tail a fresh buy**: tap _Tail this buy_ on a demo trader's card, check the safety strip, review the Jupiter quote and sign. Buys that ran 30% past their price, or that the trader already got out of, say so instead of offering a tail.
+3. **See it scored on Me** under _Did tailing pay?_: your result against the trader's own, and your record copying each trader.
+4. **Get told when they're out.** When that trader sells at least half, you get a push and a red banner on the Feed: _The Closer sold SCAT_. Tap it to sell too (scored as a tail of their sell) or _Keep holding_.
+
 ## What Tailgate does
 
+- **Did tailing pay?** Every copy you make is scored: a round trip at your own sale, an open position at CoinGecko's live price, always next to the trader's own result. Each trader you've copied gets a record ("You've tailed them 4 times: 3 paid, +11% on average"), on Me and on their card. Copying becomes a choice with a track record, not a reflex.
+- **Told when they're out.** A trader is out of a buy once they've sold at least half of everything they bought since; a trim isn't an exit. Then whoever tailed that buy gets one push (per tail, however many chunks they sell in) and an in-app banner that works without push. Buys already exited show "They sold 5 min later" and the trader's round trip instead of a Tail button.
 - **Automatic feed.** Every swap your crewmates make on Solana appears in the crew feed within minutes, priced by CoinGecko. Nobody posts anything, so nobody can pick only their wins.
 - **Scouts: useful on day one, alone.** Follow any Solana wallet or `.skr` name you rate, no invite needed, or a verified athlete straight from the Seeker League. Their swaps land in your feed and weekly table like a crewmate's, so you can tail them before a single friend joins. The form suggests winning traders buying today's trending tokens: net buyers from CoinGecko's pool trades, kept only if their wallet PnL shows realized profit. Tap one to see their card (profit, best and worst calls, holdings) before you scout them. Someone with no crew yet sees the top three on the Feed itself: one tap scouts all three into a crew of their own, and the feed fills with their real trades. A crew scouts up to 10 wallets. Scouted Seekers on the public board show in percentages only. Other Tailgate athletes can't be followed: a scout row for one stays on the roster but never shows their trades, notes, name or badge, and looks like any public wallet that hasn't traded, so scouting can't be used to find out who uses Tailgate.
 - **One Seeker, one athlete.** Sign-in checks the wallet for a Seeker Genesis Token on the server. The token's mint is the athlete's identity, so the Seeker League can't be farmed with side wallets. Wallets without one join crews as guests.

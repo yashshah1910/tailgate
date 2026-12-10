@@ -7,7 +7,7 @@ import { TokenScreen } from '@/features/token/token-screen'
 
 /** The token screen as a route: shared by the feed and Me stacks. */
 export function TokenRoute() {
-  const { mint, crew, side, trade, at, moved, price, wallet, exit } = useLocalSearchParams<{
+  const { mint, crew, side, trade, at, moved, price, exit } = useLocalSearchParams<{
     mint: string
     crew?: string
     side?: string
@@ -18,8 +18,6 @@ export function TokenRoute() {
     moved?: string
     /** Their price, when opened from a push: the chase rule is checked against the sheet's price. */
     price?: string
-    /** Whose trade, when opened from a push: a buy they've since sold opens as a plain buy. */
-    wallet?: string
     /** Opened from a trader's exit you're holding through: the screen reads as a sale. */
     exit?: string
   }>()
@@ -28,18 +26,26 @@ export function TokenRoute() {
   const following = (sheet: TokenSheet) =>
     candidate &&
     !tooFarToCopy(Number(price), sheet.priceUsd) &&
-    !(
-      side !== 'sell' &&
-      wallet &&
-      sheet.entries.some((e) => e.wallet === wallet && e.side === 'sell' && e.at > Number(at))
-    )
+    // A buy the trader is out of (half sold, as the feed counts it) is never offered as a tail.
+    !(side !== 'sell' && sheet.tradeSoldAt != null)
       ? candidate
       : undefined
+  // Says what the panel below will do: tail, sell (a trader you tailed got out), or a plain trade.
+  const heading = (sheet: TokenSheet) =>
+    exit
+      ? 'Before you sell'
+      : following(sheet)
+        ? side === 'sell'
+          ? 'Before you tail this sell'
+          : 'Before you tail'
+        : side === 'sell'
+          ? 'Before you trade'
+          : 'Before you buy'
   return (
     <TokenScreen
       crewId={crew}
-      following={(sheet) => !!following(sheet)}
-      selling={!!exit}
+      heading={heading}
+      tradeId={crew ? trade : undefined}
       mint={mint}
       tailButton={(sheet) => (
         <TailPanel sheet={sheet} side={side === 'sell' ? 'sell' : 'buy'} tradeId={following(sheet)} />

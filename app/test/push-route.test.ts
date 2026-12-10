@@ -28,10 +28,11 @@ describe('routeForNotification', () => {
     })
   })
 
-  it("carries whose trade it was, so a buy they've since sold opens as a plain buy", async () => {
+  it("opens a trader's exit as a sale", async () => {
     const { routeForNotification } = await import('@/features/push/push')
-    expect(routeForNotification({ token: 'Mint1', tradeId: 't9', wallet: 'W1' })?.params).toMatchObject({
-      wallet: 'W1',
+    expect(routeForNotification({ exit: 1, side: 'sell', token: 'Mint1', tradeId: 't9' })?.params).toMatchObject({
+      exit: '1',
+      side: 'sell',
     })
   })
 })

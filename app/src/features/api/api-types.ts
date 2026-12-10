@@ -67,6 +67,8 @@ export interface FeedItem {
   soldAt?: number | null
   /** Their round trip on a buy they've got out of: sell price against buy price. */
   soldPct?: number | null
+  /** The average price they sold at on the way out. */
+  soldPriceUsd?: number | null
   /** Why the trader made the move, in their words; only they can write it. */
   note?: string | null
 }
@@ -121,6 +123,8 @@ export interface TokenSheet {
   chart: { t: number; close: number }[]
   chartRange?: '7d' | '24h'
   entries: { wallet: string; side: string; priceUsd: number; at: number; name: string | null }[]
+  /** Opened on a crew buy: when the trader got out of it (half sold), else null. */
+  tradeSoldAt?: number | null
   safety: {
     gtScore: number | null
     /** Null when neither the chain nor CoinGecko could say. */

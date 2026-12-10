@@ -252,7 +252,7 @@ export function ExitNews() {
         onPress={() => markExitDone(first.token.address)}
       >
         <Text className="text-xs font-semibold" style={{ color: '#FFFFFF', textDecorationLine: 'underline' }}>
-          {`Keep holding ${first.token.symbol ?? 'it'}${exits.length > 1 ? `, ${exits.length - 1} more ${exits.length === 2 ? 'exit' : 'exits'} after` : ''}`}
+          {`Keep holding ${first.token.symbol ?? 'it'}${exits.length > 1 ? `  ·  +${exits.length - 1} more` : ''}`}
         </Text>
       </Pressable>
     </View>

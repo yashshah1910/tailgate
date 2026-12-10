@@ -102,3 +102,50 @@ describe("a buy they've already sold", () => {
     expect(scoutChip({ at: now - 3600_000, changePct: 5, side: 'buy', soldAt: null }, now)).toBe('tail')
   })
 })
+
+describe('a run of buys the trader got out of', () => {
+  it('is out only when its oldest buy is, with the round trip against the run average', async () => {
+    const { groupFeed } = await import('@/features/feed/group')
+    const base = {
+      athlete: { isScout: false, name: 'Bob', verified: false, wallet: 'bob' },
+      changePct: 0,
+      dex: null,
+      isAnomalous: false,
+      kudos: 0,
+      note: null,
+      nowPriceUsd: 1,
+      side: 'buy' as const,
+      tails: 0,
+      token: { address: 'T', imageUrl: null, name: null, symbol: 'T' },
+      tokenAmount: 100,
+      txHash: null,
+      youGaveKudos: false,
+    }
+    const newer = {
+      ...base,
+      at: 2_000,
+      id: 'n',
+      priceUsd: 2,
+      soldAt: 5_000,
+      soldPct: 50,
+      soldPriceUsd: 3,
+      volumeUsd: 200,
+    }
+    const older = {
+      ...base,
+      at: 1_000,
+      id: 'o',
+      priceUsd: 1,
+      soldAt: 5_000,
+      soldPct: 200,
+      soldPriceUsd: 3,
+      volumeUsd: 100,
+    }
+    const [run] = groupFeed([newer, older] as never)
+    // Average price (2*200 + 1*100) / 300 = 1.667; sold at 3: +80%.
+    expect(run!.count).toBe(2)
+    expect(run!.soldPct).toBeCloseTo((3 / (500 / 300) - 1) * 100, 6)
+    const [held] = groupFeed([newer, { ...older, soldAt: null, soldPct: null, soldPriceUsd: null }] as never)
+    expect(held!.soldAt).toBeNull()
+  })
+})

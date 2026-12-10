@@ -38,6 +38,14 @@ export function groupFeed(items: FeedItem[]): FeedEntry[] {
       prev.youGaveKudos = prev.youGaveKudos || item.youGaveKudos
       prev.isAnomalous = prev.isAnomalous || item.isAnomalous
       prev.changePct = prev.nowPriceUsd != null ? (prev.nowPriceUsd / prev.priceUsd - 1) * 100 : prev.changePct
+      // The run is out only once its oldest buy is (the exit rule counts every buy after it), and
+      // its round trip is against the run's average price, not the newest buy's.
+      prev.soldAt = item.soldAt ?? null
+      prev.soldPriceUsd = item.soldPriceUsd ?? null
+      prev.soldPct =
+        prev.soldAt != null && prev.soldPriceUsd != null && prev.priceUsd > 0
+          ? (prev.soldPriceUsd / prev.priceUsd - 1) * 100
+          : null
       continue
     }
     const w = item.volumeUsd ?? 1

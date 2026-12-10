@@ -29,8 +29,8 @@ export function TokenScreen({
   mint,
   crewId,
   tailButton,
-  following = false,
-  selling = false,
+  heading = 'Before you buy',
+  tradeId,
 }: {
   mint: string
   crewId?: string
@@ -38,16 +38,20 @@ export function TokenScreen({
    * Opened from a crewmate's trade, so the panel below tails it rather than plainly buying. A
    * function decides once the sheet (and its live price) is in, for the chase rule.
    */
-  following?: boolean | ((sheet: TokenSheet) => boolean)
+  heading?: string | ((sheet: TokenSheet) => string)
+  /** The crew trade it was opened on: the sheet then says whether the trader is out of it. */
+  tradeId?: string
   tailButton?: (sheet: TokenSheet) => ReactNode
-  /** Opened to sell (a trader you tailed got out): the checks read as before a sale. */
-  selling?: boolean
 }) {
   const { token } = useRequiredSession()
   const queryClient = useQueryClient()
   const q = useQuery({
-    queryFn: () => apiFetch<TokenSheet>(`/token/${mint}${crewId ? `?crew=${crewId}` : ''}`, { token }),
-    queryKey: ['token', mint, crewId, token],
+    queryFn: () =>
+      apiFetch<TokenSheet>(
+        `/token/${mint}${crewId ? `?crew=${encodeURIComponent(crewId)}${tradeId ? `&trade=${encodeURIComponent(tradeId)}` : ''}` : ''}`,
+        { token },
+      ),
+    queryKey: ['token', mint, crewId, tradeId, token],
     refetchInterval: 30_000,
   })
 
@@ -143,12 +147,7 @@ export function TokenScreen({
             ) : null
           }
         >
-          {/* Selling (a trader you tailed got out) reads as a sale, tailed or not. */}
-          {selling
-            ? 'Before you sell'
-            : (typeof following === 'function' ? following(s) : following)
-              ? 'Before you tail'
-              : 'Before you buy'}
+          {typeof heading === 'function' ? heading(s) : heading}
         </SectionTitle>
         <View style={{ backgroundColor: BRAND.stock, borderRadius: 14, overflow: 'hidden' }}>
           {lastBuy ? (
