@@ -50,4 +50,7 @@ if (detail.members.length !== 2) fail('expected 2 members')
 await call('GET', '/athletes/me', undefined, bob)
 await call('GET', `/crews/${crew.id}/feed`, undefined, alice)
 await call('GET', `/crews/${crew.id}/league`, undefined, alice)
+// Needs a working CoinGecko key: JUP's token sheet.
+const jup = await call('GET', '/token/JUPyiwrYJFskUPiHa7hkeR8VUtAeFoSYbKedZNsDvCN', undefined, alice)
+if (jup.status !== 200 || !jup.json.priceUsd) fail('token sheet failed: is COINGECKO_API_KEY set?')
 console.log('OK')
