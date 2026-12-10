@@ -50,6 +50,8 @@ export interface FeedItem {
   at: number
   isAnomalous: boolean
   kudos: number
+  /** You already gave kudos for this trade (on any cluster). */
+  youGaveKudos: boolean
 }
 
 export interface CrewLeagueRow {

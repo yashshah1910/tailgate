@@ -35,6 +35,7 @@ export function groupFeed(items: FeedItem[]): FeedEntry[] {
         prev.tokenAmount != null && item.tokenAmount != null ? prev.tokenAmount + item.tokenAmount : null
       prev.volumeUsd = prev.volumeUsd != null && item.volumeUsd != null ? prev.volumeUsd + item.volumeUsd : null
       prev.kudos += item.kudos
+      prev.youGaveKudos = prev.youGaveKudos || item.youGaveKudos
       prev.isAnomalous = prev.isAnomalous || item.isAnomalous
       prev.changePct = prev.nowPriceUsd != null ? (prev.nowPriceUsd / prev.priceUsd - 1) * 100 : prev.changePct
       continue

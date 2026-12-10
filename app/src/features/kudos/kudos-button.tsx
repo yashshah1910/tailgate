@@ -3,21 +3,40 @@ import { Spinner } from 'heroui-native/spinner'
 import { Alert, Pressable, Text, View } from 'react-native'
 
 import type { FeedItem } from '@/features/api/api-types'
+import { useAppCluster } from '@/features/cluster/data-access/cluster-provider'
 import { KUDOS_SKR, useKudos } from '@/features/kudos/use-kudos'
 import { useRequiredSession } from '@/features/session/session-provider'
 import { BRAND } from '@/features/ui/brand'
 import { formatError } from '@/features/wallet/util/format-error'
 
 /**
- * A compact kudos chip for a feed post. Kudos costs 1 SKR, paid to the trader,
- * so the price stays on the chip.
+ * A compact kudos chip for a feed post. On mainnet kudos costs 1 SKR, paid to the trader,
+ * so the price stays on the chip; on devnet it is a free practice memo.
+ * Demo wallets are strangers, so they get no SKR tips.
  */
 export function KudosButton({ item }: { item: FeedItem }) {
   const { athlete } = useRequiredSession()
   const kudos = useKudos()
-  const isOwn = item.athlete.wallet === athlete.wallet
+  const { cluster } = useAppCluster()
+  const isMainnet = cluster.id === 'solana:mainnet'
+  const canGive = item.athlete.wallet !== athlete.wallet && !(isMainnet && item.athlete.isDemoWallet)
   const count = kudos.data?.kudos ?? item.kudos
-  const sent = kudos.isSuccess
+  const sent = kudos.isSuccess || item.youGaveKudos
+  const label = isMainnet ? `${KUDOS_SKR} SKR` : 'Kudos'
+
+  const send = () => kudos.mutate(item, { onError: (e) => Alert.alert('Kudos not sent', formatError(e)) })
+  const confirm = () => {
+    if (!isMainnet) return send()
+    const who = item.athlete.name ?? 'this trader'
+    Alert.alert(
+      `Send ${KUDOS_SKR} SKR to ${who}?`,
+      "It goes straight to their wallet. If they've never held SKR, your wallet also pays about 0.002 SOL to open their SKR account.",
+      [
+        { style: 'cancel', text: 'Cancel' },
+        { onPress: send, text: `Send ${KUDOS_SKR} SKR` },
+      ],
+    )
+  }
 
   return (
     <View className="flex-row items-center gap-2">
@@ -29,13 +48,15 @@ export function KudosButton({ item }: { item: FeedItem }) {
           </Text>
         </View>
       ) : null}
-      {isOwn ? null : (
+      {!canGive ? null : (
         <Pressable
-          accessibilityLabel={sent ? 'Kudos sent' : `Give kudos for ${KUDOS_SKR} SKR`}
+          accessibilityLabel={
+            sent ? 'Kudos sent' : isMainnet ? `Give kudos for ${KUDOS_SKR} SKR` : 'Give practice kudos'
+          }
           accessibilityRole="button"
           disabled={kudos.isPending || sent}
           hitSlop={10}
-          onPress={() => kudos.mutate(item, { onError: (e) => Alert.alert('Kudos not sent', formatError(e)) })}
+          onPress={confirm}
           style={({ pressed }) => ({ opacity: pressed ? 0.7 : 1 })}
         >
           <View
@@ -52,7 +73,7 @@ export function KudosButton({ item }: { item: FeedItem }) {
               <Ionicons color={sent ? BRAND.night : BRAND.accent} name={sent ? 'flame' : 'flame-outline'} size={14} />
             )}
             <Text className="text-xs font-semibold" style={{ color: sent ? BRAND.night : BRAND.chalk }}>
-              {sent ? 'Sent' : `${KUDOS_SKR} SKR`}
+              {sent ? 'Sent' : label}
             </Text>
           </View>
         </Pressable>
