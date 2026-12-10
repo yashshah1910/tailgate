@@ -1152,4 +1152,39 @@ describe('one exit, scored once', () => {
     expect(report.items[0]).toMatchObject({ closed: true, tradeId: 'rb', youSold: true })
     expect(report.summary.tails).toBe(2)
   })
+  it("keeps another trader's sell out of your buy's exit, but knows you no longer hold", async () => {
+    await athlete('alice')
+    await env.DB.prepare(
+      "INSERT INTO crews (id, name, invite_code, created_by, created_at, is_demo) VALUES ('d', 'Open', 'DEMODM', 'x', 0, 1)",
+    ).run()
+    for (const w of ['pro', 'other'])
+      await env.DB.prepare("INSERT INTO crew_members (crew_id, wallet, joined_at) VALUES ('d', ?, 0)").bind(w).run()
+    await boughtThisWeek('pro', 'rb', [TOKEN])
+    const sell = (id: string, wallet: string, ago: number, price: number) =>
+      env.DB.prepare(
+        `INSERT INTO trades (id, wallet, block_ts, tx_hash, side, token_address, quote_address, token_amount, price_usd, volume_usd)
+         VALUES (?, ?, ?, ?, 'sell', ?, 'q', 100, ?, ?)`,
+      )
+        .bind(id, wallet, Date.now() - ago, `h-${id}`, TOKEN, price, 100 * price)
+        .run()
+    const tail = (sig: string, id: string, ago: number, share: number | null) =>
+      env.DB.prepare('INSERT INTO tails (tx_signature, wallet, trade_id, created_at, share) VALUES (?, ?, ?, ?, ?)')
+        .bind(sig, 'alice', id, Date.now() - ago, share)
+        .run()
+    await tail('tb', 'rb', 50_000, null)
+    // You sell 60% tailing someone else: your own call, and you're out of the bag, but it isn't
+    // the exit of the pro's buy you tailed.
+    await sell('osell', 'other', 40_000, 5)
+    await tail('to', 'osell', 30_000, 60)
+    const mine = async () => (await call('/tails/mine', await createSession(env.DB, 'alice'))).body.items
+    let rb = (await mine()).find((i: any) => i.tradeId === 'rb')
+    expect(rb).toMatchObject({ closed: false, youSold: true })
+    // Then the pro gets out and you tail that with the rest: it's this buy's exit, folded into it.
+    await sell('dump', 'pro', 20_000, 3)
+    await tail('td', 'dump', 10_000, 100)
+    const items = await mine()
+    expect(items.map((i: any) => i.tradeId).sort()).toEqual(['osell', 'rb'])
+    rb = items.find((i: any) => i.tradeId === 'rb')
+    expect(rb).toMatchObject({ closed: true, youSold: true })
+  })
 })

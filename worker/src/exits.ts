@@ -52,7 +52,8 @@ export const CLOSES_SQL = `(t.side = 'sell' AND EXISTS (SELECT 1 FROM tails b JO
   WHERE b.wallet = tl.wallet AND bt.token_address = t.token_address AND bt.side = 'buy' AND bt.wallet = t.wallet
     AND b.created_at < tl.created_at
     AND NOT EXISTS (SELECT 1 FROM tails c JOIN trades ct ON ct.id = c.trade_id WHERE c.wallet = tl.wallet
-      AND ct.token_address = t.token_address AND ct.side = 'sell' AND c.created_at > b.created_at
+      AND ct.token_address = t.token_address AND ct.side = 'sell' AND ct.wallet = bt.wallet
+      AND c.created_at > b.created_at
       AND c.created_at < tl.created_at AND (c.share IS NULL OR c.share >= ${EXIT_SHARE * 100}))))`
 
 /** When the trader was out of a crew member's buy (by the rule above), or null; null for anything else. */

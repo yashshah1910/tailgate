@@ -75,6 +75,17 @@ export function yourExitSql(col: 'price_usd' | 'block_ts') {
        ORDER BY ts.created_at LIMIT 1))`
 }
 
+/**
+ * SQL for whether you've sold out of a buy tail's token (`tl` on trade `t`) by tailing anyone's
+ * sell, half or more, its swap not synced yet. Not an exit price for this buy (that's the same trader's, above), but
+ * enough to know you no longer hold it: no "sell too" for what you've already sold.
+ */
+export const YOU_SOLD_BY_TAIL_SQL = `EXISTS (SELECT 1 FROM tails ys JOIN trades yst ON yst.id = ys.trade_id
+  WHERE ys.wallet = tl.wallet AND yst.token_address = t.token_address AND yst.side = 'sell'
+    AND ys.created_at > tl.created_at AND (ys.share IS NULL OR ys.share >= ${EXIT_SHARE * 100})
+    -- Until its swap is synced: then your own sells decide, by the half-sold rule.
+    AND NOT EXISTS (SELECT 1 FROM trades yy WHERE yy.tx_hash = ys.tx_signature AND yy.wallet = ys.wallet))`
+
 /** How long after you tail a buy you're told when the trader sells. */
 export const EXIT_ALERT_DAYS = 30
 
@@ -97,7 +108,7 @@ export async function notifyTailers(env: Env, wallet: string, recent: Trade[]) {
        WHERE t.wallet = ? AND t.side = 'buy' AND tl.created_at > ? AND tl.exit_alerted_at IS NULL
          AND t.token_address IN (${sold.map(() => '?').join(',')})
          AND ${visibleSql('t.wallet', 'tl.wallet')}
-         AND ${yourExitSql('block_ts')} IS NULL
+         AND ${yourExitSql('block_ts')} IS NULL AND NOT ${YOU_SOLD_BY_TAIL_SQL}
          -- Out, not trimming: they've sold at least half of what they bought.
          AND ${exitSellSql('t', 's.id')} IS NOT NULL`,
     )

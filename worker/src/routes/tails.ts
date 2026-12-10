@@ -6,7 +6,7 @@ import { CoinGecko } from '../coingecko'
 import { leaderNameSql, visibleSql } from '../leader-name'
 import { liveRow } from '../live-rows'
 import { CLOSES_SQL, exitAvgPriceSql, exitSellSql } from '../exits'
-import { yourExitSql } from '../push'
+import { YOU_SOLD_BY_TAIL_SQL, yourExitSql } from '../push'
 import { syncMembers } from './crews'
 import { CHASE_PCT, checkTailTx, type TailTx } from '../tails'
 
@@ -130,6 +130,7 @@ tails.get('/mine', async (c) => {
          -- Your own exit from a buy you tailed (a sale before you tailed doesn't count).
          CASE WHEN t.side = 'buy' THEN ${yourExitSql('price_usd')} END AS your_exit,
          CASE WHEN t.side = 'buy' THEN ${yourExitSql('block_ts')} END AS your_exit_at,
+         CASE WHEN t.side = 'buy' AND ${YOU_SOLD_BY_TAIL_SQL} THEN 1 ELSE 0 END AS sold_by_tail,
          -- A sell you tailed that closes a buy you tailed earlier: scored on that buy, not again.
          ${CLOSES_SQL} AS closes
        FROM tails tl JOIN trades t ON t.id = tl.trade_id LEFT JOIN tokens k ON k.address = t.token_address
@@ -151,6 +152,7 @@ tails.get('/mine', async (c) => {
           leader_sell: string | null
           your_exit: number | null
           your_exit_at: number | null
+          sold_by_tail: number
           closes: number
         }>()
     ).results
@@ -196,7 +198,8 @@ tails.get('/mine', async (c) => {
         /** Their sell, so "sell too" opens as a tail of it and is scored. */
         leaderSellId: leaderSell?.id ?? null,
         /** You've sold it since, so their exit is no longer news to you. */
-        youSold: r.your_exit_at != null,
+        // Sold by your own sale, or by tailing anyone's sell: either way, not yours to sell again.
+        youSold: r.your_exit_at != null || r.sold_by_tail === 1,
       }
     })
   // Whose calls are worth copying: the same tally per trader, the most-tailed first.
