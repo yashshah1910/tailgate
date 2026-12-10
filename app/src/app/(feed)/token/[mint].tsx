@@ -13,6 +13,7 @@ export default function Token() {
   return (
     <TokenScreen
       crewId={crew}
+      following={!!trade}
       mint={mint}
       tailButton={(sheet) => <TailPanel sheet={sheet} side={side === 'sell' ? 'sell' : 'buy'} tradeId={trade} />}
     />

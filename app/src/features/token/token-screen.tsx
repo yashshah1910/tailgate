@@ -29,9 +29,12 @@ export function TokenScreen({
   mint,
   crewId,
   tailButton,
+  following = false,
 }: {
   mint: string
   crewId?: string
+  /** Opened from a crewmate's trade, so the panel below tails it rather than plainly buying. */
+  following?: boolean
   tailButton?: (sheet: TokenSheet) => ReactNode
 }) {
   const { token } = useRequiredSession()
@@ -117,7 +120,7 @@ export function TokenScreen({
             ) : null
           }
         >
-          Before you tail
+          {following ? 'Before you tail' : 'Before you buy'}
         </SectionTitle>
         <View style={{ backgroundColor: BRAND.stock, borderRadius: 14, overflow: 'hidden' }}>
           {lastBuy ? (

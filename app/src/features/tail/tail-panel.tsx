@@ -301,7 +301,7 @@ export function TailPanel({
                 ? share === 100
                   ? `Sell all your ${symbol}`
                   : `Sell ${share}% of your ${symbol}`
-                : side === 'sell'
+                : side === 'sell' || !tradeId
                   ? `Buy ${formatUsd(usd)}`
                   : `Tail ${formatUsd(usd)}`
 
