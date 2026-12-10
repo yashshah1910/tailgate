@@ -20,6 +20,44 @@ tails.use('*', requireSession)
 /** How soon after your swap a report is, for CoinGecko's price then to stand in for yours. */
 const CHASE_CHECK_MS = 2 * 60_000
 
+/** Whether `me` may tail `trader`: a crewmate (or a wallet their crew scouts), or anyone in the demo crew. */
+async function sharesCrew(db: D1Database, me: string, trader: string) {
+  return !!(await db
+    .prepare(
+      `SELECT 1 FROM crew_members a JOIN crew_members b ON a.crew_id = b.crew_id
+       WHERE a.wallet = ? AND a.scouted_by IS NULL AND b.wallet = ? AND ${liveRow('b')}
+       UNION ALL SELECT 1 FROM crew_members m JOIN crews k ON k.id = m.crew_id WHERE k.is_demo = 1 AND m.wallet = ?
+       LIMIT 1`,
+    )
+    .bind(me, trader, trader)
+    .first())
+}
+
+/**
+ * A practice tail: no swap, no money. Held to a real tail's rules (a buy from your crews, not one
+ * they'd already got out of), then scored on Me as if you'd bought at their price.
+ */
+tails.post('/practice', async (c) => {
+  const body = await c.req.json<{ tradeId?: string }>()
+  if (!body.tradeId) throw new HTTPException(400, { message: 'tradeId is required.' })
+  const trade = await c.env.DB.prepare('SELECT wallet, token_address, side, block_ts FROM trades WHERE id = ?')
+    .bind(body.tradeId)
+    .first<{ wallet: string; token_address: string; side: string; block_ts: number }>()
+  if (!trade || !(await sharesCrew(c.env.DB, c.var.wallet, trade.wallet)))
+    throw new HTTPException(403, { message: 'You can only tail trades from your crews.' })
+  if (trade.wallet === c.var.wallet) throw new HTTPException(400, { message: "You can't tail your own trade." })
+  if (trade.side !== 'buy') throw new HTTPException(400, { message: 'Practice tails are for buys.' })
+  if ((await exitsOf(c.env.DB, [{ ...trade, id: body.tradeId }])).has(body.tradeId))
+    throw new HTTPException(400, { message: "They'd already sold most of it." })
+  await c.env.DB.prepare('INSERT OR IGNORE INTO practice_tails (wallet, trade_id, created_at) VALUES (?, ?, ?)')
+    .bind(c.var.wallet, body.tradeId, Date.now())
+    .run()
+  return c.json({ ok: true })
+})
+
+/** At most this many practice tails are listed and scored. */
+const MY_PRACTICE = 20
+
 tails.post('/', async (c) => {
   const body = await c.req.json<{ tradeId?: string; signature?: string; share?: number }>()
   // For a sale: the percent of your holding it sold, so a trim isn't taken for getting out.
@@ -34,15 +72,8 @@ tails.post('/', async (c) => {
   // Tails are a crew signal: only someone who shares a crew with the trader can add one. The tailer
   // must really be in the crew; the trader may be a member or a wallet it scouts. The public demo
   // crew is everyone's, so its traders can be tailed (and scored) by anyone.
-  const shared = await c.env.DB.prepare(
-    `SELECT 1 FROM crew_members a JOIN crew_members b ON a.crew_id = b.crew_id
-     WHERE a.wallet = ? AND a.scouted_by IS NULL AND b.wallet = ? AND ${liveRow('b')}
-     UNION ALL SELECT 1 FROM crew_members m JOIN crews k ON k.id = m.crew_id WHERE k.is_demo = 1 AND m.wallet = ?
-     LIMIT 1`,
-  )
-    .bind(c.var.wallet, trade.wallet, trade.wallet)
-    .first()
-  if (!shared) throw new HTTPException(403, { message: 'You can only tail trades from your crews.' })
+  if (!(await sharesCrew(c.env.DB, c.var.wallet, trade.wallet)))
+    throw new HTTPException(403, { message: 'You can only tail trades from your crews.' })
 
   let sig: ReturnType<typeof toSignature>
   try {
@@ -166,6 +197,35 @@ tails.get('/mine', async (c) => {
     return rows.map((r) => ({ ...r, leader_sell: exits.get(r.trade_id) ?? null }))
   }
   let rows = await withExits()
+  const practiceRows = (
+    await c.env.DB.prepare(
+      `SELECT p.trade_id, p.created_at, t.wallet AS leader, t.price_usd AS their_price, t.token_address, t.block_ts AS their_at,
+         k.symbol, k.name AS token_name, k.image_url, ${leaderNameSql('t.wallet', 'p.wallet')} AS leader_name,
+         CASE WHEN ${visibleSql('t.wallet', 'p.wallet')} THEN 1 ELSE 0 END AS sees_exit
+       FROM practice_tails p JOIN trades t ON t.id = p.trade_id LEFT JOIN tokens k ON k.address = t.token_address
+       WHERE p.wallet = ? ORDER BY p.created_at DESC LIMIT ?`,
+    )
+      .bind(me, MY_PRACTICE)
+      .all<{
+        trade_id: string
+        created_at: number
+        leader: string
+        their_price: number
+        token_address: string
+        their_at: number
+        symbol: string | null
+        token_name: string | null
+        image_url: string | null
+        leader_name: string | null
+        sees_exit: number
+      }>()
+  ).results
+  const practiceExits = await exitsOf(
+    c.env.DB,
+    practiceRows
+      .filter((r) => r.sees_exit === 1)
+      .map((r) => ({ block_ts: r.their_at, id: r.trade_id, token_address: r.token_address, wallet: r.leader })),
+  )
   // Your price comes from your own swap, synced like any wallet's. Someone who only tails the demo
   // crew isn't synced by anything else, so a tail from the last day still waiting on it after a
   // couple of minutes pulls your trades now: briefly, then in the background, announcing them like
@@ -176,9 +236,8 @@ tails.get('/mine', async (c) => {
     (r.your_price == null && age(r) > 2 * 60_000 && age(r) < 24 * 3600_000) ||
     (r.leader_sell != null && r.your_exit_at == null && Date.now() - r.leader_sell.at < 30 * 60_000)
   if (rows.some(pending) && (await syncMembers(c, [me]))) rows = await withExits()
-  const prices: Record<string, number> = rows.length
-    ? await new CoinGecko(c.env).tokenPrices(rows.map((r) => r.token_address)).catch(() => ({}))
-    : {}
+  const priced = [...new Set([...rows, ...practiceRows].map((r) => r.token_address))]
+  const prices: Record<string, number> = priced.length ? await new CoinGecko(c.env).tokenPrices(priced).catch(() => ({})) : {}
   const items = rows
     .filter((r) => r.closes !== 1)
     .map((r) => {
@@ -228,7 +287,27 @@ tails.get('/mine', async (c) => {
   const leaders = everyone
     .map((r) => ({ wallet: r.wallet, name: r.name, ...tally(byLeader.get(r.wallet) ?? []), tails: r.n }))
     .sort((a, b) => b.tails - a.tails || (b.averagePct ?? -Infinity) - (a.averagePct ?? -Infinity))
-  return c.json({ items, leaders, summary: { ...tally(items), tails: [...counts.values()].reduce((x, y) => x + y, 0) } })
+  // Practice: bought at their price, held to now. Their side is at their exit once they're out.
+  const practiceItems = practiceRows.map((r) => {
+    const now = prices[r.token_address]
+    const exit = practiceExits.get(r.trade_id)
+    const pct = (to: number | null | undefined) => (to != null && to > 0 && r.their_price > 0 ? (to / r.their_price - 1) * 100 : null)
+    return {
+      tradeId: r.trade_id,
+      at: r.created_at,
+      token: { address: r.token_address, symbol: r.symbol, name: r.token_name, imageUrl: r.image_url },
+      leader: { wallet: r.leader, name: r.leader_name },
+      resultPct: pct(now),
+      theirResultPct: exit ? pct(exit.avgPriceUsd) : pct(now),
+      leaderSoldAt: exit?.at ?? null,
+    }
+  })
+  return c.json({
+    items,
+    leaders,
+    summary: { ...tally(items), tails: [...counts.values()].reduce((x, y) => x + y, 0) },
+    practice: { items: practiceItems, summary: tally(practiceItems) },
+  })
 })
 
 function tally(items: { resultPct: number | null }[]) {

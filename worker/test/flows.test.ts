@@ -336,6 +336,38 @@ describe('tails', () => {
     expect((await call('/tails', alice, { tradeId: 't1', signature: sig(1) })).status).toBe(400)
   })
 
+  it('keeps a practice tail apart: scored on Me as practice, never counted as a real tail', async () => {
+    const { alice, bob } = await setup()
+    expect((await call('/tails/practice', alice, { tradeId: 't1' })).status).toBe(200)
+    // A second tap is the same practice tail.
+    expect((await call('/tails/practice', alice, { tradeId: 't1' })).status).toBe(200)
+    expect((await call('/tails/practice', bob, { tradeId: 't1' })).status).toBe(400)
+    const get = async (path: string, token: string) =>
+      (await (
+        await worker.fetch(new Request(`https://api.test${path}`, { headers: { authorization: `Bearer ${token}` } }), env, ctx)
+      ).json()) as any
+    expect((await get('/crews/c/feed', bob)).items[0]).toMatchObject({ tails: 0 })
+    const mine = await get('/tails/mine', alice)
+    expect(mine.summary.tails).toBe(0)
+    expect(mine.items).toHaveLength(0)
+    expect(mine.practice.items).toHaveLength(1)
+    expect(mine.practice.items[0]).toMatchObject({ tradeId: 't1', leaderSoldAt: null })
+  })
+
+  it('refuses a practice tail of a sell, of a buy they got out of, or outside your crews', async () => {
+    const { alice } = await setup()
+    await env.DB.prepare(
+      `INSERT INTO trades (id, wallet, block_ts, tx_hash, side, token_address, quote_address, token_amount, price_usd, volume_usd)
+       VALUES ('t1s', 'bob', ?, 'sigs', 'sell', 'Tok', 'So11111111111111111111111111111111111111112', 1, 1, 1),
+              ('x1', 'stranger', ?, 'sigx', 'buy', 'Tok', 'So11111111111111111111111111111111111111112', 1, 1, 1)`,
+    )
+      .bind(Date.now() + 1000, Date.now())
+      .run()
+    expect((await call('/tails/practice', alice, { tradeId: 't1s' })).status).toBe(400)
+    expect((await call('/tails/practice', alice, { tradeId: 't1' })).status).toBe(400)
+    expect((await call('/tails/practice', alice, { tradeId: 'x1' })).status).toBe(403)
+  })
+
   it('refuses a tail once the price had run 30% or more from theirs, and allows one near it', async () => {
     const { clearCoinGeckoCache } = await import('../src/coingecko')
     const { alice } = await setup()
