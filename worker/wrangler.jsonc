@@ -1,0 +1,18 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "tailgate-api",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-12-01",
+  "compatibility_flags": ["nodejs_compat"],
+  "d1_databases": [
+    // database_id is filled in after `wrangler d1 create tailgate`
+    { "binding": "DB", "database_name": "tailgate", "database_id": "local", "migrations_dir": "migrations" }
+  ],
+  "triggers": { "crons": ["*/5 * * * *"] },
+  "vars": {
+    "SIWS_DOMAIN": "tailgate.app",
+    "COINGECKO_BASE_URL": "https://pro-api.coingecko.com/api/v3"
+  }
+  // Secrets (set with `wrangler secret put`, or .dev.vars locally):
+  //   COINGECKO_API_KEY, SOLANA_RPC_URL
+}

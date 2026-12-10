@@ -1,0 +1,4 @@
+# Copy to .dev.vars for `wrangler dev`. Never commit .dev.vars.
+COINGECKO_API_KEY=
+# Mainnet RPC (Helius, Triton, ...). Used for Seeker Genesis Token checks.
+SOLANA_RPC_URL=https://api.mainnet-beta.solana.com
