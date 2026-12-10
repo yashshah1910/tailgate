@@ -17,6 +17,7 @@ import { FeedSkeleton } from '@/features/feed/feed-skeleton'
 import { StarterScouts, useStarterScouts } from '@/features/crews/starter-scouts'
 import { ExitNews } from '@/features/tail/tail-report'
 import { scoutChip } from '@/features/tail/tail-rules'
+import { timeAgo } from '@/features/ui/format'
 import { ActionButton, DataByCoinGecko, EmptyState, ErrorState, Loading } from '@/features/ui/components'
 
 export function FeedScreen() {
@@ -156,7 +157,7 @@ export function FeedScreen() {
             // move is copy it, while it's fresh and near their price (see scoutChip).
             action={
               stranger ? (
-                <ScoutChip item={item} onPress={(kind) => openTrade(kind === 'moved')} />
+                <ScoutChip item={item} onPress={(kind) => openTrade(kind !== 'tail')} />
               ) : (
                 <KudosButton item={item} />
               )
@@ -173,17 +174,22 @@ export function FeedScreen() {
   )
 }
 
-function ScoutChip({ item, onPress }: { item: FeedItem; onPress: (kind: 'tail' | 'moved') => void }) {
+function ScoutChip({ item, onPress }: { item: FeedItem; onPress: (kind: 'tail' | 'moved' | 'out') => void }) {
   const kind = scoutChip(item)
   if (!kind) return null
   const pct = Math.round(Math.abs(item.changePct ?? 0))
   const moved = `${(item.changePct ?? 0) > 0 ? 'Up' : 'Down'} ${pct}% since`
+  const out =
+    item.soldAt != null
+      ? `They sold ${timeAgo(item.at, item.soldAt).replace('\u00A0ago', '\u00A0later').replace('just\u00A0now', 'right after')}`
+      : ''
+  const label = kind === 'out' ? out : `Too far to copy: ${moved.toLowerCase()}`
   return (
     <Pressable
       accessibilityHint={
         kind === 'tail' ? 'Opens the token with a quote to make the same trade' : 'Opens the token as a plain buy'
       }
-      accessibilityLabel={kind === 'tail' ? 'Tail this buy' : `Too far to copy: ${moved.toLowerCase()} they bought`}
+      accessibilityLabel={kind === 'tail' ? 'Tail this buy' : kind === 'out' ? out : `${label} they bought`}
       accessibilityRole="button"
       hitSlop={10}
       onPress={() => onPress(kind)}
@@ -204,9 +210,9 @@ function ScoutChip({ item, onPress }: { item: FeedItem; onPress: (kind: 'tail' |
           className="flex-row items-center gap-1 rounded-full px-3 py-1.5"
           style={{ borderColor: BRAND.rule, borderWidth: 1 }}
         >
-          <Ionicons color={BRAND.graphite} name="time-outline" size={14} />
+          <Ionicons color={BRAND.graphite} name={kind === 'out' ? 'exit-outline' : 'time-outline'} size={14} />
           <Text className="text-xs font-semibold" style={{ color: BRAND.graphite }}>
-            {`Too far to copy: ${moved.toLowerCase()}`}
+            {label}
           </Text>
         </View>
       )}

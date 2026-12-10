@@ -1,6 +1,8 @@
 import { useQuery } from '@tanstack/react-query'
 import { useRouter } from 'expo-router'
+import { useState } from 'react'
 import { Pressable, Text, View } from 'react-native'
+import { createMMKV } from 'react-native-mmkv'
 
 import { apiFetch } from '@/features/api/api-client'
 import { useRequiredSession } from '@/features/session/session-provider'
@@ -23,6 +25,8 @@ export interface MyTail {
   leaderSoldAt: number | null
   /** You've sold it since. */
   youSold: boolean
+  /** Their sell, so selling too opens as a tail of it (and is scored). */
+  leaderSellId: string | null
 }
 
 export interface TailTally {
@@ -60,6 +64,7 @@ const tone = (pct: number | null) => (pct == null ? BRAND.graphite : pct >= 0 ? 
 export function TailReport() {
   const q = useMyTails()
   const router = useRouter()
+  const [kept] = useKeptExits()
   if (q.error) return <ErrorState error={q.error} onRetry={() => q.refetch()} />
   if (!q.data) return null
   const { items, leaders, summary } = q.data
@@ -71,7 +76,7 @@ export function TailReport() {
       </Text>
     )
   const verdict = tailVerdict(summary)
-  const exits = openExits(items)
+  const exits = openExits(items, undefined, Infinity, kept)
   const nameOf = (l: { wallet: string; name: string | null }) => l.name ?? shortAddress(l.wallet)
 
   return (
@@ -88,9 +93,7 @@ export function TailReport() {
             accessibilityHint="Opens the token to sell what you hold"
             accessibilityRole="button"
             className="gap-1 rounded-lg px-3 py-2"
-            onPress={() =>
-              router.push({ params: { mint: exits[0]!.token.address, side: 'sell' }, pathname: '/me/token/[mint]' })
-            }
+            onPress={() => router.push({ params: exitParams(exits[0]!), pathname: '/me/token/[mint]' })}
             style={({ pressed }) => ({ backgroundColor: BRAND.down, opacity: pressed ? 0.8 : 1 })}
           >
             <Text className="text-sm font-bold" style={{ color: '#FFFFFF' }}>
@@ -178,36 +181,73 @@ export function exitLine(t: MyTail, who: string) {
   return `${who} sold ${t.token.symbol ?? 'it'} ${t.leaderSoldAt ? timeAgo(t.leaderSoldAt) : ''}.`.replace(' .', '.')
 }
 
+const prefs = createMMKV({ id: 'tailgate-prefs' })
+const KEPT_KEY = 'exits-kept'
+
+/** Exits you've answered "Keep holding" to, by the tailed trade's id: they stop being news. */
+function useKeptExits() {
+  const [kept, setKept] = useState<ReadonlySet<string>>(
+    () => new Set((prefs.getString(KEPT_KEY) ?? '').split(',').filter(Boolean)),
+  )
+  const keep = (tradeId: string) => {
+    const next = new Set([...kept, tradeId])
+    // The last hundred is plenty: older tails are past the exit window anyway.
+    prefs.set(KEPT_KEY, [...next].slice(-100).join(','))
+    setKept(next)
+  }
+  return [kept, keep] as const
+}
+
+/** Opens the token to sell, as a tail of their sell when it's known (so it's scored too). */
+function exitParams(t: MyTail) {
+  return t.leaderSellId && t.leaderSoldAt
+    ? { at: String(t.leaderSoldAt), mint: t.token.address, side: 'sell', trade: t.leaderSellId }
+    : { mint: t.token.address, side: 'sell' }
+}
+
 /**
  * On the feed: a trader you tailed has sold, and you still hold. The exit alert, in the app, for
- * the days after it happens (it stays in your report on Me after that).
+ * the days after it happens (it stays in your report on Me after that), unless you keep holding.
  */
 export function ExitNews() {
   const q = useMyTails()
   const router = useRouter()
+  const [kept, keep] = useKeptExits()
   // openExits reads the clock itself (now defaults to Date.now()), keeping render free of it.
-  const exits = openExits(q.data?.items ?? [], undefined, EXIT_NEWS_MS)
+  const exits = openExits(q.data?.items ?? [], undefined, EXIT_NEWS_MS, kept)
   const first = exits[0]
   if (!first) return null
   const who = first.leader.name ?? shortAddress(first.leader.wallet)
   return (
-    <Pressable
-      accessibilityHint="Opens the token to sell what you hold"
-      accessibilityRole="button"
-      className="mx-3 mb-3 flex-row items-center gap-3 rounded-xl px-4 py-3"
-      onPress={() => router.push({ params: { mint: first.token.address, side: 'sell' }, pathname: '/token/[mint]' })}
-      style={({ pressed }) => ({ backgroundColor: BRAND.down, opacity: pressed ? 0.85 : 1 })}
-    >
-      <Ionicons color="#FFFFFF" name="exit-outline" size={22} />
-      <View className="flex-1">
-        <Text className="text-sm font-bold" style={{ color: '#FFFFFF' }}>
-          {exitLine(first, who)}
+    <View className="mx-3 mb-3 overflow-hidden rounded-xl" style={{ backgroundColor: BRAND.down }}>
+      <Pressable
+        accessibilityHint="Opens the token to sell what you hold"
+        accessibilityRole="button"
+        className="flex-row items-center gap-3 px-4 pb-2 pt-3"
+        onPress={() => router.push({ params: exitParams(first), pathname: '/token/[mint]' })}
+        style={({ pressed }) => ({ opacity: pressed ? 0.85 : 1 })}
+      >
+        <Ionicons color="#FFFFFF" name="exit-outline" size={22} />
+        <View className="flex-1">
+          <Text className="text-sm font-bold" style={{ color: '#FFFFFF' }}>
+            {exitLine(first, who)}
+          </Text>
+          <Text className="text-xs" style={{ color: 'rgba(255,255,255,0.85)' }}>
+            {`You tailed their buy${first.resultPct != null ? ` and you're ${formatPct(first.resultPct)}` : ''}. Sell too?`}
+          </Text>
+        </View>
+        <Ionicons color="#FFFFFF" name="chevron-forward" size={18} />
+      </Pressable>
+      <Pressable
+        accessibilityRole="button"
+        className="self-end px-4 pb-3 pt-1"
+        hitSlop={8}
+        onPress={() => keep(first.tradeId)}
+      >
+        <Text className="text-xs font-semibold" style={{ color: '#FFFFFF', textDecorationLine: 'underline' }}>
+          {exits.length > 1 ? `Keep holding (${exits.length - 1} more)` : 'Keep holding'}
         </Text>
-        <Text className="text-xs" style={{ color: 'rgba(255,255,255,0.85)' }}>
-          {`You tailed their buy${first.resultPct != null ? ` and you're ${formatPct(first.resultPct)}` : ''}. Sell too?`}
-        </Text>
-      </View>
-      <Ionicons color="#FFFFFF" name="chevron-forward" size={18} />
-    </Pressable>
+      </Pressable>
+    </View>
   )
 }

@@ -153,10 +153,12 @@ export function canTail(at: number, now = Date.now()) {
  * offer nothing: you rarely hold a scout's token, and an old move is history.
  */
 export function scoutChip(
-  trade: { side: 'buy' | 'sell'; at: number; changePct: number | null },
+  trade: { side: 'buy' | 'sell'; at: number; changePct: number | null; soldAt?: number | null },
   now = Date.now(),
-): 'tail' | 'moved' | null {
+): 'tail' | 'moved' | 'out' | null {
   if (trade.side !== 'buy' || !canTail(trade.at, now)) return null
+  // They've already sold it: copying the buy now means holding what they left.
+  if (trade.soldAt != null) return 'out'
   return trade.changePct != null && Math.abs(trade.changePct) >= CHASE_PCT ? 'moved' : 'tail'
 }
 
@@ -189,14 +191,28 @@ export const EXIT_NEWS_MS = 3 * 24 * 3600_000
 
 /**
  * The tails whose trader has since sold what you copied them buying, while you haven't: the exit
- * alert, shown in the app so it works without push. Newest exit first.
+ * alert, shown in the app so it works without push. Newest exit first, one per token, leaving out
+ * the ones you chose to keep holding (`kept`, by the tailed trade's id).
  */
-export function openExits<T extends { side: 'buy' | 'sell'; leaderSoldAt: number | null; youSold: boolean }>(
-  items: T[],
-  now = Date.now(),
-  withinMs = Infinity,
-) {
+export function openExits<
+  T extends {
+    tradeId: string
+    side: 'buy' | 'sell'
+    leaderSoldAt: number | null
+    youSold: boolean
+    token: { address: string }
+  },
+>(items: T[], now = Date.now(), withinMs = Infinity, kept: ReadonlySet<string> = new Set()) {
+  const seen = new Set<string>()
   return items
-    .filter((i) => i.side === 'buy' && i.leaderSoldAt != null && !i.youSold && now - i.leaderSoldAt < withinMs)
+    .filter(
+      (i) =>
+        i.side === 'buy' &&
+        i.leaderSoldAt != null &&
+        !i.youSold &&
+        now - i.leaderSoldAt < withinMs &&
+        !kept.has(i.tradeId),
+    )
     .sort((a, b) => b.leaderSoldAt! - a.leaderSoldAt!)
+    .filter((i) => !seen.has(i.token.address) && !!seen.add(i.token.address))
 }

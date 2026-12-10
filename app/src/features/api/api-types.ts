@@ -63,6 +63,8 @@ export interface FeedItem {
   /** Crewmates who copied this trade, checked on chain. */
   tails?: number
   youTailed?: boolean
+  /** For a buy: when they first sold that token afterwards, if they have. */
+  soldAt?: number | null
   /** Why the trader made the move, in their words; only they can write it. */
   note?: string | null
 }

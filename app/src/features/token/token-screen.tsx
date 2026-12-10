@@ -30,6 +30,7 @@ export function TokenScreen({
   crewId,
   tailButton,
   following = false,
+  selling = false,
 }: {
   mint: string
   crewId?: string
@@ -39,6 +40,8 @@ export function TokenScreen({
    */
   following?: boolean | ((sheet: TokenSheet) => boolean)
   tailButton?: (sheet: TokenSheet) => ReactNode
+  /** Opened to sell (a trader you tailed got out): the checks read as before a sale. */
+  selling?: boolean
 }) {
   const { token } = useRequiredSession()
   const queryClient = useQueryClient()
@@ -140,7 +143,11 @@ export function TokenScreen({
             ) : null
           }
         >
-          {(typeof following === 'function' ? following(s) : following) ? 'Before you tail' : 'Before you buy'}
+          {(typeof following === 'function' ? following(s) : following)
+            ? 'Before you tail'
+            : selling
+              ? 'Before you sell'
+              : 'Before you buy'}
         </SectionTitle>
         <View style={{ backgroundColor: BRAND.stock, borderRadius: 14, overflow: 'hidden' }}>
           {lastBuy ? (

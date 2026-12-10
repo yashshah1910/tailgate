@@ -59,13 +59,20 @@ describe('the chase rule from two prices', () => {
 })
 
 describe('exits to tell you about', () => {
-  it("lists buys you tailed whose trader sold while you didn't, newest first, within the window", async () => {
+  it("lists buys you tailed whose trader sold while you didn't: newest first, one per token, minus kept", async () => {
     const { openExits } = await import('@/features/tail/tail-rules')
     const now = 1_000_000_000_000
-    const t = (id: string, leaderSoldAt: number | null, youSold = false, side: 'buy' | 'sell' = 'buy') => ({
-      id,
+    const t = (
+      tradeId: string,
+      leaderSoldAt: number | null,
+      youSold = false,
+      side: 'buy' | 'sell' = 'buy',
+      token = tradeId,
+    ) => ({
       leaderSoldAt,
       side,
+      token: { address: token },
+      tradeId,
       youSold,
     })
     const items = [
@@ -75,8 +82,20 @@ describe('exits to tell you about', () => {
       t('open', null),
       t('sell', now - 5, false, 'sell'),
       t('newer', now - 10),
+      t('again', now - 20, false, 'buy', 'newer'),
     ]
-    expect(openExits(items, now).map((i) => i.id)).toEqual(['newer', 'held', 'old'])
-    expect(openExits(items, now, 3 * 86_400_000).map((i) => i.id)).toEqual(['newer', 'held'])
+    const ids = (xs: { tradeId: string }[]) => xs.map((i) => i.tradeId)
+    expect(ids(openExits(items, now))).toEqual(['newer', 'held', 'old'])
+    expect(ids(openExits(items, now, 3 * 86_400_000))).toEqual(['newer', 'held'])
+    expect(ids(openExits(items, now, Infinity, new Set(['newer'])))).toEqual(['again', 'held', 'old'])
+  })
+})
+
+describe("a buy they've already sold", () => {
+  it('shows as out, not as something to tail', async () => {
+    const { scoutChip } = await import('@/features/tail/tail-rules')
+    const now = 1_000_000_000_000
+    expect(scoutChip({ at: now - 3600_000, changePct: 5, side: 'buy', soldAt: now - 600_000 }, now)).toBe('out')
+    expect(scoutChip({ at: now - 3600_000, changePct: 5, side: 'buy', soldAt: null }, now)).toBe('tail')
   })
 })

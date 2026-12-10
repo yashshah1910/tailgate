@@ -11,6 +11,7 @@ import { useAppCluster } from '@/features/cluster/data-access/cluster-provider'
 import { useCrews } from '@/features/crews/use-crews'
 import { useRequiredSession } from '@/features/session/session-provider'
 import { reportTail } from '@/features/tail/report-tail'
+import type { MyTails } from '@/features/tail/tail-report'
 import { assertCanPay, assertCanSell, tokenBalance } from '@/features/tail/can-pay'
 import { buildSwap, getQuote, type JupiterQuote, SOL_MINT, toInputAmount, USDC_MINT } from '@/features/tail/jupiter'
 import { BRAND } from '@/features/ui/brand'
@@ -142,7 +143,7 @@ export function TailPanel({
       if (!(err instanceof TxPendingError)) setLocked(null)
     },
     onMutate: () => setLocked(tradeMode),
-    onSuccess: ({ signature, tradeId: followed }) => landed(signature, followed),
+    onSuccess: ({ signature, tradeId: followed, mode: done }) => landed(signature, followed, done),
   })
 
   /**
@@ -215,24 +216,33 @@ export function TailPanel({
       if (!(err instanceof TxPendingError)) setLocked(null)
     },
     // The record carries the trade it follows, so a tail confirmed later is still reported.
-    onSuccess: ({ signature, tradeId: followed }) => landed(signature, followed),
+    onSuccess: ({ signature, tradeId: followed, mode: done }) => landed(signature, followed, done),
   })
 
   /** Whether the landed swap counts as a tail: only then is it scored on Me. */
   const [counted, setCounted] = useState<'checking' | 'yes' | 'no' | null>(null)
   /** A tail confirmed: refresh what you hold, and let the crew see you followed the move. */
-  function landed(signature: string, followed: string | undefined) {
+  function landed(signature: string, followed: string | undefined, done?: string) {
     void queryClient.invalidateQueries({ queryKey: ['holding', sheet.address] })
+    // You sold: any "they sold, you still hold" about this token is over, before the next sync says so.
+    if (done === 'sell')
+      queryClient.setQueriesData<MyTails>({ queryKey: ['my-tails'] }, (old) =>
+        old
+          ? { ...old, items: old.items.map((i) => (i.token.address === sheet.address ? { ...i, youSold: true } : i)) }
+          : old,
+      )
     if (followed && signature) {
       setCounted('checking')
       // Best effort: the swap stands whether or not it counts as a tail.
       reportTail(token, followed, signature)
-        .then(() => {
-          setCounted('yes')
-          return Promise.all([
-            queryClient.invalidateQueries({ queryKey: ['feed'] }),
-            queryClient.invalidateQueries({ queryKey: ['my-tails'] }),
-          ])
+        .then((ok) => {
+          // reportTail resolves false (never throws) when the server refused or couldn't be reached.
+          setCounted(ok ? 'yes' : 'no')
+          if (ok)
+            return Promise.all([
+              queryClient.invalidateQueries({ queryKey: ['feed'] }),
+              queryClient.invalidateQueries({ queryKey: ['my-tails'] }),
+            ])
         })
         .catch(() => setCounted('no'))
     }
@@ -294,7 +304,9 @@ export function TailPanel({
   const heldTokens = decimals != null ? formatAmount(Number(held) / 10 ** decimals) : null
   // Without a crewmate's trade (a trending token, say) it's a plain buy, and says so.
   const title = !tradeId
-    ? `Buy ${symbol}`
+    ? mode === 'sell'
+      ? `Sell ${symbol}`
+      : `Buy ${symbol}`
     : side === 'buy'
       ? 'Tail this move'
       : mode === 'buy'
