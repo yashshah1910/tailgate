@@ -2,15 +2,18 @@ import { useQuery } from '@tanstack/react-query'
 import Animated, { FadeInDown } from 'react-native-reanimated'
 import { useRouter } from 'expo-router'
 import { useEffect } from 'react'
-import { Pressable, Text, View } from 'react-native'
+import { Pressable, Share, Text, View } from 'react-native'
 
-import { apiFetch } from '@/features/api/api-client'
+import { API_URL, apiFetch } from '@/features/api/api-client'
+import { inviteLink } from '@/features/crews/invite-link'
+import { useCrew, useCrews } from '@/features/crews/use-crews'
+import { scoreboardMessage } from '@/features/league/brag'
 import { markKickoff } from '@/features/feed/kickoff'
 import { useRequiredSession } from '@/features/session/session-provider'
 import { markExitDone, useExitsDone } from '@/features/tail/exits-done'
 import { EXIT_NEWS_MS, openExits } from '@/features/tail/tail-rules'
 import { BRAND } from '@/features/ui/brand'
-import { Card, Display, ErrorState, TokenAvatar } from '@/features/ui/components'
+import { ActionButton, Card, Display, ErrorState, TokenAvatar } from '@/features/ui/components'
 import { formatPct, shortAddress, timeAgo } from '@/features/ui/format'
 import Ionicons from '@/features/ui/ionicons'
 
@@ -65,6 +68,29 @@ const tone = (pct: number | null) => (pct == null ? BRAND.graphite : pct >= 0 ? 
  * the trader's own move beside it, and who has been worth copying: the feedback that turns tailing
  * from a reflex into a choice.
  */
+/**
+ * Your record goes out as a message, percentages only, with an invite to your own crew if you
+ * have one: a good week of tails is the best reason for a friend to join.
+ */
+function ShareScoreboard(score: { paid: number; scored: number; yoursPct: number | null; theirsPct: number | null }) {
+  const crews = useCrews()
+  // Your own crew (not the demo one): its invite code comes with the crew's detail.
+  const own = (crews.data ?? []).find((c) => c.joined && !c.isDemo)
+  const crew = useCrew(own?.id)
+  const code = crew.data?.inviteCode
+  return (
+    <View className="flex-row">
+      <ActionButton
+        icon="share-social-outline"
+        label={code ? 'Share and invite' : 'Share my scoreboard'}
+        onPress={() => void Share.share({ message: scoreboardMessage(score, code ? inviteLink(code, API_URL) : null) })}
+        size="sm"
+        variant="secondary"
+      />
+    </View>
+  )
+}
+
 export function TailReport() {
   const q = useMyTails()
   const router = useRouter()
@@ -157,6 +183,14 @@ export function TailReport() {
           </Text>
         )}
       </View>
+      {summary.scored ? (
+        <ShareScoreboard
+          paid={summary.paid}
+          scored={summary.scored}
+          theirsPct={theirs}
+          yoursPct={yours ?? summary.averagePct}
+        />
+      ) : null}
       {items.length ? (
         <Card className="gap-3">
           {exits.length ? (
