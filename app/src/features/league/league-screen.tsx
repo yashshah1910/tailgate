@@ -131,6 +131,7 @@ function CrewTable() {
           {[podium[1]!, podium[0]!, podium[2]!].map((r) => (
             <PodiumStep
               key={r.athlete.wallet}
+              jerseyName={r.athlete.name}
               name={nameOf(r)}
               onPress={() => openAthlete(r.athlete.wallet)}
               place={r.rank ?? 0}
@@ -148,6 +149,7 @@ function CrewTable() {
             <TableRow
               first={i === 0}
               key={r.athlete.wallet}
+              jerseyName={r.athlete.name}
               name={nameOf(r)}
               onPress={() => openAthlete(r.athlete.wallet)}
               rank={r.rank}
@@ -200,6 +202,7 @@ function PodiumStep({
   place,
   wallet,
   name,
+  jerseyName = name,
   verified,
   roi,
   onPress,
@@ -207,6 +210,8 @@ function PodiumStep({
   place: number
   wallet: string
   name: string | null
+  /** The name the jersey is lettered from: the athlete's own, even when the label says "You". */
+  jerseyName?: string | null
   verified: boolean
   roi: number
   onPress: () => void
@@ -215,7 +220,7 @@ function PodiumStep({
   const height = first ? 104 : place === 2 ? 76 : 56
   return (
     <Pressable accessibilityRole="button" className="flex-1 items-center gap-2" onPress={onPress}>
-      <AthleteAvatar name={name} size={first ? 76 : 58} verified={verified} wallet={wallet} />
+      <AthleteAvatar name={jerseyName} size={first ? 76 : 58} verified={verified} wallet={wallet} />
       <Text className="text-sm font-semibold" numberOfLines={1} style={{ color: BRAND.ink }}>
         {name ?? `${wallet.slice(0, 4)}…`}
       </Text>
@@ -250,10 +255,12 @@ function TableRow({
   rightLabel,
   first,
   onPress,
+  jerseyName = name,
 }: {
   rank: number | null
   wallet: string
   name: string | null
+  jerseyName?: string | null
   verified: boolean
   subtitle: string
   right: ReactNode
@@ -287,7 +294,7 @@ function TableRow({
       >
         {rank ?? '—'}
       </Display>
-      <AthleteAvatar name={name} size={38} wallet={wallet} />
+      <AthleteAvatar name={jerseyName} size={38} wallet={wallet} />
       <View className="flex-1 gap-0.5">
         <AthleteName color={BRAND.boardText} name={name} verified={verified} wallet={wallet} />
         <Text className="text-xs" numberOfLines={2} style={{ color: BRAND.boardDim }}>
@@ -373,6 +380,7 @@ function SeekerLeague() {
             <TableRow
               first={i === 0}
               key={r.wallet}
+              jerseyName={r.name}
               name={r.isYou ? 'You' : r.name}
               onPress={() => openAthlete(r.wallet)}
               rank={r.rank}

@@ -109,7 +109,7 @@ export function CrewDetailScreen({ id, scouting = false }: { id: string; scoutin
   }
 
   // A crew of one is a scouting list first: the form leads until someone else is on the roster.
-  const scoutFirst = scouting || c.members.length <= 1
+  const scoutFirst = scouting || c.members.filter((m) => !m.isScout).length <= 1
   const scoutSection = (
     <>
       <SectionTitle>Scout a trader</SectionTitle>
