@@ -77,11 +77,12 @@ describe('track records', () => {
           ['0', '0'],
         ]),
       ),
-    ).toEqual({ realizedUsd: 700, tokens: 4, wins: 2, closed: 3 })
+    ).toEqual({ realizedUsd: 700, unrealizedUsd: 0, tokens: 4, wins: 2, closed: 3 })
     expect(trackRecord(pnl([['0', '0']]))).toBeNull()
     // CoinGecko lists the most profitable 50: a partial list says nothing about the hit rate.
     expect(trackRecord({ ...pnl([['500', '1500']]), total_tokens: 79, total_realized_pnl_usd: '900' })).toEqual({
       realizedUsd: 900,
+      unrealizedUsd: 0,
       tokens: 79,
       wins: null,
       closed: null,
@@ -94,16 +95,22 @@ describe('track records', () => {
     ).toBe(1)
   })
 
-  it('keeps winners, best first, and falls back to the plain list if PnL is unreachable', () => {
-    const ideas = pickIdeas([pool('TWO', [buy('a', 9000), buy('b', 8000), buy('c', 7000), buy('d', 6000)])], new Set(), 8)
+  it('keeps winners, best first, named by their record, and falls back to the plain list if PnL is unreachable', () => {
+    const ideas = pickIdeas(
+      [pool('TWO', [buy('aaaa1', 9000), buy('bbbb1', 8000), buy('cccc1', 7000), buy('dddd1', 6000), buy('eeee1', 5000)])],
+      new Set(),
+      8,
+    )
     const ranked = rankByRecord(ideas, [
-      { realizedUsd: 100, tokens: 6, wins: 4, closed: 6 },
-      { realizedUsd: 5000, tokens: 90, wins: null, closed: null },
-      { realizedUsd: 8000, tokens: 1, wins: 1, closed: 1 },
-      { realizedUsd: 9e7, tokens: 225_000, wins: null, closed: null },
+      { realizedUsd: 30_000, unrealizedUsd: -1000, tokens: 6, wins: 4, closed: 6 },
+      { realizedUsd: 500_000, unrealizedUsd: 0, tokens: 90, wins: null, closed: null },
+      { realizedUsd: 8000, unrealizedUsd: 0, tokens: 1, wins: 1, closed: 1 },
+      { realizedUsd: 9e7, unrealizedUsd: 0, tokens: 225_000, wins: null, closed: null },
+      { realizedUsd: 450_000, unrealizedUsd: -600_000, tokens: 40, wins: null, closed: null },
     ])
-    // One lucky exit out, router (225k tokens) out, the rest by profit.
-    expect(ranked.map((i) => i.wallet)).toEqual(['b', 'a'])
-    expect(rankByRecord(ideas, [undefined, undefined, undefined, undefined]).map((i) => i.wallet)).toEqual(['a', 'b', 'c', 'd'])
+    // One lucky exit out, router (225k tokens) out, banked wins under bigger paper losses out.
+    expect(ranked.map((i) => i.label)).toEqual(['Whale bbbb', 'Shark aaaa'])
+    const plain = rankByRecord(ideas, [undefined, undefined, undefined, undefined, undefined])
+    expect(plain.map((i) => i.label)).toEqual(['TWO buyer aaaa', 'TWO buyer bbbb', 'TWO buyer cccc', 'TWO buyer dddd', 'TWO buyer eeee'])
   })
 })

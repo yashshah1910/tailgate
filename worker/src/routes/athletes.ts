@@ -1,5 +1,4 @@
-import { scoutIdeas } from '../scout-ideas'
-import { liveRow } from '../live-rows'
+import { SUGGESTED_FOR_MS } from '../scout-ideas'
 import { Hono } from 'hono'
 import { HTTPException } from 'hono/http-exception'
 import { CoinGecko } from '../coingecko'
@@ -35,9 +34,8 @@ athletes.patch('/me', async (c) => {
     await c.env.DB.prepare('UPDATE athletes SET in_seeker_league = ? WHERE wallet = ?')
       .bind(inSeekerLeague ? 1 : 0, c.var.wallet)
       .run()
-    // Off the public board means no stranger's crew follows you any more.
-    if (!inSeekerLeague)
-      await c.env.DB.prepare('DELETE FROM crew_members WHERE wallet = ? AND scouted_by IS NOT NULL').bind(c.var.wallet).run()
+    // Off the public board, every crew's scout row of you goes quiet (see liveRow): your trades
+    // stop reaching them, and nothing visible to them changes in a way that points at you.
   }
   return c.json({ ok: true })
 })
@@ -65,7 +63,7 @@ athletes.get('/:wallet', async (c) => {
     if (!shared) {
       const [scouted, seeker, isAthlete] = await Promise.all([
         c.env.DB.prepare(
-          `SELECT 1 FROM crew_members m WHERE m.wallet = ? AND m.scouted_by IS NOT NULL AND ${liveRow('m')}
+          `SELECT m.label FROM crew_members m WHERE m.wallet = ? AND m.scouted_by IS NOT NULL
            AND m.crew_id IN (SELECT crew_id FROM crew_members WHERE wallet = ? AND scouted_by IS NULL) LIMIT 1`,
         )
           .bind(wallet, c.var.wallet)
@@ -77,12 +75,30 @@ athletes.get('/:wallet', async (c) => {
       // holds a Tailgate athlete, so a card opening here says nothing about who uses Tailgate.
       const idea =
         !scouted && !seeker && !isAthlete
-          ? (await scoutIdeas(c.env, new CoinGecko(c.env)).catch(() => [])).some((i) => i.wallet === wallet)
+          ? !!(await c.env.DB.prepare('SELECT 1 FROM suggested_wallets WHERE wallet = ? AND seen_at > ?')
+              .bind(wallet, Date.now() - SUGGESTED_FOR_MS)
+              .first())
           : false
-      if (!scouted && !seeker && !idea) throw new HTTPException(403, { message: 'You can only see athletes in your crews.' })
+      if (!scouted && !seeker && !idea)
+        throw new HTTPException(403, { message: 'You can only see athletes in your crews, and traders suggested today.' })
       // A public wallet you scout is public on chain anyway; a Tailgate athlete is percentages only.
       percentagesOnly = !!isAthlete
       scoutable = !scouted && (!!seeker || idea)
+      // A quiet scout (a private athlete; see liveRow) gets the card of a wallet with nothing to
+      // show: its nickname and no numbers, the same as a scout that has never traded.
+      if (scouted && isAthlete && !seeker)
+        return c.json({
+          wallet,
+          name: (scouted as { label: string | null }).label,
+          verified: false,
+          scoutable: false,
+          realizedPnlUsd: null,
+          unrealizedPnlUsd: null,
+          tokensTraded: 0,
+          topTokens: [],
+          holdingsUsd: null,
+          holdings: [],
+        })
     }
   }
   const athlete = await c.env.DB.prepare(

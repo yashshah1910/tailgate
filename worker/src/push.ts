@@ -58,18 +58,20 @@ export async function notifyCrewmates(env: Env, wallet: string, trades: Trade[])
   // nickname) decides how they're named and whether dollars show.
   const recipients = (
     await env.DB.prepare(
-      `SELECT p.token, p.scout_pushed_at, MIN(m2.crew_id) AS crew_id, m1.label, m1.scouted_by FROM crew_members m1
+      `SELECT p.token, p.scout_pushed_at, MIN(m2.crew_id) AS crew_id, MAX(m1.label) AS label,
+         MIN(m1.scouted_by IS NOT NULL) AS as_scout FROM crew_members m1
        JOIN crew_members m2 ON m2.crew_id = m1.crew_id AND m2.wallet != m1.wallet AND m2.scouted_by IS NULL
        JOIN push_tokens p ON p.wallet = m2.wallet
        WHERE m1.wallet = ? AND ${liveRow('m1')}
        GROUP BY p.token`,
     )
       .bind(wallet)
-      .all<{ token: string; scout_pushed_at: number; crew_id: string; label: string | null; scouted_by: string | null }>()
+      .all<{ token: string; scout_pushed_at: number; crew_id: string; label: string | null; as_scout: number }>()
   ).results
+    // as_scout is 0 when the trader is a real crewmate in any crew this device shares: friends first.
     // A scout is someone you watch, not a friend: only their big buys, and not more than one
     // scout push per device every 15 minutes, so ten busy scouts can't bury the phone.
-    .filter((r) => r.scouted_by == null || Date.now() - r.scout_pushed_at >= SCOUT_PUSH_GAP_MS)
+    .filter((r) => !r.as_scout || Date.now() - r.scout_pushed_at >= SCOUT_PUSH_GAP_MS)
   if (!recipients.length) return
   // Symbols in one query, not one per trade.
   const addresses = [...new Set(recent.map((t) => t.tokenAddress))]
@@ -87,34 +89,50 @@ export async function notifyCrewmates(env: Env, wallet: string, trades: Trade[])
     .sort((a, b) => b.blockTs - a.blockTs)
     .map((t) => ({ ...t, symbol: symbols.get(t.tokenAddress) ?? shortWallet(t.tokenAddress) }))
   const bigBuys = listed.filter((t) => t.side === 'buy' && t.volumeUsd >= SCOUT_PUSH_MIN_USD)
-  const titleFor = (r: { label: string | null; scouted_by: string | null }) =>
+  // What a recipient is told about: everything for a crewmate, only the big buys for a scout.
+  const shownTo = (r: { as_scout: number }) => (r.as_scout ? bigBuys : listed)
+  const titleFor = (r: { label: string | null; as_scout: number }) =>
     digestHeadline(
       who?.skr_name ?? r.label ?? shortWallet(wallet),
-      r.scouted_by != null ? bigBuys : listed,
+      shownTo(r),
       // A wallet with no Tailgate account is public on chain; an athlete's choice holds, and an
       // athlete followed as a scout is shown in percentages, as on the public board.
-      who ? who.show_amounts !== 0 && r.scouted_by == null : true,
+      who ? who.show_amounts !== 0 && !r.as_scout : true,
     )
-  const due = recipients.filter((r) => r.scouted_by == null || bigBuys.length > 0)
+  const friends = recipients.filter((r) => !r.as_scout)
+  // Claim each device's scout slot before sending: parallel syncs read the same old timestamp, but
+  // only one of them gets a row back from this update, so ten busy scouts still make one push.
+  const now = Date.now()
+  const wanted = bigBuys.length ? recipients.filter((r) => r.as_scout).map((r) => r.token) : []
+  const claimed = new Set<string>()
+  for (let i = 0; i < wanted.length; i += 90) {
+    const group = wanted.slice(i, i + 90)
+    const rows = await env.DB.prepare(
+      `UPDATE push_tokens SET scout_pushed_at = ? WHERE token IN (${group.map(() => '?').join(',')}) AND scout_pushed_at <= ?
+       RETURNING token`,
+    )
+      .bind(now, ...group, now - SCOUT_PUSH_GAP_MS)
+      .all<{ token: string }>()
+    for (const r of rows.results) claimed.add(r.token)
+  }
+  const due = [...friends, ...recipients.filter((r) => r.as_scout && claimed.has(r.token))]
   if (!due.length) return
   // One push per device per sync, however many trades: a busy trader can't flood their crew.
   await sendPushes(
-    due.map((r) => ({
-      to: r.token,
-      title: titleFor(r),
-      body: recent.length === 1 ? 'Tap to see the chart, or tail it.' : 'Tap to see the latest, or open your feed.',
-      // The Android channel the app creates; users can mute it on its own.
-      channelId: 'crew-trades',
-      data: { crewId: r.crew_id, tradeId: latest.id, token: latest.tokenAddress, side: latest.side },
-    })),
+    due.map((r) => {
+      const shown = shownTo(r)
+      // Opens the trade the title leads with: the newest one this recipient was told about.
+      const focus = shown[0] ?? latest
+      return {
+        to: r.token,
+        title: titleFor(r),
+        body: shown.length === 1 ? 'Tap to see the chart, or tail it.' : 'Tap to see the latest, or open your feed.',
+        // The Android channel the app creates; users can mute it on its own.
+        channelId: 'crew-trades',
+        data: { crewId: r.crew_id, tradeId: focus.id, token: focus.tokenAddress, side: focus.side },
+      }
+    }),
   )
-  const scoutTokens = due.filter((r) => r.scouted_by != null).map((r) => r.token)
-  for (let i = 0; i < scoutTokens.length; i += 90) {
-    const group = scoutTokens.slice(i, i + 90)
-    await env.DB.prepare(`UPDATE push_tokens SET scout_pushed_at = ? WHERE token IN (${group.map(() => '?').join(',')})`)
-      .bind(Date.now(), ...group)
-      .run()
-  }
 }
 
 /** Every 5 minutes: refresh crew members and verified athletes, then push new trades. */

@@ -32,6 +32,8 @@ interface MemberRow {
   show_amounts: number | null
   /** 1 when the wallet has signed in to Tailgate. */
   is_athlete: number
+  /** 0 for a quiet scout row (see liveRow): listed, but its trades and profile never show. */
+  live: number
 }
 
 async function loadCrew(c: { env: AppEnv['Bindings'] }, crewId: string, wallet: string) {
@@ -41,9 +43,10 @@ async function loadCrew(c: { env: AppEnv['Bindings'] }, crewId: string, wallet: 
   if (!crew) throw new HTTPException(404, { message: 'Crew not found.' })
   const members = (
     await c.env.DB.prepare(
-      `SELECT m.wallet, m.label, m.scouted_by, a.skr_name, a.sgt_mint, a.show_amounts, a.wallet IS NOT NULL AS is_athlete
+      `SELECT m.wallet, m.label, m.scouted_by, a.skr_name, a.sgt_mint, a.show_amounts, a.wallet IS NOT NULL AS is_athlete,
+         ${liveRow('m')} AS live
        FROM crew_members m LEFT JOIN athletes a ON a.wallet = m.wallet
-       WHERE m.crew_id = ? AND ${liveRow('m')} ORDER BY m.joined_at`,
+       WHERE m.crew_id = ? ORDER BY m.joined_at`,
     )
       .bind(crewId)
       .all<MemberRow>()
@@ -56,10 +59,12 @@ async function loadCrew(c: { env: AppEnv['Bindings'] }, crewId: string, wallet: 
 
 function memberView(m: MemberRow, viewer?: string) {
   const isScout = m.scouted_by != null
+  // A quiet row shows only what the crew gave it: its nickname. No .skr name or Seeker badge.
+  const quiet = m.live !== 1
   return {
     wallet: m.wallet,
-    name: m.skr_name ?? m.label ?? null,
-    verified: m.sgt_mint != null,
+    name: (quiet ? null : m.skr_name) ?? m.label ?? null,
+    verified: !quiet && m.sgt_mint != null,
     isDemoWallet: !isScout && m.label != null && m.sgt_mint == null && m.skr_name == null,
     isScout,
     scoutedByYou: isScout && m.scouted_by === viewer,
@@ -115,8 +120,8 @@ async function syncMembers(c: { env: AppEnv['Bindings']; executionCtx: { waitUnt
 
 crews.get('/', async (c) => {
   const rows = await c.env.DB.prepare(
-    `SELECT c.id, c.name, c.is_demo, (SELECT COUNT(*) FROM crew_members m WHERE m.crew_id = c.id AND ${liveRow('m')}) AS members,
-       (SELECT COUNT(*) FROM crew_members m WHERE m.crew_id = c.id AND m.scouted_by IS NOT NULL AND ${liveRow('m')}) AS scouts,
+    `SELECT c.id, c.name, c.is_demo, (SELECT COUNT(*) FROM crew_members WHERE crew_id = c.id) AS members,
+       (SELECT COUNT(*) FROM crew_members WHERE crew_id = c.id AND scouted_by IS NOT NULL) AS scouts,
        EXISTS (SELECT 1 FROM crew_members WHERE crew_id = c.id AND wallet = ? AND scouted_by IS NULL) AS joined
      FROM crews c
      WHERE c.is_demo = 1 OR c.id IN (SELECT crew_id FROM crew_members WHERE wallet = ? AND scouted_by IS NULL)
@@ -305,14 +310,15 @@ crews.get('/:id/feed', async (c) => {
   if (!c.req.query('before'))
     await syncMembers(
       c,
-      members.map((m) => m.wallet),
+      members.filter((m) => m.live === 1).map((m) => m.wallet),
     )
 
   // Cursor "time:id" (older clients send just a time). Ties on time are broken by id.
   const [beforeTs, beforeId] = (c.req.query('before') ?? '').split(':')
   const before = Number(beforeTs) || Date.now() + 1
   const afterId = beforeId ?? ''
-  const wallets = members.map((m) => m.wallet)
+  // A quiet scout's trades never show (see liveRow).
+  const wallets = members.filter((m) => m.live === 1).map((m) => m.wallet)
   if (!wallets.length) return c.json({ items: [] })
   const rows = (
     await c.env.DB.prepare(
@@ -370,7 +376,8 @@ crews.get('/:id/feed', async (c) => {
         youGaveKudos: r.you_gave === 1,
         tails: r.tails,
         youTailed: r.you_tailed === 1,
-        note: r.note,
+        // Why notes are for the crews you trade with: never shown to strangers scouting an athlete.
+        note: m.scouted_by != null && m.is_athlete === 1 ? null : r.note,
       }
     }),
   })
@@ -393,21 +400,26 @@ type Ctx = Parameters<typeof syncMembers>[0]
 /** A crew's week, best first: CoinGecko trades scored at current prices, cached for a minute. */
 async function weekScores(c: Ctx, crewId: string, members: MemberRow[]) {
   const range = weekRange(Date.now())
-  const wallets = members.map((m) => m.wallet)
-  if (!wallets.length) return { range, scores: [] as WeeklyScore[] }
-  const key = `${crewId}:${range.start}:${[...wallets].sort().join(',')}`
+  // Everyone on the roster gets a row; only live rows' trades are read, so a quiet scout sits
+  // unranked like any scout that hasn't traded this week.
+  const everyone = members.map((m) => m.wallet)
+  const wallets = members.filter((m) => m.live === 1).map((m) => m.wallet)
+  if (!everyone.length) return { range, scores: [] as WeeklyScore[] }
+  const key = `${crewId}:${range.start}:${[...everyone].sort().join(',')}:${[...wallets].sort().join(',')}`
   const scores = (await crewScores.wrap(key, CREW_TABLE_TTL_MS, async () => {
     await syncMembers(c, wallets)
-    const trades = (
-      await c.env.DB.prepare(
-        `SELECT * FROM trades WHERE wallet IN (${wallets.map(() => '?').join(',')}) AND block_ts >= ? AND block_ts < ?`,
-      )
-        .bind(...wallets, range.start, range.end)
-        .all<TradeRow>()
-    ).results.map(rowToTrade)
+    const trades = wallets.length
+      ? (
+          await c.env.DB.prepare(
+            `SELECT * FROM trades WHERE wallet IN (${wallets.map(() => '?').join(',')}) AND block_ts >= ? AND block_ts < ?`,
+          )
+            .bind(...wallets, range.start, range.end)
+            .all<TradeRow>()
+        ).results.map(rowToTrade)
+      : []
     const marks = trades.length ? await new CoinGecko(c.env).tokenMarks(trades.map((t) => t.tokenAddress)) : {}
     const own = tradesByWallet(trades)
-    return rankScores(wallets.map((w) => scoreWeek(w, own.get(w) ?? [], marks, range)))
+    return rankScores(everyone.map((w) => scoreWeek(w, own.get(w) ?? [], marks, range)))
   })) as WeeklyScore[]
   return { range, scores }
 }

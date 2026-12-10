@@ -61,12 +61,9 @@ auth.post('/verify', async (c) => {
   await c.env.DB.batch([
     c.env.DB.prepare('UPDATE athletes SET sgt_mint = NULL WHERE sgt_mint = ? AND wallet != ?').bind(sgtMint, wallet),
     c.env.DB.prepare('UPDATE athletes SET sgt_mint = ? WHERE wallet = ?').bind(sgtMint, wallet),
-    // Only Seekers on the public board can be scouted. Signing in without one (or losing the
-    // token to another wallet) ends every crew's scouting of you, whenever they started it.
-    c.env.DB.prepare(
-      `DELETE FROM crew_members WHERE scouted_by IS NOT NULL
-         AND wallet IN (SELECT wallet FROM athletes WHERE (wallet = ? OR sgt_mint IS NULL) AND (sgt_mint IS NULL OR in_seeker_league = 0))`,
-    ).bind(wallet),
+    // Nothing changes for crews scouting this wallet: from now on its row is simply quiet (see
+    // liveRow) unless it's a Seeker on the public board. Deleting rows would itself announce that
+    // the wallet just joined Tailgate.
   ])
 
   const token = await createSession(c.env.DB, wallet, now)

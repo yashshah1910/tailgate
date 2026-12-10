@@ -6,6 +6,8 @@ import { TtlCache } from './ttl-cache'
 /** A wallet's closed positions, from CoinGecko's wallet PnL. */
 export interface TrackRecord {
   realizedUsd: number
+  /** Profit or loss on what they still hold, at today's prices. */
+  unrealizedUsd: number
   /** Every token the wallet has traded. */
   tokens: number
   /**
@@ -95,8 +97,10 @@ export function trackRecord(pnl: WalletPnlAttributes): TrackRecord | null {
   if (pnl.total_realized_pnl_usd == null && !complete) return null
   const realizedUsd = Number(pnl.total_realized_pnl_usd ?? closed.reduce((s, t) => s + Number(t.realized_pnl_usd), 0))
   if (!Number.isFinite(realizedUsd)) return null
+  const unrealized = Number(pnl.total_unrealized_pnl_usd ?? 0)
   return {
     realizedUsd,
+    unrealizedUsd: Number.isFinite(unrealized) ? unrealized : 0,
     tokens,
     wins: complete ? closed.filter((t) => Number(t.realized_pnl_usd) > 0).length : null,
     closed: complete ? closed.length : null,
@@ -105,7 +109,8 @@ export function trackRecord(pnl: WalletPnlAttributes): TrackRecord | null {
 
 /** Someone worth following: in profit, trading like a person, and (when we can tell) winning more often than not. */
 function isWinner(r: TrackRecord | null): r is TrackRecord {
-  if (!r || r.realizedUsd <= 0 || !(r.tokens <= MAX_TOKENS)) return false
+  // Up overall, open positions included: banked wins sitting on bigger paper losses don't count.
+  if (!r || r.realizedUsd <= 0 || r.realizedUsd + r.unrealizedUsd <= 0 || !(r.tokens <= MAX_TOKENS)) return false
   // One lucky exit isn't a record: a known hit rate needs five sold tokens behind it.
   if (r.closed != null && r.closed < MIN_CLOSED) return false
   return r.wins == null || r.closed == null || r.wins * 2 > r.closed
@@ -121,8 +126,22 @@ export function rankByRecord(candidates: ScoutIdea[], records: (TrackRecord | nu
   return candidates
     .map((c, i) => ({ ...c, record: records[i] ?? null }))
     .filter((c) => isWinner(c.record))
-    .sort((a, b) => b.record!.realizedUsd - a.record!.realizedUsd)
+    .map((c) => ({ ...c, label: `${tier(c.record!)} ${c.wallet.slice(0, 4)}` }))
+    .sort((a, b) => total(b.record!) - total(a.record!))
     .slice(0, limit)
+}
+
+function total(r: TrackRecord) {
+  return r.realizedUsd + r.unrealizedUsd
+}
+
+/**
+ * A name that says why you'd follow them, not which token they happened to buy today: it stays
+ * true when they trade something else tomorrow. "Whale 5pHe" is up $100k+ overall.
+ */
+export function tier(r: TrackRecord) {
+  const t = total(r)
+  return t >= 100_000 ? 'Whale' : t >= 25_000 ? 'Shark' : 'Sharp'
 }
 
 const cache = new TtlCache<Promise<unknown>>(4)
@@ -171,5 +190,19 @@ async function loadIdeas(env: Env, cg: CoinGecko): Promise<ScoutIdea[]> {
         .catch(() => undefined),
     ),
   )
-  return rankByRecord(candidates, records)
+  const ideas = rankByRecord(candidates, records)
+  // Remembered for a day, in D1 rather than this isolate's memory, so a suggestion someone tapped
+  // still opens its card after the list moves on or the request lands on another isolate.
+  if (ideas.length)
+    await env.DB.batch(
+      ideas.map((i) =>
+        env.DB.prepare(
+          'INSERT INTO suggested_wallets (wallet, seen_at) VALUES (?, ?) ON CONFLICT (wallet) DO UPDATE SET seen_at = excluded.seen_at',
+        ).bind(i.wallet, Date.now()),
+      ),
+    )
+  return ideas
 }
+
+/** How long a suggested wallet's card stays open to anyone. */
+export const SUGGESTED_FOR_MS = 24 * 3600_000
