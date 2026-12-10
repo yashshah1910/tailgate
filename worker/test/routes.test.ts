@@ -266,3 +266,14 @@ describe('seeker privacy', () => {
     expect(feed.body.items.every((i: any) => i.txHash === null)).toBe(true)
   })
 })
+
+describe('token sheet', () => {
+  it('refuses tokens nobody on Tailgate traded, without calling CoinGecko', async () => {
+    const t = await athlete('alice')
+    const fetchSpy = vi.mocked(fetch)
+    fetchSpy.mockClear()
+    const res = await call('/token/Unknwn1111111111111111111111111111111111', t)
+    expect(res.status).toBe(404)
+    expect(fetchSpy).not.toHaveBeenCalled()
+  })
+})

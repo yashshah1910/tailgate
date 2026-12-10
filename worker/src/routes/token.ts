@@ -44,6 +44,9 @@ function revoked(onChain: MintInfo | null, key: 'mintAuthority' | 'freezeAuthori
 token.get('/:mint', async (c) => {
   const mint = c.req.param('mint')
   if (!BASE58.test(mint)) throw new HTTPException(400, { message: 'Not a Solana token address.' })
+  // Only tokens someone on Tailgate traded: the sheet is not a free proxy for any address.
+  const known = await c.env.DB.prepare('SELECT 1 FROM trades WHERE token_address = ? LIMIT 1').bind(mint).first()
+  if (!known) throw new HTTPException(404, { message: 'Tailgate only shows tokens traded by athletes it follows.' })
   const crewId = c.req.query('crew')
   const cg = new CoinGecko(c.env)
 
