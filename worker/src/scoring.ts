@@ -1,6 +1,8 @@
 import type { Trade } from './trades'
 
-export const MIN_RANKED_VOLUME_USD = 20
+/** To rank, an athlete puts at least this much into at least two tokens in the week. */
+export const MIN_RANKED_VOLUME_USD = 50
+export const MIN_RANKED_POSITIONS = 2
 const WEEK_MS = 7 * 24 * 3600 * 1000
 
 /** Monday 00:00 UTC of the week containing `ts`. */
@@ -48,6 +50,7 @@ export function scoreWeek(
   prices: Record<string, number>,
   range: { start: number; end: number },
 ): WeeklyScore {
+  // Callers with many athletes should pass only this wallet's trades (see tradesByWallet).
   const inWeek = trades
     .filter((t) => t.wallet === wallet && !t.isAnomalous && t.blockTs >= range.start && t.blockTs < range.end)
     .sort((a, b) => a.blockTs - b.blockTs)
@@ -97,7 +100,7 @@ export function scoreWeek(
     winRate: results.length ? results.filter((r) => r.pnlUsd > 0).length / results.length : null,
     trades: inWeek.length,
     best,
-    ranked: boughtUsd >= MIN_RANKED_VOLUME_USD,
+    ranked: boughtUsd >= MIN_RANKED_VOLUME_USD && results.length >= MIN_RANKED_POSITIONS,
   }
 }
 
@@ -122,4 +125,15 @@ export function publicScore(s: WeeklyScore, hideAmounts: boolean) {
     pnlUsd: null,
     best: s.best ? { tokenAddress: s.best.tokenAddress, returnPct: s.best.returnPct } : null,
   }
+}
+
+/** Splits trades by wallet once, so scoring N athletes doesn't scan every trade N times. */
+export function tradesByWallet(trades: Trade[]) {
+  const out = new Map<string, Trade[]>()
+  for (const t of trades) {
+    const list = out.get(t.wallet)
+    if (list) list.push(t)
+    else out.set(t.wallet, [t])
+  }
+  return out
 }

@@ -2,7 +2,7 @@ import { Hono } from 'hono'
 import { HTTPException } from 'hono/http-exception'
 import { CoinGecko } from '../coingecko'
 import { notifyCrewmates } from '../push'
-import { publicScore, rankScores, scoreWeek, weekRange } from '../scoring'
+import { publicScore, rankScores, scoreWeek, tradesByWallet, weekRange } from '../scoring'
 import { requireSession, type AppEnv } from '../session'
 import { rowToTrade, syncWallet, type TradeRow } from '../sync'
 import { changeSinceTrade } from '../trades'
@@ -194,9 +194,10 @@ crews.get('/:id/league', async (c) => {
       .bind(...wallets, range.start, range.end)
       .all<TradeRow>()
   ).results.map(rowToTrade)
-  const prices = trades.length ? await new CoinGecko(c.env).tokenPrices(trades.map((t) => t.tokenAddress)) : {}
+  const marks = trades.length ? await new CoinGecko(c.env).tokenMarks(trades.map((t) => t.tokenAddress)) : {}
   const byWallet = new Map(members.map((m) => [m.wallet, m]))
-  const scores = rankScores(wallets.map((w) => scoreWeek(w, trades, prices, range)))
+  const own = tradesByWallet(trades)
+  const scores = rankScores(wallets.map((w) => scoreWeek(w, own.get(w) ?? [], marks, range)))
   return c.json({
     weekStart: range.start,
     weekEnd: range.end,

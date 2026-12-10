@@ -39,7 +39,15 @@ describe('scoreWeek', () => {
     expect(s.pnlUsd).toBeCloseTo(50)
     expect(s.roiPct).toBeCloseTo(50)
     expect(s.winRate).toBe(1)
-    expect(s.ranked).toBe(true)
+    // One position isn't enough to rank.
+    expect(s.ranked).toBe(false)
+  })
+
+  it('ranks only $50 or more across at least two tokens', () => {
+    const two = [t({}), t({ tokenAddress: 'B' })]
+    expect(scoreWeek('alice', two, {}, range).ranked).toBe(true)
+    const small = [t({ volumeUsd: 20 }), t({ tokenAddress: 'B', volumeUsd: 20 })]
+    expect(scoreWeek('alice', small, {}, range).ranked).toBe(false)
   })
 
   it('realises PnL on sells against the average cost of this week', () => {

@@ -3,8 +3,10 @@ import { TtlCache } from './ttl-cache'
 
 /** Upstream responses shared by every request this isolate serves. Keys hold no secrets. */
 const responses = new TtlCache<Promise<unknown>>(400)
-const prices = new TtlCache<number | null>(5000)
+const prices = new TtlCache<{ priceUsd: number | null; reserveUsd: number | null }>(5000)
 const PRICE_TTL_MS = 30_000
+/** Below this much pool liquidity a price is too easy to push around to score a league on. */
+export const MIN_MARK_LIQUIDITY_USD = 10_000
 
 export class CoinGeckoError extends Error {
   constructor(
@@ -104,25 +106,51 @@ export class CoinGecko {
     }, 120_000)
   }
 
-  /** Current USD prices for up to 100 Solana token addresses. */
+  /** Current USD prices for Solana tokens, cached per token for 30 s. */
   async tokenPrices(addresses: string[]): Promise<Record<string, number>> {
+    const quotes = await this.tokenQuotes(addresses)
     const out: Record<string, number> = {}
-    // Prices are cached per token for 30 s, so only tokens not seen recently go upstream.
+    for (const [a, q] of Object.entries(quotes)) if (q.priceUsd != null) out[a] = q.priceUsd
+    return out
+  }
+
+  /**
+   * Prices fit to score a league with: only tokens whose pools hold MIN_MARK_LIQUIDITY_USD,
+   * so a thin coin someone can pump themselves can't inflate their return.
+   */
+  async tokenMarks(addresses: string[]): Promise<Record<string, number>> {
+    const quotes = await this.tokenQuotes(addresses)
+    const out: Record<string, number> = {}
+    for (const [a, q] of Object.entries(quotes))
+      if (q.priceUsd != null && (q.reserveUsd ?? 0) >= MIN_MARK_LIQUIDITY_USD) out[a] = q.priceUsd
+    return out
+  }
+
+  private async tokenQuotes(addresses: string[]) {
+    const out: Record<string, { priceUsd: number | null; reserveUsd: number | null }> = {}
     const missing: string[] = []
     for (const a of unique(addresses)) {
       const hit = prices.get(a)
       if (hit === undefined) missing.push(a)
-      else if (hit != null) out[a] = hit
+      else out[a] = hit
     }
     for (const batch of chunk(missing, 100)) {
-      const res = await this.get<{ data: { attributes: { token_prices: Record<string, string | null> } } }>(
-        `/onchain/simple/networks/solana/token_price/${batch.join(',')}`,
-      )
-      const got = res.data.attributes.token_prices
+      const res = await this.get<{
+        data: {
+          attributes: {
+            token_prices: Record<string, string | null>
+            total_reserve_in_usd?: Record<string, string | null>
+          }
+        }
+      }>(`/onchain/simple/networks/solana/token_price/${batch.join(',')}`, { include_total_reserve_in_usd: true })
+      const { token_prices: got, total_reserve_in_usd: reserves = {} } = res.data.attributes
       for (const a of batch) {
-        const price = got[a] != null ? Number(got[a]) : null
-        prices.set(a, price, PRICE_TTL_MS)
-        if (price != null) out[a] = price
+        const q = {
+          priceUsd: got[a] != null ? Number(got[a]) : null,
+          reserveUsd: reserves[a] != null ? Number(reserves[a]) : null,
+        }
+        prices.set(a, q, PRICE_TTL_MS)
+        out[a] = q
       }
     }
     return out

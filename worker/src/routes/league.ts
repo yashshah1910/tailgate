@@ -1,6 +1,6 @@
 import { Hono } from 'hono'
 import { CoinGecko } from '../coingecko'
-import { rankScores, scoreWeek, weekRange } from '../scoring'
+import { rankScores, scoreWeek, tradesByWallet, weekRange } from '../scoring'
 import { requireSession, type AppEnv } from '../session'
 import { rowToTrade, type TradeRow } from '../sync'
 import { TtlCache } from '../ttl-cache'
@@ -33,9 +33,12 @@ async function seekerTable(env: AppEnv['Bindings'], range: { start: number; end:
       .bind(range.start, range.end)
       .all<TradeRow>()
   ).results.map(rowToTrade)
-  const prices = trades.length ? await new CoinGecko(env).tokenPrices(trades.map((t) => t.tokenAddress)) : {}
+  const marks = trades.length ? await new CoinGecko(env).tokenMarks(trades.map((t) => t.tokenAddress)) : {}
   const names = new Map(athletes.map((a) => [a.wallet, a.skr_name]))
-  const scores = rankScores(athletes.map((a) => scoreWeek(a.wallet, trades, prices, range))).filter((s) => s.ranked)
+  const own = tradesByWallet(trades)
+  const scores = rankScores(athletes.map((a) => scoreWeek(a.wallet, own.get(a.wallet) ?? [], marks, range))).filter(
+    (s) => s.ranked,
+  )
   return {
     weekStart: range.start,
     weekEnd: range.end,

@@ -5,17 +5,27 @@ import { createSession } from '../src/session'
 import { createTestD1 } from './helpers/d1'
 
 const TOKEN = 'TokMint1111111111111111111111111111111111'
+const TOKEN2 = 'TokMint2222222222222222222222222222222222'
+const THIN = 'TokThin3333333333333333333333333333333333'
 let env: Env
 const ctx = { waitUntil: () => undefined, passThroughOnException: () => undefined } as unknown as ExecutionContext
 
-/** CoinGecko answers with no new trades and TOKEN at $2. */
+/** CoinGecko answers with no new trades; TOKEN and TOKEN2 at $2 in deep pools, THIN at $50 in a $500 pool. */
 function stubCoinGecko() {
   vi.stubGlobal(
     'fetch',
     vi.fn(async (input: RequestInfo | URL) => {
       const url = String(input instanceof Request ? input.url : input)
       if (url.includes('/trades')) return Response.json({ data: [], meta: { next_cursor: null } })
-      if (url.includes('/token_price/')) return Response.json({ data: { attributes: { token_prices: { [TOKEN]: '2' } } } })
+      if (url.includes('/token_price/'))
+        return Response.json({
+          data: {
+            attributes: {
+              token_prices: { [TOKEN]: '2', [TOKEN2]: '2', [THIN]: '50' },
+              total_reserve_in_usd: { [TOKEN]: '1000000', [TOKEN2]: '1000000', [THIN]: '500' },
+            },
+          },
+        })
       return Response.json({ data: [] })
     }),
   )
@@ -44,14 +54,15 @@ async function crew(id: string, members: string[], code = id.toUpperCase().padEn
     await env.DB.prepare('INSERT INTO crew_members (crew_id, wallet, joined_at) VALUES (?, ?, ?)').bind(id, w, Date.now()).run()
 }
 
-/** A $100 buy of TOKEN at $1, now worth $2: +$100 this week. Marked synced so no fetch is needed. */
-async function boughtThisWeek(wallet: string, id = `${wallet}-1`) {
-  await env.DB.prepare(
-    `INSERT INTO trades (id, wallet, block_ts, tx_hash, side, token_address, quote_address, token_amount, price_usd, volume_usd)
-     VALUES (?, ?, ?, 'sig', 'buy', ?, 'So11111111111111111111111111111111111111112', 100, 1, 100)`,
-  )
-    .bind(id, wallet, Date.now() - 60_000, TOKEN)
-    .run()
+/** $100 buys of TOKEN and TOKEN2 at $1, now worth $2: +$200, +100% this week. Marked synced. */
+async function boughtThisWeek(wallet: string, id = `${wallet}-1`, tokens = [TOKEN, TOKEN2]) {
+  for (const [i, token] of tokens.entries())
+    await env.DB.prepare(
+      `INSERT INTO trades (id, wallet, block_ts, tx_hash, side, token_address, quote_address, token_amount, price_usd, volume_usd)
+       VALUES (?, ?, ?, 'sig', 'buy', ?, 'So11111111111111111111111111111111111111112', 100, 1, 100)`,
+    )
+      .bind(i === 0 ? id : `${id}-${i}`, wallet, Date.now() - 60_000, token)
+      .run()
   await env.DB.prepare('INSERT OR REPLACE INTO wallet_sync (wallet, synced_at) VALUES (?, ?)').bind(wallet, Date.now()).run()
 }
 
@@ -135,7 +146,7 @@ describe('hidden amounts', () => {
 
     // Bob still sees his own numbers.
     const own = await call('/crews/friends/league', bob)
-    expect(own.body.rows.find((r: any) => r.athlete.wallet === 'bob').pnlUsd).toBeCloseTo(100)
+    expect(own.body.rows.find((r: any) => r.athlete.wallet === 'bob').pnlUsd).toBeCloseTo(200)
   })
 })
 
@@ -182,5 +193,17 @@ describe('seeker league', () => {
     const forSue = await call('/league/seekers', sue)
     expect(forSam.body.rows.filter((r: any) => r.isYou).map((r: any) => r.wallet)).toEqual(['sam'])
     expect(forSue.body.rows.filter((r: any) => r.isYou).map((r: any) => r.wallet)).toEqual(['sue'])
+  })
+})
+
+describe('league integrity', () => {
+  it('values a position in a thin pool at cost, so pumping it scores nothing', async () => {
+    const t = await athlete('pumper')
+    await crew('c', ['pumper'])
+    await boughtThisWeek('pumper', 'p', [TOKEN, THIN])
+    const row = (await call('/crews/c/league', t)).body.rows[0]
+    // TOKEN doubled (+$100); THIN "rose" 50x but its $500 pool is ignored.
+    expect(row.pnlUsd).toBeCloseTo(100)
+    expect(row.roiPct).toBeCloseTo(50)
   })
 })
