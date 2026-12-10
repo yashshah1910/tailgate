@@ -19,7 +19,7 @@
     },
     "icon": "./assets/images/icon.png",
     "ios": {
-      "icon": "./assets/expo.icon"
+      "icon": "./assets/images/icon.png"
     },
     "name": "Tailgate",
     "orientation": "portrait",
@@ -37,7 +37,7 @@
         {
           "android": {
             "image": "./assets/images/splash-icon.png",
-            "imageWidth": 76
+            "imageWidth": 140
           },
           "backgroundColor": "#0A0F1E"
         }
