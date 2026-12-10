@@ -32,7 +32,19 @@ function pnlColor(v: number | null) {
 }
 
 /** An athlete's profile: lifetime PnL and holdings from CoinGecko's wallet endpoints. */
-export function AthleteCardView({ wallet, footer }: { wallet: string; footer?: ReactNode }) {
+export function AthleteCardView({
+  wallet,
+  footer,
+  scoutInto,
+  scoutLabel,
+}: {
+  wallet: string
+  footer?: ReactNode
+  /** The crew a Scout tap on this card goes into: the one whose suggestions led here. */
+  scoutInto?: string
+  /** The nickname a suggestion carries, e.g. "TWO buyer 5pHe". */
+  scoutLabel?: string
+}) {
   const { token, athlete } = useRequiredSession()
   const jersey = useJerseys()
   const q = useQuery({
@@ -146,7 +158,15 @@ export function AthleteCardView({ wallet, footer }: { wallet: string; footer?: R
           )}
         </View>
 
-        {a.scoutable ? <ScoutButton name={a.name ?? shortAddress(a.wallet)} wallet={a.wallet} /> : null}
+        {a.scoutable ? (
+          <ScoutButton
+            crewId={scoutInto}
+            label={scoutLabel}
+            name={a.name ?? scoutLabel ?? shortAddress(a.wallet)}
+            seeker={a.verified}
+            wallet={a.wallet}
+          />
+        ) : null}
 
         {quiet ? (
           <EmptyState

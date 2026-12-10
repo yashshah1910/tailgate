@@ -1,3 +1,4 @@
+import { scoutIdeas } from '../scout-ideas'
 import { liveRow } from '../live-rows'
 import { Hono } from 'hono'
 import { HTTPException } from 'hono/http-exception'
@@ -44,7 +45,8 @@ athletes.patch('/me', async (c) => {
 /**
  * An athlete card: lifetime PnL and holdings from CoinGecko.
  * Visible to yourself, to people who share a crew with you (including the public demo crew),
- * and, as percentages only, to anyone looking at a verified athlete in the Seeker League.
+ * as percentages only to anyone looking at a verified athlete in the Seeker League, and to anyone
+ * for a wallet on today's suggested scouts.
  */
 athletes.get('/:wallet', async (c) => {
   const wallet = c.req.param('wallet')
@@ -71,10 +73,16 @@ athletes.get('/:wallet', async (c) => {
         c.env.DB.prepare('SELECT 1 FROM athletes WHERE wallet = ? AND sgt_mint IS NOT NULL AND in_seeker_league = 1').bind(wallet).first(),
         c.env.DB.prepare('SELECT 1 FROM athletes WHERE wallet = ?').bind(wallet).first(),
       ])
-      if (!scouted && !seeker) throw new HTTPException(403, { message: 'You can only see athletes in your crews.' })
+      // A wallet on today's suggested list can be looked at before you scout it. The list never
+      // holds a Tailgate athlete, so a card opening here says nothing about who uses Tailgate.
+      const idea =
+        !scouted && !seeker && !isAthlete
+          ? (await scoutIdeas(c.env, new CoinGecko(c.env)).catch(() => [])).some((i) => i.wallet === wallet)
+          : false
+      if (!scouted && !seeker && !idea) throw new HTTPException(403, { message: 'You can only see athletes in your crews.' })
       // A public wallet you scout is public on chain anyway; a Tailgate athlete is percentages only.
       percentagesOnly = !!isAthlete
-      scoutable = !scouted && !!seeker
+      scoutable = !scouted && (!!seeker || idea)
     }
   }
   const athlete = await c.env.DB.prepare(

@@ -1,7 +1,9 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useRouter } from 'expo-router'
 import { useState } from 'react'
-import { Text, TextInput, View } from 'react-native'
+import { Pressable, Text, TextInput, View } from 'react-native'
 
+import Ionicons from '@/features/ui/ionicons'
 import { apiFetch } from '@/features/api/api-client'
 import { useActiveCrew, useCrew } from '@/features/crews/use-crews'
 import { useRequiredSession } from '@/features/session/session-provider'
@@ -31,6 +33,7 @@ interface ScoutIdea {
 export function ScoutForm({ crewId, autoFocus = false }: { crewId: string; autoFocus?: boolean }) {
   const { token } = useRequiredSession()
   const queryClient = useQueryClient()
+  const router = useRouter()
   const [target, setTarget] = useState('')
   const [label, setLabel] = useState('')
   // Wallets worth a look, so the form never starts cold: today's big buyers in trending pools.
@@ -87,10 +90,23 @@ export function ScoutForm({ crewId, autoFocus = false }: { crewId: string; autoF
             const failed = add.isError && add.variables?.target === i.wallet
             return (
               <View className="flex-row items-center gap-3" key={i.wallet}>
-                <View className="flex-1 gap-0.5">
-                  <Text className="text-sm font-semibold" numberOfLines={1} style={{ color: BRAND.ink }}>
-                    {i.label}
-                  </Text>
+                <Pressable
+                  accessibilityHint="Opens their card: profit, best and worst calls, and holdings"
+                  accessibilityRole="button"
+                  className="flex-1 gap-0.5"
+                  onPress={() =>
+                    router.push({
+                      params: { crew: crewId, label: i.label, wallet: i.wallet },
+                      pathname: '/crews/athlete/[wallet]',
+                    })
+                  }
+                >
+                  <View className="flex-row items-center gap-1">
+                    <Text className="shrink text-sm font-semibold" numberOfLines={1} style={{ color: BRAND.ink }}>
+                      {i.label}
+                    </Text>
+                    <Ionicons color={BRAND.graphite} name="chevron-forward" size={14} />
+                  </View>
                   <Text className="text-xs" numberOfLines={1} style={{ color: BRAND.graphite }}>
                     {i.reason}
                   </Text>
@@ -104,7 +120,7 @@ export function ScoutForm({ crewId, autoFocus = false }: { crewId: string; autoF
                       {formatError(add.error)}
                     </Text>
                   ) : null}
-                </View>
+                </Pressable>
                 <ActionButton
                   accessibilityLabel={added ? `Scouting ${i.label}` : `Scout ${i.label}`}
                   disabled={added || full}
@@ -179,19 +195,35 @@ export function ScoutForm({ crewId, autoFocus = false }: { crewId: string; autoF
 }
 
 /**
- * One tap to follow a Seeker League athlete, into your "My scouts" crew (made on first use), so a
- * stranger's trades never land in your friends' crew without you choosing to put them there.
+ * One tap to follow someone from their card: into the crew you came from (`crewId`), or else your
+ * "My scouts" crew (made on first use), so a stranger's trades never land in your friends' crew
+ * without you choosing to put them there.
  */
-export function ScoutButton({ wallet, name }: { wallet: string; name: string }) {
+export function ScoutButton({
+  wallet,
+  name,
+  crewId,
+  label,
+  seeker = false,
+}: {
+  wallet: string
+  name: string
+  crewId?: string
+  label?: string
+  /** A Seeker League athlete: followed in percentages only. */
+  seeker?: boolean
+}) {
   const { token } = useRequiredSession()
   const queryClient = useQueryClient()
   const { crews, setActive } = useActiveCrew()
   const scout = useMutation({
     mutationFn: async () => {
-      const mine = (crews.data ?? []).find((c) => !c.isDemo && c.joined && c.name === SCOUTS_CREW)
+      const list = (crews.data ?? []).filter((c) => !c.isDemo && c.joined)
       const crew =
-        mine ?? (await apiFetch<{ id: string; name: string }>('/crews', { body: { name: SCOUTS_CREW }, token }))
-      await apiFetch(`/crews/${crew.id}/scouts`, { body: { target: wallet }, token })
+        list.find((c) => c.id === crewId) ??
+        list.find((c) => c.name === SCOUTS_CREW) ??
+        (await apiFetch<{ id: string; name: string }>('/crews', { body: { name: SCOUTS_CREW }, token }))
+      await apiFetch(`/crews/${crew.id}/scouts`, { body: { label, target: wallet }, token })
       return crew
     },
     // A failed scout after the crew was made must not make another crew on the next tap.
@@ -208,7 +240,7 @@ export function ScoutButton({ wallet, name }: { wallet: string; name: string }) 
   if (scout.data)
     return (
       <Text accessibilityLiveRegion="polite" className="text-sm" style={{ color: BRAND.up }}>
-        {`Scouting ${name} in ${scout.data.name}. Their swaps land in your feed, in percentages.`}
+        {`Scouting ${name} in ${scout.data.name}. Their swaps land in your feed${seeker ? ', in percentages' : ''}.`}
       </Text>
     )
   return (

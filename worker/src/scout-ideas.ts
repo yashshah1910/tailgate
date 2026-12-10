@@ -127,6 +127,11 @@ export function rankByRecord(candidates: ScoutIdea[], records: (TrackRecord | nu
 
 const cache = new TtlCache<Promise<unknown>>(4)
 
+/** For tests: forget the cached list. */
+export function clearScoutIdeas() {
+  cache.clear()
+}
+
 /** Ideas from the top three trending pools, the same for everyone for five minutes. */
 export function scoutIdeas(env: Env, cg: CoinGecko) {
   return cache.wrap('ideas', 300_000, () => loadIdeas(env, cg))

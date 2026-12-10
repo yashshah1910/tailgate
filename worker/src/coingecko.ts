@@ -4,6 +4,11 @@ import { TtlCache } from './ttl-cache'
 
 /** Upstream responses shared by every request this isolate serves. Keys hold no secrets. */
 const responses = new TtlCache<Promise<unknown>>(400)
+
+/** For tests: forget cached CoinGecko responses. */
+export function clearCoinGeckoCache() {
+  responses.clear()
+}
 const prices = new TtlCache<{ priceUsd: number | null; reserveUsd: number | null }>(5000)
 const PRICE_TTL_MS = 30_000
 /** Below this much pool liquidity a price is too easy to push around to score a league on. */

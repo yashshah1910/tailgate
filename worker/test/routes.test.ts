@@ -2,6 +2,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import worker from '../src/index'
 import type { Env } from '../src/env'
 import { clearCrewTables } from '../src/routes/crews'
+import { clearScoutIdeas } from '../src/scout-ideas'
+import { clearCoinGeckoCache } from '../src/coingecko'
 import { clearLeagueTables } from '../src/routes/league'
 import { createSession } from '../src/session'
 import { createTestD1 } from './helpers/d1'
@@ -93,6 +95,8 @@ async function boughtThisWeek(wallet: string, id = `${wallet}-1`, tokens = [TOKE
 beforeEach(() => {
   clearLeagueTables()
   clearCrewTables()
+  clearScoutIdeas()
+  clearCoinGeckoCache()
   env = {
     DB: createTestD1(),
     COINGECKO_API_KEY: 'test',
@@ -547,6 +551,54 @@ describe('scouts stay outside the crew', () => {
     const res = await call('/crews/scout-ideas', alice)
     expect(res.status).toBe(200)
     expect(Array.isArray(res.body.ideas)).toBe(true)
+  })
+
+  it('lets anyone look at a suggested wallet before scouting it, and no other stranger', async () => {
+    const alice = await athlete('alice')
+    const IDEA = 'Idea111111111111111111111111111111111111111'
+    const base = vi.mocked(fetch).getMockImplementation()!
+    vi.mocked(fetch).mockImplementation(async (input) => {
+      const url = String(input instanceof Request ? input.url : input)
+      if (url.includes('trending_pools'))
+        return Response.json({
+          data: [
+            {
+              attributes: { name: 'TWO / SOL', address: 'pool1', base_token_price_usd: '1' },
+              relationships: { base_token: { data: { id: 'solana_two' } } },
+            },
+          ],
+          included: [{ id: 'solana_two', attributes: { address: 'TwoMint', symbol: 'TWO', name: 'Two', image_url: null } }],
+        })
+      if (url.includes('/pools/pool1/trades'))
+        return Response.json({ data: [{ attributes: { tx_from_address: IDEA, kind: 'buy', volume_in_usd: '5000' } }] })
+      if (url.includes(`/wallets/${IDEA}/pnl`))
+        return Response.json({
+          data: {
+            attributes: {
+              total_realized_pnl_usd: '9000',
+              total_unrealized_pnl_usd: '0',
+              total_tokens: 6,
+              token_stats: Array.from({ length: 6 }, (_, i) => ({
+                address: `t${i}`,
+                symbol: `T${i}`,
+                name: `T${i}`,
+                realized_pnl_usd: '1500',
+                unrealized_pnl_usd: '0',
+                total_buy_usd: '1000',
+                total_sell_usd: '2500',
+              })),
+            },
+          },
+        })
+      return base(input)
+    })
+    const ideas = await call('/crews/scout-ideas', alice)
+    expect(ideas.body.ideas.map((i: any) => i.wallet)).toEqual([IDEA])
+    expect(ideas.body.ideas[0].record).toMatchObject({ realizedUsd: 9000, wins: 6, closed: 6 })
+    const card = await call(`/athletes/${IDEA}`, alice)
+    expect(card.status).toBe(200)
+    expect(card.body.scoutable).toBe(true)
+    expect((await call('/athletes/Rand1111111111111111111111111111111111111', alice)).status).toBe(403)
   })
 
   it('refuses a scout nickname with a slur, and answers a malformed name with a 400, not a 500', async () => {
