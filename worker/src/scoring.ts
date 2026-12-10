@@ -1,0 +1,111 @@
+import type { Trade } from './trades'
+
+export const MIN_RANKED_VOLUME_USD = 20
+const WEEK_MS = 7 * 24 * 3600 * 1000
+
+/** Monday 00:00 UTC of the week containing `ts`. */
+export function weekStart(ts: number): number {
+  const d = new Date(ts)
+  const day = (d.getUTCDay() + 6) % 7 // Monday = 0
+  return Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate() - day)
+}
+
+export function weekRange(ts: number) {
+  const start = weekStart(ts)
+  return { start, end: start + WEEK_MS }
+}
+
+export interface TokenResult {
+  tokenAddress: string
+  boughtUsd: number
+  realizedUsd: number
+  unrealizedUsd: number
+  pnlUsd: number
+  returnPct: number
+}
+
+export interface WeeklyScore {
+  wallet: string
+  boughtUsd: number
+  pnlUsd: number
+  /** Return on money put in this week, in percent. */
+  roiPct: number
+  winRate: number | null
+  trades: number
+  best: TokenResult | null
+  ranked: boolean
+}
+
+/**
+ * Scores one athlete's week. Only positions opened this week count:
+ * buys in the week set an average cost per token, sells in the week realise PnL against it
+ * (sells beyond what was bought this week belong to older positions and are ignored),
+ * and whatever is still held is marked at `prices`. Anomalous trades are excluded.
+ */
+export function scoreWeek(
+  wallet: string,
+  trades: Trade[],
+  prices: Record<string, number>,
+  range: { start: number; end: number },
+): WeeklyScore {
+  const inWeek = trades
+    .filter((t) => t.wallet === wallet && !t.isAnomalous && t.blockTs >= range.start && t.blockTs < range.end)
+    .sort((a, b) => a.blockTs - b.blockTs)
+
+  const byToken = new Map<string, { boughtAmt: number; boughtUsd: number; soldAmt: number; realizedUsd: number }>()
+  for (const t of inWeek) {
+    const p = byToken.get(t.tokenAddress) ?? { boughtAmt: 0, boughtUsd: 0, soldAmt: 0, realizedUsd: 0 }
+    if (t.side === 'buy') {
+      p.boughtAmt += t.tokenAmount
+      p.boughtUsd += t.volumeUsd
+    } else if (p.boughtAmt > p.soldAmt) {
+      const amt = Math.min(t.tokenAmount, p.boughtAmt - p.soldAmt)
+      const avgCost = p.boughtUsd / p.boughtAmt
+      p.realizedUsd += amt * (t.volumeUsd / t.tokenAmount - avgCost)
+      p.soldAmt += amt
+    }
+    byToken.set(t.tokenAddress, p)
+  }
+
+  const results: TokenResult[] = []
+  for (const [tokenAddress, p] of byToken) {
+    if (p.boughtUsd <= 0) continue
+    const held = p.boughtAmt - p.soldAmt
+    const avgCost = p.boughtUsd / p.boughtAmt
+    const price = prices[tokenAddress]
+    // No current price: value the open part at cost rather than guess.
+    const unrealizedUsd = price != null ? held * (price - avgCost) : 0
+    const pnlUsd = p.realizedUsd + unrealizedUsd
+    results.push({
+      tokenAddress,
+      boughtUsd: p.boughtUsd,
+      realizedUsd: p.realizedUsd,
+      unrealizedUsd,
+      pnlUsd,
+      returnPct: (pnlUsd / p.boughtUsd) * 100,
+    })
+  }
+
+  const boughtUsd = sum(results.map((r) => r.boughtUsd))
+  const pnlUsd = sum(results.map((r) => r.pnlUsd))
+  const best = results.reduce<TokenResult | null>((b, r) => (b == null || r.returnPct > b.returnPct ? r : b), null)
+  return {
+    wallet,
+    boughtUsd,
+    pnlUsd,
+    roiPct: boughtUsd > 0 ? (pnlUsd / boughtUsd) * 100 : 0,
+    winRate: results.length ? results.filter((r) => r.pnlUsd > 0).length / results.length : null,
+    trades: inWeek.length,
+    best,
+    ranked: boughtUsd >= MIN_RANKED_VOLUME_USD,
+  }
+}
+
+/** Ranked athletes first (by ROI), then everyone below the minimum volume. */
+export function rankScores(scores: WeeklyScore[]): WeeklyScore[] {
+  return [...scores].sort((a, b) => Number(b.ranked) - Number(a.ranked) || b.roiPct - a.roiPct || b.pnlUsd - a.pnlUsd)
+}
+
+function sum(xs: number[]) {
+  return xs.reduce((a, b) => a + b, 0)
+}
