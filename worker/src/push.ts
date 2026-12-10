@@ -45,25 +45,22 @@ async function sendPushes(messages: { to: string; title: string; body: string; d
 export async function notifyCrewmates(env: Env, wallet: string, trades: Trade[]) {
   const recent = trades.filter((t) => !t.isAnomalous && Date.now() - t.blockTs < NOTIFY_WINDOW_MS)
   if (!recent.length) return
-  const who = await env.DB.prepare(
-    `SELECT COALESCE(a.skr_name, (SELECT label FROM crew_members WHERE wallet = ?1 AND label IS NOT NULL LIMIT 1)) AS name,
-       COALESCE(a.show_amounts, 0) AS show_amounts
-     FROM (SELECT ?1 AS wallet) w LEFT JOIN athletes a ON a.wallet = w.wallet`,
-  )
+  const who = await env.DB.prepare('SELECT skr_name, sgt_mint, show_amounts FROM athletes WHERE wallet = ?')
     .bind(wallet)
-    .first<{ name: string | null; show_amounts: number }>()
-  const name = who?.name ?? shortWallet(wallet)
+    .first<{ skr_name: string | null; sgt_mint: string | null; show_amounts: number }>()
   // One row per device, even when the two share several crews: nobody gets the same push twice.
+  // Only real members are told; the trader's own row in that crew (member or scout, and its
+  // nickname) decides how they're named and whether dollars show.
   const recipients = (
     await env.DB.prepare(
-      `SELECT p.token, MIN(m2.crew_id) AS crew_id FROM crew_members m1
-       JOIN crew_members m2 ON m2.crew_id = m1.crew_id AND m2.wallet != m1.wallet
+      `SELECT p.token, MIN(m2.crew_id) AS crew_id, m1.label, m1.scouted_by FROM crew_members m1
+       JOIN crew_members m2 ON m2.crew_id = m1.crew_id AND m2.wallet != m1.wallet AND m2.scouted_by IS NULL
        JOIN push_tokens p ON p.wallet = m2.wallet
        WHERE m1.wallet = ?
        GROUP BY p.token`,
     )
       .bind(wallet)
-      .all<{ token: string; crew_id: string }>()
+      .all<{ token: string; crew_id: string; label: string | null; scouted_by: string | null }>()
   ).results
   if (!recipients.length) return
   // Symbols in one query, not one per trade.
@@ -78,18 +75,22 @@ export async function notifyCrewmates(env: Env, wallet: string, trades: Trade[])
     for (const r of rows.results) symbols.set(r.address, r.symbol)
   }
   const latest = recent.reduce((a, b) => (b.blockTs > a.blockTs ? b : a))
-  const title = digestHeadline(
-    name,
-    [...recent]
-      .sort((a, b) => b.blockTs - a.blockTs)
-      .map((t) => ({ ...t, symbol: symbols.get(t.tokenAddress) ?? shortWallet(t.tokenAddress) })),
-    who?.show_amounts !== 0,
-  )
+  const listed = [...recent]
+    .sort((a, b) => b.blockTs - a.blockTs)
+    .map((t) => ({ ...t, symbol: symbols.get(t.tokenAddress) ?? shortWallet(t.tokenAddress) }))
+  const titleFor = (r: { label: string | null; scouted_by: string | null }) =>
+    digestHeadline(
+      who?.skr_name ?? r.label ?? shortWallet(wallet),
+      listed,
+      // A wallet with no Tailgate account is public on chain; an athlete's choice holds, and a
+      // Seeker followed as a scout is shown in percentages, as on the public board.
+      who ? who.show_amounts !== 0 && !(r.scouted_by != null && who.sgt_mint != null) : true,
+    )
   // One push per device per sync, however many trades: a busy trader can't flood their crew.
   await sendPushes(
     recipients.map((r) => ({
       to: r.token,
-      title,
+      title: titleFor(r),
       body: recent.length === 1 ? 'Tap to see the chart, or tail it.' : 'Tap to see the latest, or open your feed.',
       // The Android channel the app creates; users can mute it on its own.
       channelId: 'crew-trades',

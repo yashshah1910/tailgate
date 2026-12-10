@@ -1,5 +1,6 @@
 import { Hono } from 'hono'
 import { rateLimit } from '../rate-limit'
+import { weekRange } from '../scoring'
 import type { AppEnv } from '../session'
 
 /** The Android app's package, for the intent link that opens it. */
@@ -27,6 +28,10 @@ h1{font-size:.95rem;color:#2D2AE0;margin:0 0 1rem;font-weight:800}
 
 const ID = /^[a-f0-9]{12}$/
 
+function weekOf(start: number) {
+  return new Date(start).toLocaleDateString('en-US', { day: 'numeric', month: 'short', timeZone: 'UTC' })
+}
+
 function ordinal(n: number) {
   const tens = n % 100
   if (tens >= 11 && tens <= 13) return `${n}th`
@@ -45,7 +50,7 @@ invite.get('/:code', async (c) => {
   const code = c.req.param('code').toUpperCase()
   const crew = CODE.test(code)
     ? await c.env.DB.prepare(
-        `SELECT c.id, c.name, (SELECT COUNT(*) FROM crew_members WHERE crew_id = c.id) AS members
+        `SELECT c.id, c.name, (SELECT COUNT(*) FROM crew_members WHERE crew_id = c.id AND scouted_by IS NULL) AS members
          FROM crews c WHERE c.invite_code = ? AND c.is_demo = 0`,
       )
         .bind(code)
@@ -55,7 +60,9 @@ invite.get('/:code', async (c) => {
   const bragId = c.req.query('s') ?? ''
   const brag =
     crew && ID.test(bragId)
-      ? await c.env.DB.prepare('SELECT name, roi_pct, rank, of_n, best_symbol, best_pct FROM brags WHERE id = ? AND crew_id = ?')
+      ? await c.env.DB.prepare(
+          'SELECT name, roi_pct, rank, of_n, best_symbol, best_pct, week_start FROM brags WHERE id = ? AND crew_id = ?',
+        )
           .bind(bragId, crew.id)
           .first<{
             name: string
@@ -64,15 +71,20 @@ invite.get('/:code', async (c) => {
             of_n: number
             best_symbol: string | null
             best_pct: number | null
+            week_start: number
           }>()
       : null
   const place = brag?.rank ? `${ordinal(brag.rank)} of ${brag.of_n}` : null
-  const headline = brag ? `${brag.name} is ${pct(brag.roi_pct)} this week${place ? `, ${place} in ${crew!.name}` : ''}` : null
+  // A link shared last week still says which week it was about.
+  const when = brag ? (brag.week_start === weekRange(Date.now()).start ? 'this week' : `the week of ${weekOf(brag.week_start)}`) : ''
+  const headline = brag
+    ? `${brag.name} ${when === 'this week' ? 'is' : 'was'} ${pct(brag.roi_pct)} ${when}${place ? `, ${place} in ${crew!.name}` : ''}`
+    : null
 
   const title = crew ? `Join ${escapeHtml(crew.name)} on Tailgate` : 'Tailgate invite'
   const appLink = `intent://crews?code=${code}#Intent;scheme=tailgate;package=${ANDROID_PACKAGE};end`
   const bragBlock = brag
-    ? `<div class="brag"><span>${escapeHtml(brag.name)} this week</span>
+    ? `<div class="brag"><span>${escapeHtml(brag.name)}, ${when}</span>
        <b class="${brag.roi_pct >= 0 ? 'up' : 'down'}">${pct(brag.roi_pct)}</b>
        <span>${[place, brag.best_symbol && brag.best_pct != null ? `best call ${escapeHtml(brag.best_symbol)} ${pct(brag.best_pct)}` : null].filter(Boolean).join(', ')}. Real on-chain trades, priced by CoinGecko.</span></div>`
     : ''

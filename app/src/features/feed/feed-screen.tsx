@@ -131,7 +131,8 @@ export function FeedScreen() {
         const item = row.entry
         return (
           <FeedCard
-            action={<KudosButton item={item} />}
+            // A scout isn't a crewmate: no kudos chip, rather than one that only explains why not.
+            action={item.athlete.isScout ? undefined : <KudosButton item={item} />}
             item={item}
             onPress={() =>
               router.push({

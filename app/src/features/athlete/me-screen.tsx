@@ -63,7 +63,7 @@ export function MeScreen() {
                 }
                 subtitle={
                   inSeekerLeague
-                    ? 'Any Seeker owner can see your rank and % returns.'
+                    ? 'Any Seeker owner can see your rank and % returns, and crews can follow your trades in %. Turn off to stop both.'
                     : 'Only your crews see you. You still keep your Seeker badge.'
                 }
                 title="Appear in the Seeker League"

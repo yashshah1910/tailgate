@@ -460,8 +460,105 @@ describe('share my week', () => {
     expect(shared.html).toContain('+100.0%')
     expect(shared.html).toContain('og:title')
     expect(shared.html).not.toMatch(/\$\d/)
+    // Sharing again the same week refreshes the same link rather than piling up rows.
+    expect((await call('/crews/friends/brag', alice, { method: 'POST' })).body.id).toBe(made.body.id)
+    // Last week's link says which week it was.
+    await env.DB.prepare('UPDATE brags SET week_start = week_start - 7 * 86400000').run()
+    const old = await page(`/i/FRND42?s=${made.body.id}`)
+    expect(old.html).toContain('the week of')
+    expect(old.html).not.toContain('this week,')
     // A snapshot only shows on its own crew's page.
     await crew('other', ['bob'], 'OTHR42')
     expect((await page(`/i/OTHR42?s=${made.body.id}`)).html).not.toContain('+100.0%')
+  })
+})
+
+describe('scouts stay outside the crew', () => {
+  const SEEKER = 'Seeker1111111111111111111111111111111111111'
+  async function scoutedSeeker() {
+    const alice = await athlete('alice')
+    await athlete('bob')
+    await crew('friends', ['alice', 'bob'], 'FRND42')
+    const seeker = await athlete(SEEKER)
+    await env.DB.prepare("UPDATE athletes SET sgt_mint = 'sgt1', in_seeker_league = 1 WHERE wallet = ?").bind(SEEKER).run()
+    expect((await call('/crews/friends/scouts', alice, { body: JSON.stringify({ target: SEEKER }), method: 'POST' })).status).toBe(201)
+    return { alice, seeker }
+  }
+
+  it('never lets a scouted wallet see the crew, its code, its members or their cards', async () => {
+    const { seeker } = await scoutedSeeker()
+    expect((await call('/crews', seeker)).body.some((c: any) => c.id === 'friends')).toBe(false)
+    expect((await call('/crews/friends', seeker)).status).toBe(403)
+    expect((await call('/crews/friends/feed', seeker)).status).toBe(403)
+    expect((await call('/athletes/bob', seeker)).status).toBe(403)
+    expect((await call('/crews/friends/brag', seeker, { method: 'POST' })).status).toBe(403)
+  })
+
+  it('shows a scouted Seeker to the crew in percentages only, and stops when they leave the board', async () => {
+    const { alice, seeker } = await scoutedSeeker()
+    const card = await call(`/athletes/${SEEKER}`, alice)
+    expect(card.status).toBe(200)
+    expect(card.body.holdingsUsd).toBeNull()
+    expect(card.body.scoutable).toBe(false)
+    await call('/athletes/me', seeker, { body: JSON.stringify({ inSeekerLeague: false }), method: 'PATCH' })
+    expect((await call('/crews/friends', alice)).body.members.some((m: any) => m.wallet === SEEKER)).toBe(false)
+  })
+
+  it('turns a scout who joins with the code into a full crewmate', async () => {
+    const { seeker } = await scoutedSeeker()
+    expect((await call('/crews/join', seeker, { body: JSON.stringify({ code: 'FRND42' }), method: 'POST' })).status).toBe(200)
+    const detail = await call('/crews/friends', seeker)
+    expect(detail.status).toBe(200)
+    expect(detail.body.members.find((m: any) => m.wallet === SEEKER).isScout).toBe(false)
+  })
+
+  it('refuses a scout nickname with a slur, and answers a malformed name with a 400, not a 500', async () => {
+    const alice = await athlete('alice')
+    await crew('friends', ['alice'])
+    const add = (body: object) => call('/crews/friends/scouts', alice, { body: JSON.stringify(body), method: 'POST' })
+    expect((await add({ label: 'kike', target: 'Scout1111111111111111111111111111111111111' })).status).toBe(400)
+    for (const target of ['maya.sol', 'https://x.y/z', 'a.b.skr', '...']) expect((await add({ target })).status).toBe(400)
+  })
+})
+
+describe('pushes about a scout', () => {
+  it('reach only real members, and keep a scouted Seeker in percentages', async () => {
+    const { notifyCrewmates } = await import('../src/push')
+    const SEEKER = 'Seeker1111111111111111111111111111111111111'
+    const alice = await athlete('alice')
+    await crew('friends', ['alice'])
+    await athlete(SEEKER)
+    await env.DB.prepare("UPDATE athletes SET sgt_mint = 'sgt1', in_seeker_league = 1, skr_name = 'maya.skr' WHERE wallet = ?")
+      .bind(SEEKER)
+      .run()
+    await call('/crews/friends/scouts', alice, { body: JSON.stringify({ target: SEEKER }), method: 'POST' })
+    for (const [token, wallet] of [
+      ['ExpoA', 'alice'],
+      ['ExpoS', SEEKER],
+    ])
+      await env.DB.prepare('INSERT INTO push_tokens (token, wallet, updated_at) VALUES (?, ?, 0)').bind(token, wallet).run()
+    const fetchSpy = vi.mocked(fetch)
+    fetchSpy.mockClear()
+    const trade = {
+      id: 't1',
+      wallet: SEEKER,
+      blockTs: Date.now(),
+      txHash: 'h',
+      side: 'buy' as const,
+      tokenAddress: TOKEN,
+      quoteAddress: 'q',
+      tokenAmount: 10,
+      priceUsd: 48,
+      volumeUsd: 480,
+      poolDex: null,
+      isAnomalous: false,
+    }
+    await notifyCrewmates(env, SEEKER, [trade])
+    const sent = fetchSpy.mock.calls.filter(([u]) => String(u).includes('exp.host'))
+    expect(sent).toHaveLength(1)
+    const messages = JSON.parse(String((sent[0]![1] as RequestInit).body))
+    expect(messages.map((m: any) => m.to)).toEqual(['ExpoA'])
+    expect(messages[0].title).toContain('maya.skr')
+    expect(messages[0].title).not.toMatch(/\$\d/)
   })
 })

@@ -33,6 +33,9 @@ athletes.patch('/me', async (c) => {
     await c.env.DB.prepare('UPDATE athletes SET in_seeker_league = ? WHERE wallet = ?')
       .bind(inSeekerLeague ? 1 : 0, c.var.wallet)
       .run()
+    // Off the public board means no stranger's crew follows you any more.
+    if (!inSeekerLeague)
+      await c.env.DB.prepare('DELETE FROM crew_members WHERE wallet = ? AND scouted_by IS NOT NULL').bind(c.var.wallet).run()
   }
   return c.json({ ok: true })
 })
@@ -45,26 +48,41 @@ athletes.patch('/me', async (c) => {
 athletes.get('/:wallet', async (c) => {
   const wallet = c.req.param('wallet')
   let percentagesOnly = false
+  let scoutable = false
   if (wallet !== c.var.wallet) {
+    // Crewmates: both in the same crew as real members (a scout row is watching, not joining), or
+    // anyone in the public demo crew.
     const shared = await c.env.DB.prepare(
       `SELECT 1 FROM crew_members m JOIN crews c ON c.id = m.crew_id
-       WHERE m.wallet = ? AND (c.is_demo = 1 OR m.crew_id IN (SELECT crew_id FROM crew_members WHERE wallet = ?)) LIMIT 1`,
+       WHERE m.wallet = ? AND (c.is_demo = 1 OR (m.scouted_by IS NULL
+         AND m.crew_id IN (SELECT crew_id FROM crew_members WHERE wallet = ? AND scouted_by IS NULL))) LIMIT 1`,
     )
       .bind(wallet, c.var.wallet)
       .first()
     if (!shared) {
-      const seeker = await c.env.DB.prepare('SELECT 1 FROM athletes WHERE wallet = ? AND sgt_mint IS NOT NULL AND in_seeker_league = 1')
-        .bind(wallet)
-        .first()
-      if (!seeker) throw new HTTPException(403, { message: 'You can only see athletes in your crews.' })
-      percentagesOnly = true
+      const [scouted, seeker, isAthlete] = await Promise.all([
+        c.env.DB.prepare(
+          `SELECT 1 FROM crew_members m WHERE m.wallet = ? AND m.scouted_by IS NOT NULL
+           AND m.crew_id IN (SELECT crew_id FROM crew_members WHERE wallet = ? AND scouted_by IS NULL) LIMIT 1`,
+        )
+          .bind(wallet, c.var.wallet)
+          .first(),
+        c.env.DB.prepare('SELECT 1 FROM athletes WHERE wallet = ? AND sgt_mint IS NOT NULL AND in_seeker_league = 1').bind(wallet).first(),
+        c.env.DB.prepare('SELECT 1 FROM athletes WHERE wallet = ?').bind(wallet).first(),
+      ])
+      if (!scouted && !seeker) throw new HTTPException(403, { message: 'You can only see athletes in your crews.' })
+      // A public wallet you scout is public on chain anyway; a Tailgate athlete is percentages only.
+      percentagesOnly = !!isAthlete
+      scoutable = !scouted && !!seeker
     }
   }
   const athlete = await c.env.DB.prepare(
-    `SELECT a.sgt_mint, a.skr_name, a.show_amounts, (SELECT label FROM crew_members WHERE wallet = ? AND label IS NOT NULL LIMIT 1) AS label
+    `SELECT a.sgt_mint, a.skr_name, a.show_amounts, (SELECT label FROM crew_members m WHERE m.wallet = ? AND m.label IS NOT NULL
+         AND (m.crew_id IN (SELECT id FROM crews WHERE is_demo = 1)
+           OR m.crew_id IN (SELECT crew_id FROM crew_members WHERE wallet = ? AND scouted_by IS NULL)) LIMIT 1) AS label
      FROM (SELECT ? AS wallet) w LEFT JOIN athletes a ON a.wallet = w.wallet`,
   )
-    .bind(wallet, wallet)
+    .bind(wallet, c.var.wallet, wallet)
     .first<{ sgt_mint: string | null; skr_name: string | null; show_amounts: number | null; label: string | null }>()
 
   const hideAmounts = percentagesOnly || (athlete?.show_amounts === 0 && wallet !== c.var.wallet)
@@ -96,7 +114,7 @@ athletes.get('/:wallet', async (c) => {
     name: athlete?.skr_name ?? athlete?.label ?? null,
     verified: athlete?.sgt_mint != null,
     // A Seeker on the public board you don't share a crew with: you can follow them as a scout.
-    scoutable: percentagesOnly,
+    scoutable,
     realizedPnlUsd: usd(p.total_realized_pnl_usd),
     unrealizedPnlUsd: usd(p.total_unrealized_pnl_usd),
     tokensTraded: p.total_tokens,

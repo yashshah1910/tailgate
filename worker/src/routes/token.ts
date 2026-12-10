@@ -157,7 +157,7 @@ token.get('/:mint', async (c) => {
   let entries: { wallet: string; side: string; priceUsd: number; at: number; name: string | null }[] = []
   if (crewId) {
     const member = await c.env.DB.prepare(
-      'SELECT 1 FROM crews c WHERE c.id = ? AND (c.is_demo = 1 OR EXISTS (SELECT 1 FROM crew_members WHERE crew_id = c.id AND wallet = ?))',
+      'SELECT 1 FROM crews c WHERE c.id = ? AND (c.is_demo = 1 OR EXISTS (SELECT 1 FROM crew_members WHERE crew_id = c.id AND wallet = ? AND scouted_by IS NULL))',
     )
       .bind(crewId, c.var.wallet)
       .first()

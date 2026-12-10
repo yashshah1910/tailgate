@@ -55,7 +55,9 @@ export function TradeNote({ item, color }: { item: FeedItem; color: string }) {
         />
         <View className="flex-row items-center gap-4">
           <Text className="flex-1 text-xs" style={{ color: save.error ? BRAND.down : BRAND.graphite }}>
-            {save.error ? formatError(save.error) : `${draft.length}/${MAX_NOTE}, seen by your crews`}
+            {save.error
+              ? formatError(save.error)
+              : `${draft.length}/${MAX_NOTE}, seen by your crews and anyone scouting you`}
           </Text>
           <Pressable accessibilityRole="button" hitSlop={10} onPress={() => setDraft(null)}>
             <Text className="text-sm" style={{ color: BRAND.graphite }}>

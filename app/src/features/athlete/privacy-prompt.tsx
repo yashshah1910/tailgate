@@ -74,7 +74,7 @@ export function PrivacyPrompt() {
             <Choice
               body={
                 inLeague
-                  ? 'Any Seeker owner can see your rank and % returns. Tap to keep to your crews.'
+                  ? 'Any Seeker owner can see your rank and % returns, and crews can follow your trades in %. Tap to keep to your crews.'
                   : 'Only your crews see you. Tap to join the Seeker League.'
               }
               icon="trophy-outline"

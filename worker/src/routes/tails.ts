@@ -21,7 +21,9 @@ tails.post('/', async (c) => {
   if (trade.wallet === c.var.wallet) throw new HTTPException(400, { message: "You can't tail your own trade." })
   // Tails are a crew signal: only someone who shares a crew with the trader can add one.
   const shared = await c.env.DB.prepare(
-    `SELECT 1 FROM crew_members a JOIN crew_members b ON a.crew_id = b.crew_id WHERE a.wallet = ? AND b.wallet = ? LIMIT 1`,
+    // The tailer must really be in the crew; the trader may be a member or a wallet it scouts.
+    `SELECT 1 FROM crew_members a JOIN crew_members b ON a.crew_id = b.crew_id
+     WHERE a.wallet = ? AND a.scouted_by IS NULL AND b.wallet = ? LIMIT 1`,
   )
     .bind(c.var.wallet, trade.wallet)
     .first()
