@@ -192,7 +192,7 @@ export const EXIT_NEWS_MS = 3 * 24 * 3600_000
 /**
  * The tails whose trader has since sold what you copied them buying, while you haven't: the exit
  * alert, shown in the app so it works without push. Newest exit first, one per token, leaving out
- * the ones you chose to keep holding (`kept`, by the tailed trade's id).
+ * tokens you're done with (`done`: token → when you sold it here or chose to keep holding).
  */
 export function openExits<
   T extends {
@@ -202,7 +202,7 @@ export function openExits<
     youSold: boolean
     token: { address: string }
   },
->(items: T[], now = Date.now(), withinMs = Infinity, kept: ReadonlySet<string> = new Set()) {
+>(items: T[], now = Date.now(), withinMs = Infinity, done: ReadonlyMap<string, number> = new Map()) {
   const seen = new Set<string>()
   return items
     .filter(
@@ -211,7 +211,7 @@ export function openExits<
         i.leaderSoldAt != null &&
         !i.youSold &&
         now - i.leaderSoldAt < withinMs &&
-        !kept.has(i.tradeId),
+        !((done.get(i.token.address) ?? -Infinity) >= i.leaderSoldAt),
     )
     .sort((a, b) => b.leaderSoldAt! - a.leaderSoldAt!)
     .filter((i) => !seen.has(i.token.address) && !!seen.add(i.token.address))

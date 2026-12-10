@@ -11,6 +11,7 @@ import { useAppCluster } from '@/features/cluster/data-access/cluster-provider'
 import { useCrews } from '@/features/crews/use-crews'
 import { useRequiredSession } from '@/features/session/session-provider'
 import { reportTail } from '@/features/tail/report-tail'
+import { markExitDone } from '@/features/tail/exits-done'
 import type { MyTails } from '@/features/tail/tail-report'
 import { assertCanPay, assertCanSell, tokenBalance } from '@/features/tail/can-pay'
 import { buildSwap, getQuote, type JupiterQuote, SOL_MINT, toInputAmount, USDC_MINT } from '@/features/tail/jupiter'
@@ -225,6 +226,7 @@ export function TailPanel({
   function landed(signature: string, followed: string | undefined, done?: string) {
     void queryClient.invalidateQueries({ queryKey: ['holding', sheet.address] })
     // You sold: any "they sold, you still hold" about this token is over, before the next sync says so.
+    if (done === 'sell') markExitDone(sheet.address)
     if (done === 'sell')
       queryClient.setQueriesData<MyTails>({ queryKey: ['my-tails'] }, (old) =>
         old

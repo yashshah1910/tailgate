@@ -59,7 +59,7 @@ describe('the chase rule from two prices', () => {
 })
 
 describe('exits to tell you about', () => {
-  it("lists buys you tailed whose trader sold while you didn't: newest first, one per token, minus kept", async () => {
+  it("lists buys you tailed whose trader sold while you didn't: newest first, one per token, minus tokens you're done with", async () => {
     const { openExits } = await import('@/features/tail/tail-rules')
     const now = 1_000_000_000_000
     const t = (
@@ -87,7 +87,10 @@ describe('exits to tell you about', () => {
     const ids = (xs: { tradeId: string }[]) => xs.map((i) => i.tradeId)
     expect(ids(openExits(items, now))).toEqual(['newer', 'held', 'old'])
     expect(ids(openExits(items, now, 3 * 86_400_000))).toEqual(['newer', 'held'])
-    expect(ids(openExits(items, now, Infinity, new Set(['newer'])))).toEqual(['again', 'held', 'old'])
+    // Done with the token (sold here, or kept holding): every exit up to then goes, for every tail of it.
+    expect(ids(openExits(items, now, Infinity, new Map([['newer', now - 5]])))).toEqual(['held', 'old'])
+    // An exit after that is news again.
+    expect(ids(openExits(items, now, Infinity, new Map([['newer', now - 15]])))).toEqual(['newer', 'held', 'old'])
   })
 })
 

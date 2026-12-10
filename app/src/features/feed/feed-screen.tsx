@@ -163,7 +163,10 @@ export function FeedScreen() {
               )
             }
             item={item}
-            onPress={() => openTrade(stranger && scoutChip(item) === 'moved')}
+            // A buy they've since sold, or one that's run too far, opens as a plain buy: never a tail.
+            onPress={() =>
+              openTrade((item.side === 'buy' && item.soldAt != null) || (stranger && scoutChip(item) === 'moved'))
+            }
             onPressAthlete={() =>
               router.push({ params: { wallet: item.athlete.wallet }, pathname: '/athlete/[wallet]' })
             }

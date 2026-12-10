@@ -1,11 +1,10 @@
 import { useQuery } from '@tanstack/react-query'
 import { useRouter } from 'expo-router'
-import { useState } from 'react'
 import { Pressable, Text, View } from 'react-native'
-import { createMMKV } from 'react-native-mmkv'
 
 import { apiFetch } from '@/features/api/api-client'
 import { useRequiredSession } from '@/features/session/session-provider'
+import { markExitDone, useExitsDone } from '@/features/tail/exits-done'
 import { EXIT_NEWS_MS, openExits, tailVerdict } from '@/features/tail/tail-rules'
 import { BRAND } from '@/features/ui/brand'
 import { Card, ErrorState, SectionTitle, TokenAvatar } from '@/features/ui/components'
@@ -27,6 +26,8 @@ export interface MyTail {
   youSold: boolean
   /** Their sell, so selling too opens as a tail of it (and is scored). */
   leaderSellId: string | null
+  /** You've sold this buy: its result is locked in at your sale (theirs at their sale). */
+  closed?: boolean
 }
 
 export interface TailTally {
@@ -64,7 +65,7 @@ const tone = (pct: number | null) => (pct == null ? BRAND.graphite : pct >= 0 ? 
 export function TailReport() {
   const q = useMyTails()
   const router = useRouter()
-  const [kept] = useKeptExits()
+  const done = useExitsDone()
   if (q.error) return <ErrorState error={q.error} onRetry={() => q.refetch()} />
   if (!q.data) return null
   const { items, leaders, summary } = q.data
@@ -72,11 +73,12 @@ export function TailReport() {
   if (!items.length)
     return (
       <Text className="px-1 text-sm leading-5" style={{ color: BRAND.graphite }}>
-        Tail a move from your feed and Tailgate scores it here, at today&apos;s price against the trader&apos;s own.
+        Tail a move from your feed and Tailgate scores it here against the trader&apos;s own, and tells you when they
+        sell.
       </Text>
     )
   const verdict = tailVerdict(summary)
-  const exits = openExits(items, undefined, Infinity, kept)
+  const exits = openExits(items, undefined, Infinity, done)
   const nameOf = (l: { wallet: string; name: string | null }) => l.name ?? shortAddress(l.wallet)
 
   return (
@@ -105,6 +107,19 @@ export function TailReport() {
             </Text>
           </Pressable>
         ) : null}
+        {exits.length ? (
+          <Pressable
+            accessibilityHint="Stops showing this exit"
+            accessibilityRole="button"
+            className="-mt-2 self-end"
+            hitSlop={8}
+            onPress={() => markExitDone(exits[0]!.token.address)}
+          >
+            <Text className="text-xs font-semibold" style={{ color: BRAND.down, textDecorationLine: 'underline' }}>
+              {`Keep holding ${exits[0]!.token.symbol ?? 'it'}`}
+            </Text>
+          </Pressable>
+        ) : null}
         {items.slice(0, SHOWN).map((t) => {
           const who = nameOf(t.leader)
           return (
@@ -114,7 +129,15 @@ export function TailReport() {
               accessibilityRole="button"
               className="flex-row items-center gap-3"
               key={t.tradeId}
-              onPress={() => router.push({ params: { mint: t.token.address }, pathname: '/me/token/[mint]' })}
+              // A buy whose trader got out while you hold opens ready to sell too, as a tail of their sell.
+              onPress={() =>
+                router.push({
+                  params: exits.some((e) => e.token.address === t.token.address)
+                    ? exitParams(t)
+                    : { mint: t.token.address },
+                  pathname: '/me/token/[mint]',
+                })
+              }
               style={({ pressed }) => ({ opacity: pressed ? 0.7 : 1 })}
             >
               <TokenAvatar
@@ -128,7 +151,7 @@ export function TailReport() {
                   {`${t.side === 'buy' ? 'Bought' : 'Sold'} ${t.token.symbol ?? 'token'} after ${who}`}
                 </Text>
                 <Text className="text-xs" style={{ color: BRAND.graphite }}>
-                  {`${timeAgo(t.at)}, they're ${formatPct(t.theirResultPct)}${t.estimated ? ' (your price pending)' : ''}`}
+                  {`${timeAgo(t.at)}${t.closed ? ', you sold' : ''}, ${t.leaderSoldAt ? 'they got out at' : "they're"} ${formatPct(t.theirResultPct)}${t.estimated ? ' (your price pending)' : ''}`}
                 </Text>
               </View>
               <Text className="text-base font-bold" style={{ color: tone(t.resultPct) }}>
@@ -138,7 +161,8 @@ export function TailReport() {
           )
         })}
         <Text className="text-xs" style={{ color: BRAND.graphite }}>
-          A buy pays when the price rose since; a sell, when it fell. Prices from CoinGecko.
+          A buy pays when the price rose by the time you sold (or since, while you hold); a sell, when it fell. Prices
+          from CoinGecko.
         </Text>
       </Card>
       {leaders.length > 1 ? (
@@ -181,23 +205,6 @@ export function exitLine(t: MyTail, who: string) {
   return `${who} sold ${t.token.symbol ?? 'it'} ${t.leaderSoldAt ? timeAgo(t.leaderSoldAt) : ''}.`.replace(' .', '.')
 }
 
-const prefs = createMMKV({ id: 'tailgate-prefs' })
-const KEPT_KEY = 'exits-kept'
-
-/** Exits you've answered "Keep holding" to, by the tailed trade's id: they stop being news. */
-function useKeptExits() {
-  const [kept, setKept] = useState<ReadonlySet<string>>(
-    () => new Set((prefs.getString(KEPT_KEY) ?? '').split(',').filter(Boolean)),
-  )
-  const keep = (tradeId: string) => {
-    const next = new Set([...kept, tradeId])
-    // The last hundred is plenty: older tails are past the exit window anyway.
-    prefs.set(KEPT_KEY, [...next].slice(-100).join(','))
-    setKept(next)
-  }
-  return [kept, keep] as const
-}
-
 /** Opens the token to sell, as a tail of their sell when it's known (so it's scored too). */
 function exitParams(t: MyTail) {
   return t.leaderSellId && t.leaderSoldAt
@@ -212,9 +219,9 @@ function exitParams(t: MyTail) {
 export function ExitNews() {
   const q = useMyTails()
   const router = useRouter()
-  const [kept, keep] = useKeptExits()
+  const done = useExitsDone()
   // openExits reads the clock itself (now defaults to Date.now()), keeping render free of it.
-  const exits = openExits(q.data?.items ?? [], undefined, EXIT_NEWS_MS, kept)
+  const exits = openExits(q.data?.items ?? [], undefined, EXIT_NEWS_MS, done)
   const first = exits[0]
   if (!first) return null
   const who = first.leader.name ?? shortAddress(first.leader.wallet)
@@ -242,7 +249,7 @@ export function ExitNews() {
         accessibilityRole="button"
         className="self-end px-4 pb-3 pt-1"
         hitSlop={8}
-        onPress={() => keep(first.tradeId)}
+        onPress={() => markExitDone(first.token.address)}
       >
         <Text className="text-xs font-semibold" style={{ color: '#FFFFFF', textDecorationLine: 'underline' }}>
           {exits.length > 1 ? `Keep holding (${exits.length - 1} more)` : 'Keep holding'}

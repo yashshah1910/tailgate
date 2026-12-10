@@ -143,10 +143,11 @@ export function TokenScreen({
             ) : null
           }
         >
-          {(typeof following === 'function' ? following(s) : following)
-            ? 'Before you tail'
-            : selling
-              ? 'Before you sell'
+          {/* Selling (a trader you tailed got out) reads as a sale, tailed or not. */}
+          {selling
+            ? 'Before you sell'
+            : (typeof following === 'function' ? following(s) : following)
+              ? 'Before you tail'
               : 'Before you buy'}
         </SectionTitle>
         <View style={{ backgroundColor: BRAND.stock, borderRadius: 14, overflow: 'hidden' }}>
