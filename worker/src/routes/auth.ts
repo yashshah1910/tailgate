@@ -38,7 +38,8 @@ auth.post('/verify', async (c) => {
   try {
     sgtMints = (await getSeekerGenesisTokens(rpc, address(wallet))).map((t) => t.mint.toString())
     skrName = await getPrimarySkrDomain(rpc, address(wallet)).catch(() => null)
-  } catch {
+  } catch (err) {
+    console.error('SGT lookup failed', err)
     // An RPC outage must not read as "you don't own a Seeker".
     throw new HTTPException(503, { message: 'Could not reach Solana to check your Seeker. Try again.' })
   }
