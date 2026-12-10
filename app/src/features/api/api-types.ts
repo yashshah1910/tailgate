@@ -83,6 +83,14 @@ export interface SeekerLeagueRow {
   bestTokenAddress: string | null
 }
 
+/** A token whose pool is trending on Solana, from CoinGecko's on-chain data. */
+export interface TrendingToken extends TokenRef {
+  priceUsd: number | null
+  change24hPct: number | null
+  volume24hUsd: number | null
+  pool: string
+}
+
 export interface PulseToken extends TokenRef {
   buyers: number
   sellers: number

@@ -44,6 +44,21 @@ export interface TokenMeta {
   imageUrl: string | null
 }
 
+/** A token whose pool is trending on Solana right now. */
+export interface TrendingToken extends TokenMeta {
+  priceUsd: number | null
+  change24hPct: number | null
+  volume24hUsd: number | null
+  pool: string
+}
+
+/** Base tokens that aren't a pick: a SOL / USDC pool trending says nothing about a coin. */
+const NOT_A_PICK = new Set([
+  'So11111111111111111111111111111111111111112',
+  'EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v',
+  'Es9vMFrzaCERmJfrF4H2FYD4KCoNkY11McCe8BenwNYB',
+])
+
 /** Thin client for the CoinGecko endpoints Tailgate uses. The key never leaves the worker. */
 export class CoinGecko {
   constructor(private readonly env: Pick<Env, 'COINGECKO_API_KEY' | 'COINGECKO_BASE_URL'>) {}
@@ -175,6 +190,43 @@ export class CoinGecko {
           imageUrl: a.image_url && a.image_url !== 'missing.png' ? a.image_url : null,
         })
       }
+    }
+    return out
+  }
+
+  /** Tokens of the pools trending on Solana over the last day, one entry per token, best first. */
+  async trendingTokens(limit = 10): Promise<TrendingToken[]> {
+    const res = await this.get<{
+      data: {
+        attributes: {
+          name: string
+          base_token_price_usd: string | null
+          price_change_percentage?: { h24?: string }
+          volume_usd?: { h24?: string }
+        }
+        relationships?: { base_token?: { data?: { id: string } } }
+      }[]
+      included?: { id: string; attributes: { address: string; symbol: string; name: string; image_url: string | null } }[]
+    }>('/onchain/networks/solana/trending_pools', { include: 'base_token', duration: '24h' }, 300_000)
+    const tokens = new Map((res.included ?? []).map((t) => [t.id, t.attributes]))
+    const num = (v: string | null | undefined) => (v != null && Number.isFinite(Number(v)) ? Number(v) : null)
+    const out: TrendingToken[] = []
+    const seen = new Set<string>()
+    for (const p of res.data) {
+      const t = tokens.get(p.relationships?.base_token?.data?.id ?? '')
+      if (!t || seen.has(t.address) || NOT_A_PICK.has(t.address)) continue
+      seen.add(t.address)
+      out.push({
+        address: t.address,
+        symbol: t.symbol,
+        name: t.name,
+        imageUrl: t.image_url && t.image_url !== 'missing.png' ? t.image_url : null,
+        priceUsd: num(p.attributes.base_token_price_usd),
+        change24hPct: num(p.attributes.price_change_percentage?.h24),
+        volume24hUsd: num(p.attributes.volume_usd?.h24),
+        pool: p.attributes.name,
+      })
+      if (out.length >= limit) break
     }
     return out
   }

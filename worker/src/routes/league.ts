@@ -95,9 +95,13 @@ async function pulse(env: AppEnv['Bindings']) {
         sellers: number
       }>()
   ).results
-  const prices = rows.length ? await new CoinGecko(env).tokenPrices(rows.map((r) => r.token_address)) : {}
+  const cg = new CoinGecko(env)
+  const prices = rows.length ? await cg.tokenPrices(rows.map((r) => r.token_address)) : {}
+  // What the whole chain is trading, so Pulse has something to show before many Seekers have traded.
+  const trending = await cg.trendingTokens().catch(() => [])
   return {
     since,
+    trending,
     tokens: rows.map((r) => ({
       address: r.token_address,
       symbol: r.symbol,

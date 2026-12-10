@@ -4,7 +4,7 @@ import { type ReactNode, useState } from 'react'
 import { Pressable, RefreshControl, ScrollView, Text, View } from 'react-native'
 
 import { apiFetch } from '@/features/api/api-client'
-import type { CrewLeagueRow, PulseToken, SeekerLeagueRow } from '@/features/api/api-types'
+import type { CrewLeagueRow, PulseToken, SeekerLeagueRow, TrendingToken } from '@/features/api/api-types'
 import { CrewPicker } from '@/features/crews/crew-picker'
 import { useActiveCrew } from '@/features/crews/use-crews'
 import { useRequiredSession } from '@/features/session/session-provider'
@@ -358,10 +358,50 @@ function SeekerLeague() {
         </Table>
       )}
       <Text className="px-4 text-xs leading-5" style={{ color: BRAND.graphite }}>
-        Tokens verified Seeker owners bought and sold in the last 24 hours. Counts of people, never amounts.
+        {`Ranked by return on what each athlete put in this week. To rank, ${rankRule(q.data.rules)}.`}
       </Text>
       <DataByCoinGecko />
     </ScrollView>
+  )
+}
+
+/** The tokens whose pools are trending across Solana today. Tap one for its chart and checks. */
+function TrendingTable({ tokens }: { tokens: TrendingToken[] }) {
+  const router = useRouter()
+  if (!tokens.length) return null
+  return (
+    <Table caption="Last 24 hours" title="Trending on Solana">
+      {tokens.map((t, i) => {
+        const symbol = displaySymbol(t.symbol) ?? t.address.slice(0, 4)
+        const up = (t.change24hPct ?? 0) >= 0
+        return (
+          <Pressable
+            accessibilityHint="Opens the chart and safety checks"
+            accessibilityLabel={`${symbol}, ${formatPrice(t.priceUsd)}, ${spokenPct(t.change24hPct)} today${t.volume24hUsd != null ? `, ${formatUsd(t.volume24hUsd)} traded` : ''}`}
+            accessibilityRole="button"
+            className="flex-row items-center gap-3 px-4 py-3"
+            key={t.address}
+            onPress={() => router.push({ params: { mint: t.address }, pathname: '/league/token/[mint]' })}
+            style={{ borderTopColor: BRAND.boardRule, borderTopWidth: i === 0 ? 0 : 1 }}
+          >
+            <TokenAvatar address={t.address} imageUrl={t.imageUrl} size={36} symbol={t.symbol} />
+            <View className="flex-1">
+              <Display color={BRAND.boardText} size={22}>
+                {symbol}
+              </Display>
+              <Text className="text-xs" numberOfLines={1} style={{ color: BRAND.boardDim }}>
+                {`${formatPrice(t.priceUsd)}${t.volume24hUsd != null ? `, ${formatUsd(t.volume24hUsd)} traded` : ''}`}
+              </Text>
+            </View>
+            {t.change24hPct != null ? (
+              <Display color={up ? BRAND.boardUp : BRAND.boardDown} size={22}>
+                {formatPct(t.change24hPct, Math.abs(t.change24hPct) >= 1000 ? 0 : 1)}
+              </Display>
+            ) : null}
+          </Pressable>
+        )
+      })}
+    </Table>
   )
 }
 
@@ -369,7 +409,7 @@ function Pulse() {
   const { token } = useRequiredSession()
   const router = useRouter()
   const q = useQuery({
-    queryFn: () => apiFetch<{ tokens: PulseToken[] }>('/league/pulse', { token }),
+    queryFn: () => apiFetch<{ tokens: PulseToken[]; trending?: TrendingToken[] }>('/league/pulse', { token }),
     queryKey: ['pulse', token],
   })
   if (q.isLoading) return <Loading />
@@ -382,7 +422,15 @@ function Pulse() {
       }
     >
       {q.data.tokens.length === 0 ? (
-        <EmptyState body="Pulse fills up as verified Seeker owners trade." icon="radio-outline" title="No signal yet" />
+        <>
+          <TrendingTable tokens={q.data.trending ?? []} />
+          <EmptyState
+            body="Seeker picks show here once three or more verified Seeker owners trade the same token."
+            compact
+            icon="radio-outline"
+            title="No Seeker signal yet"
+          />
+        </>
       ) : (
         <Table caption="Last 24 hours" title="What Seekers are trading">
           {q.data.tokens.map((t, i) => {
@@ -421,8 +469,10 @@ function Pulse() {
           })}
         </Table>
       )}
+      {q.data.tokens.length > 0 ? <TrendingTable tokens={q.data.trending ?? []} /> : null}
       <Text className="px-4 text-xs leading-5" style={{ color: BRAND.graphite }}>
-        Tokens verified Seeker owners bought and sold in the last 24 hours. Counts of people, never amounts.
+        Seeker picks count verified Seeker owners who bought and sold in the last 24 hours: people, never amounts, and
+        only once three or more traded a token. Trending covers every Solana pool, from CoinGecko&apos;s on-chain data.
       </Text>
       <DataByCoinGecko />
     </ScrollView>
