@@ -20,11 +20,18 @@ kudos.post('/', async (c) => {
   if (!trade) throw new HTTPException(404, { message: 'Trade not found.' })
   if (trade.wallet === c.var.wallet) throw new HTTPException(400, { message: "You can't give yourself kudos." })
 
+  let sig: ReturnType<typeof toSignature>
+  try {
+    sig = toSignature(body.signature)
+  } catch {
+    // A malformed signature will never verify; don't tell the app to retry it.
+    throw new HTTPException(400, { message: 'That is not a Solana transaction signature.' })
+  }
   const rpc = createSolanaRpc(body.cluster === 'devnet' ? DEVNET_RPC : c.env.SOLANA_RPC_URL)
   let tx: ParsedTx | null
   try {
     tx = (await rpc
-      .getTransaction(toSignature(body.signature), { encoding: 'jsonParsed', maxSupportedTransactionVersion: 0, commitment: 'confirmed' })
+      .getTransaction(sig, { encoding: 'jsonParsed', maxSupportedTransactionVersion: 0, commitment: 'confirmed' })
       .send()) as unknown as ParsedTx | null
   } catch {
     throw new HTTPException(503, { message: 'Could not reach Solana. Try again.' })
