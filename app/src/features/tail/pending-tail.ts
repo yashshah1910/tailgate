@@ -27,3 +27,21 @@ export function savePendingTail(mint: string, pending: PendingTail) {
 export function clearPendingTail(mint: string) {
   storage.remove(mint)
 }
+
+/** Tokens whose tail is being prepared right now, before anything is saved. */
+const starting = new Set<string>()
+
+/**
+ * Claims the right to start a tail of `mint`. Checked and taken in one synchronous step, so a
+ * double tap, or a second panel, can't both get past it while the first is still awaiting the
+ * wallet, a balance check or a quote. False when a tail is already starting or pending.
+ */
+export function claimTail(mint: string) {
+  if (starting.has(mint) || getPendingTail(mint)) return false
+  starting.add(mint)
+  return true
+}
+
+export function releaseTailClaim(mint: string) {
+  starting.delete(mint)
+}

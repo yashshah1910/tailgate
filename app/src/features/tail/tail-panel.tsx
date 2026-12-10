@@ -15,7 +15,13 @@ import { BRAND } from '@/features/ui/brand'
 import { confirmAction } from '@/features/ui/confirm-sheet'
 import { ActionButton, Card, Segmented, SectionTitle } from '@/features/ui/components'
 import { displaySymbol, formatAmount, formatUsd, groupDigits } from '@/features/ui/format'
-import { clearPendingTail, getPendingTail, savePendingTail } from '@/features/tail/pending-tail'
+import {
+  claimTail,
+  clearPendingTail,
+  getPendingTail,
+  releaseTailClaim,
+  savePendingTail,
+} from '@/features/tail/pending-tail'
 import {
   isQuoteStale,
   type PendingTail,
@@ -98,54 +104,21 @@ export function TailPanel({
 
   // A swap sent earlier (maybe before the app was closed) that hasn't settled: keep checking it.
   const [inFlight, setInFlight] = useState<PendingTail | null>(() => getPendingTail(sheet.address))
+  // True only while the wallet app is actually open, so "Finish in your wallet" is never shown
+  // after it has closed and the app is waiting out an unclear answer.
+  const [walletOpen, setWalletOpen] = useState(false)
 
   const tail = useMutation({
     // Signs the quote on screen. A stale one is refreshed first, and if the new one gives
     // noticeably less, the user sees it before anything is signed.
     mutationFn: async (shown: JupiterQuote) => {
       // One tail at a time: a double tap, or a second panel, must not open the wallet twice.
-      if (getPendingTail(sheet.address)) throw new Error('Your last tail of this token is still going through.')
-      const account = wallet.account ?? (await wallet.connect())
-      const me = account.address.toString()
-      if (tradeMode === 'buy') await assertCanPay(client, me, coin, BigInt(shown.inAmount))
-      else await assertCanSell(client, me, sheet.address, BigInt(shown.inAmount))
-      let q = shown
-      if (isQuoteStale(quote.dataUpdatedAt, MAX_QUOTE_AGE_MS)) {
-        q = await fetchQuote()
-        if (quoteWorsened(shown.outAmount, q.outAmount)) {
-          queryClient.setQueryData(quoteKey, q)
-          throw new Error('The price moved since this quote. Check the new amount and tap again.')
-        }
-      }
-      const { lastValidBlockHeight, swapTransaction } = await buildSwap(q, me)
-      const tx = getTransactionDecoder().decode(getBase64Encoder().encode(swapTransaction))
-      const slot = await client.rpc.getSlot({ commitment: 'confirmed' }).send()
-      // Recorded before the wallet opens: if the app dies in there, the next visit still knows a
-      // swap may be out, and blocks another until its blockhash has expired.
-      const signing = signingTail(lastValidBlockHeight, me, {
-        minSlot: slot,
-        mode: tradeMode ?? undefined,
-        // Only a move in the trade's own direction counts as tailing it: buying after their sell doesn't.
-        tradeId: tradeMode === side ? tradeId : undefined,
-      })
-      savePendingTail(sheet.address, signing)
-      setInFlight(signing)
-      let signature: string
+      if (!claimTail(sheet.address)) throw new Error('Your last tail of this token is still going through.')
       try {
-        signature = getBase58Decoder().decode(await wallet.signAndSendTransaction(tx, slot))
-      } catch (err) {
-        if (walletSentNothing(err)) {
-          clearPendingTail(sheet.address)
-          setInFlight(null)
-          throw err
-        }
-        // Not a clear "no": it may have been sent. Wait out the blockhash before allowing another.
-        return settle(signing)
+        return await sendTail(shown)
+      } finally {
+        releaseTailClaim(sheet.address)
       }
-      const sent: PendingTail = { ...signing, signature }
-      savePendingTail(sheet.address, sent)
-      setInFlight(sent)
-      return settle(sent)
     },
     // Unlocked again on a failure, so the panel follows the balance once more; a swap still going
     // through keeps the lock until it settles.
@@ -156,8 +129,59 @@ export function TailPanel({
     onSuccess: ({ signature, tradeId: followed }) => landed(signature, followed),
   })
 
+  /** Checks, quotes, signs and settles one tail. Only ever run under the claim taken above. */
+  async function sendTail(shown: JupiterQuote) {
+    const account = wallet.account ?? (await wallet.connect())
+    const me = account.address.toString()
+    if (tradeMode === 'buy') await assertCanPay(client, me, coin, BigInt(shown.inAmount))
+    else await assertCanSell(client, me, sheet.address, BigInt(shown.inAmount))
+    let q = shown
+    if (isQuoteStale(quote.dataUpdatedAt, MAX_QUOTE_AGE_MS)) {
+      q = await fetchQuote()
+      if (quoteWorsened(shown.outAmount, q.outAmount)) {
+        queryClient.setQueryData(quoteKey, q)
+        throw new Error('The price moved since this quote. Check the new amount and tap again.')
+      }
+    }
+    const { lastValidBlockHeight, swapTransaction } = await buildSwap(q, me)
+    const tx = getTransactionDecoder().decode(getBase64Encoder().encode(swapTransaction))
+    const slot = await client.rpc.getSlot({ commitment: 'confirmed' }).send()
+    // Recorded before the wallet opens: if the app dies in there, the next visit still knows a
+    // swap may be out, and blocks another until its blockhash has expired.
+    const signing = signingTail(lastValidBlockHeight, me, {
+      minSlot: slot,
+      mode: tradeMode ?? undefined,
+      // Only a move in the trade's own direction counts as tailing it: buying after their sell doesn't.
+      tradeId: tradeMode === side ? tradeId : undefined,
+    })
+    savePendingTail(sheet.address, signing)
+    setInFlight(signing)
+    let signature: string
+    setWalletOpen(true)
+    try {
+      signature = getBase58Decoder().decode(await wallet.signAndSendTransaction(tx, slot))
+    } catch (err) {
+      setWalletOpen(false)
+      if (walletSentNothing(err)) {
+        clearPendingTail(sheet.address)
+        setInFlight(null)
+        throw err
+      }
+      // Not a clear "no": it may have been sent. Wait out the blockhash before allowing another.
+      return settle(signing)
+    }
+    setWalletOpen(false)
+    const sent: PendingTail = { ...signing, signature }
+    savePendingTail(sheet.address, sent)
+    setInFlight(sent)
+    return settle(sent)
+  }
+
   const resume = useMutation({
     mutationFn: (sent: PendingTail) => settle(sent),
+    onError: (err) => {
+      if (!(err instanceof TxPendingError)) setLocked(null)
+    },
     // The record carries the trade it follows, so a tail confirmed later is still reported.
     onSuccess: ({ signature, tradeId: followed }) => landed(signature, followed),
   })
@@ -381,7 +405,7 @@ export function TailPanel({
           <View className="gap-2">
             <Text accessibilityLiveRegion="polite" className="font-semibold" style={{ color: BRAND.ink }}>
               {!inFlight.signature
-                ? tail.isPending
+                ? walletOpen
                   ? 'Finish in your wallet.'
                   : 'Checking whether your last tail went out. This takes up to a minute and a half…'
                 : settleError
@@ -397,7 +421,7 @@ export function TailPanel({
                 variant="secondary"
               />
             ) : null}
-            {settleError ? (
+            {!tail.isPending && !resume.isPending ? (
               <ActionButton
                 label="Check again"
                 loading={resume.isPending}

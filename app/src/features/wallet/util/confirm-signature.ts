@@ -129,6 +129,7 @@ export async function findTokenTxSince(
     if (sigs.length < pageSize) reachedOlder = true
     before = sigs.length ? String(sigs[sigs.length - 1]!.signature) : undefined
   }
+  let unreadable = false
   for (const s of candidates) {
     const tx = (await client.rpc
       .getTransaction(s.signature, {
@@ -140,10 +141,15 @@ export async function findTokenTxSince(
       meta: { preTokenBalances?: TokenBalanceRow[]; postTokenBalances?: TokenBalanceRow[] } | null
       transaction?: { message?: { accountKeys?: { pubkey: string; signer: boolean }[] } }
     } | null
+    // Not indexed yet, or the node lags: this one might be the tail, so "not sent" can't be claimed.
+    if (!tx) {
+      unreadable = true
+      continue
+    }
     // Signed by the owner: a token someone else sent them (airdrop spam) is not their tail.
     const signed = tx?.transaction?.message?.accountKeys?.some((k) => k.signer && String(k.pubkey) === owner)
     const rows = [...(tx?.meta?.preTokenBalances ?? []), ...(tx?.meta?.postTokenBalances ?? [])]
     if (signed && rows.some((b) => b.mint === mint && b.owner === owner)) return String(s.signature)
   }
-  return reachedOlder ? null : undefined
+  return reachedOlder && !unreadable ? null : undefined
 }

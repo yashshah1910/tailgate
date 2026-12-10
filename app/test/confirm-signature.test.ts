@@ -100,6 +100,19 @@ describe('findTokenTxSince', () => {
   }
   const signers: Record<string, string> = { airdrop: 'SomeoneElse111111111111111111111111111111111' }
 
+  it('says unknown, never "not sent", when a candidate cannot be read yet', async () => {
+    const client = history(
+      [
+        { signature: 'unindexed', slot: 106 },
+        { signature: 'old', slot: 90 },
+      ],
+      {},
+    )
+    const rpc = (client as unknown as { rpc: Record<string, unknown> }).rpc
+    rpc.getTransaction = () => ({ send: async () => null })
+    expect(await findTokenTxSince(client, ME, 'TOK', 100n)).toBeUndefined()
+  })
+
   it('skips a token someone else sent the owner, since they never signed it', async () => {
     const client = history(
       [
