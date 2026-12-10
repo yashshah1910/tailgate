@@ -54,7 +54,7 @@ export function TokenScreen({
           </View>
           <View className="items-end">
             <ChangeText className="text-lg" value={weekChange} />
-            <Text className="text-xs text-neutral-500">7 days</Text>
+            <Text className="text-xs text-neutral-500">{chartLabel(s)}</Text>
           </View>
         </View>
 
@@ -155,4 +155,11 @@ function Row({
       </Text>
     </View>
   )
+}
+
+/** What the % change covers: 7 days, 24 hours, or since launch for a token younger than a day. */
+function chartLabel(s: TokenSheet) {
+  if (s.chartRange !== '24h') return '7 days'
+  const span = s.chart.length > 1 ? s.chart[s.chart.length - 1]!.t - s.chart[0]!.t : 0
+  return span < 22 * 3600_000 ? 'since launch' : '24 hours'
 }

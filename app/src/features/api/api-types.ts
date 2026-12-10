@@ -89,6 +89,7 @@ export interface TokenSheet {
   priceUsd: number | null
   solPriceUsd: number | null
   chart: { t: number; close: number }[]
+  chartRange?: '7d' | '24h'
   entries: { wallet: string; side: string; priceUsd: number; at: number; name: string | null }[]
   safety: {
     gtScore: number | null

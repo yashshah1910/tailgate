@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { View } from 'react-native'
+import { Text, View } from 'react-native'
 import Svg, { Circle, Defs, LinearGradient, Path, Stop } from 'react-native-svg'
 
 import type { TokenSheet } from '@/features/api/api-types'
@@ -14,7 +14,12 @@ const PAD = 8
  */
 export function PriceChart({ chart, entries }: { chart: TokenSheet['chart']; entries: TokenSheet['entries'] }) {
   const [width, setWidth] = useState(0)
-  if (chart.length < 2) return <View style={{ height: HEIGHT }} />
+  if (chart.length < 2)
+    return (
+      <View className="items-center justify-center" style={{ height: HEIGHT }}>
+        <Text className="text-sm text-neutral-500">Not enough trading history to draw a chart yet.</Text>
+      </View>
+    )
 
   const t0 = chart[0]!.t
   const t1 = chart[chart.length - 1]!.t
