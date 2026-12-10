@@ -20,8 +20,9 @@ export const BRAND = {
   accentSoft: 'rgba(45, 42, 224, 0.10)',
   /** Text and icons on the accent. */
   onAccent: '#FFFFFF',
-  up: '#0B8A55',
-  down: '#E23B2E',
+  // Both pass WCAG AA (4.5:1) as small text on white cards.
+  up: '#0A7A4A',
+  down: '#C8322A',
   warn: '#B45309',
   warnSoft: 'rgba(180, 83, 9, 0.10)',
   /** The scoreboard: the league table's dark panel, and its lamps. */

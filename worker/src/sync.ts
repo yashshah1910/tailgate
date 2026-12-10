@@ -35,7 +35,7 @@ export async function syncWallet(env: Env, wallet: string, opts: { force?: boole
   const stmts = fresh.map((t) =>
     env.DB.prepare(
       `INSERT OR IGNORE INTO trades (id, wallet, block_ts, tx_hash, side, token_address, quote_address,
-        token_amount, price_usd, volume_usd, pool_dex, is_anomalous) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        token_amount, price_usd, volume_usd, pool_dex, is_anomalous) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id`,
     ).bind(
       t.id,
       t.wallet,
@@ -56,12 +56,16 @@ export async function syncWallet(env: Env, wallet: string, opts: { force?: boole
       'INSERT INTO wallet_sync (wallet, synced_at) VALUES (?, ?) ON CONFLICT (wallet) DO UPDATE SET synced_at = excluded.synced_at',
     ).bind(wallet, now),
   )
-  await env.DB.batch(stmts)
+  const results = await env.DB.batch<{ id: string }>(stmts)
+  // A sync racing this one (the cron and a feed opening) may have stored some first: only the rows
+  // this run inserted are new, so the same trade is never pushed twice.
+  const inserted = new Set(results.slice(0, fresh.length).flatMap((r) => r.results.map((x) => x.id)))
+  const mine = fresh.filter((t) => inserted.has(t.id))
   await ensureTokenMeta(
     env,
-    fresh.map((t) => t.tokenAddress),
+    mine.map((t) => t.tokenAddress),
   )
-  return fresh
+  return mine
 }
 
 /** Fetches symbol, name and logo for tokens we have not seen yet. */

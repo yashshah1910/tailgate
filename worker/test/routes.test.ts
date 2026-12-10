@@ -388,7 +388,11 @@ describe('scouts', () => {
     ).run()
     expect((await add(alice, 'demo', SCOUT)).status).toBe(403)
     await athlete('Athe3te111111111111111111111111111111111111')
-    expect((await add(alice, 'friends', 'Athe3te111111111111111111111111111111111111')).status).toBe(400)
+    // A private athlete gets the same answer as any wallet, and the row stays dormant: never shown.
+    expect((await add(alice, 'friends', 'Athe3te111111111111111111111111111111111111')).status).toBe(201)
+    expect(
+      (await call('/crews/friends', alice)).body.members.some((m: any) => m.wallet === 'Athe3te111111111111111111111111111111111111'),
+    ).toBe(false)
     expect((await add(alice, 'friends', 'not a wallet!')).status).toBe(400)
   })
 
@@ -512,7 +516,7 @@ describe('scouts stay outside the crew', () => {
     expect(detail.body.members.find((m: any) => m.wallet === SEEKER).isScout).toBe(false)
   })
 
-  it('hides dollars for any Tailgate athlete followed as a scout, whatever their crew setting', async () => {
+  it('keeps a private athlete scouted before they signed in out of the feed entirely', async () => {
     const alice = await athlete('alice')
     await crew('friends', ['alice'])
     await athlete('guest1', { showAmounts: true })
@@ -521,9 +525,7 @@ describe('scouts stay outside the crew', () => {
     ).run()
     await boughtThisWeek('guest1')
     const feed = await call('/crews/friends/feed', alice)
-    const theirs = feed.body.items.filter((t: any) => t.athlete.wallet === 'guest1')
-    expect(theirs.length).toBeGreaterThan(0)
-    for (const t of theirs) expect(t.volumeUsd).toBeNull()
+    expect(feed.body.items.filter((t: any) => t.athlete.wallet === 'guest1')).toEqual([])
   })
 
   it('ranks a brag among athletes only, lets a scout join a full crew, and keeps the code when a scout is dropped', async () => {
@@ -584,7 +586,7 @@ describe('pushes about a scout', () => {
       quoteAddress: 'q',
       tokenAmount: 10,
       priceUsd: 48,
-      volumeUsd: 480,
+      volumeUsd: 4800,
       poolDex: null,
       isAnomalous: false,
     }
@@ -595,5 +597,12 @@ describe('pushes about a scout', () => {
     expect(messages.map((m: any) => m.to)).toEqual(['ExpoA'])
     expect(messages[0].title).toContain('maya.skr')
     expect(messages[0].title).not.toMatch(/\$\d/)
+    // One scout push per device per 15 minutes, and only for big buys.
+    fetchSpy.mockClear()
+    await notifyCrewmates(env, SEEKER, [{ ...trade, id: 't2' }])
+    expect(fetchSpy.mock.calls.filter(([u]) => String(u).includes('exp.host'))).toHaveLength(0)
+    await env.DB.prepare('UPDATE push_tokens SET scout_pushed_at = 0').run()
+    await notifyCrewmates(env, SEEKER, [{ ...trade, id: 't3', volumeUsd: 300 }])
+    expect(fetchSpy.mock.calls.filter(([u]) => String(u).includes('exp.host'))).toHaveLength(0)
   })
 })

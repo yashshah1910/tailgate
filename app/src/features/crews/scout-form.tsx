@@ -10,6 +10,12 @@ import { ActionButton, Card } from '@/features/ui/components'
 import { trackRecordLine } from '@/features/ui/format'
 import { formatError } from '@/features/wallet/util/format-error'
 
+/** The crew of one that scouting starts from. */
+export const SCOUTS_CREW = 'My scouts'
+
+/** Matches the server's MAX_SCOUTS. */
+const MAX_SCOUTS = 10
+
 interface ScoutIdea {
   wallet: string
   label: string
@@ -35,6 +41,8 @@ export function ScoutForm({ crewId, autoFocus = false }: { crewId: string; autoF
   })
   const crew = useCrew(crewId)
   const onRoster = new Set((crew.data?.members ?? []).map((m) => m.wallet))
+  // The server's cap, shown before anyone taps into it.
+  const full = (crew.data?.members ?? []).filter((m) => m.isScout).length >= MAX_SCOUTS
   const add = useMutation({
     mutationFn: (v: { target: string; label?: string }) =>
       apiFetch<{ wallet: string; name: string }>(`/crews/${crewId}/scouts`, { body: v, token }),
@@ -81,7 +89,7 @@ export function ScoutForm({ crewId, autoFocus = false }: { crewId: string; autoF
               <View className="flex-row items-center gap-3" key={i.wallet}>
                 <View className="flex-1 gap-0.5">
                   <Text className="text-sm font-semibold" numberOfLines={1} style={{ color: BRAND.ink }}>
-                    {`${i.wallet.slice(0, 4)}…${i.wallet.slice(-4)}`}
+                    {i.label}
                   </Text>
                   <Text className="text-xs" numberOfLines={1} style={{ color: BRAND.graphite }}>
                     {i.reason}
@@ -99,7 +107,7 @@ export function ScoutForm({ crewId, autoFocus = false }: { crewId: string; autoF
                 </View>
                 <ActionButton
                   accessibilityLabel={added ? `Scouting ${i.label}` : `Scout ${i.label}`}
-                  disabled={added}
+                  disabled={added || full}
                   icon={added ? 'checkmark' : undefined}
                   label={added ? 'Scouting' : 'Scout'}
                   loading={add.isPending && add.variables?.target === i.wallet}
@@ -115,6 +123,11 @@ export function ScoutForm({ crewId, autoFocus = false }: { crewId: string; autoF
               ? 'Net buyers in CoinGecko’s trending pools today, with profit from their wallet PnL. Bots and flippers are left out. Past wins don’t promise future ones.'
               : 'Net buyers in CoinGecko’s trending pools today. Bots and flippers are left out.'}
           </Text>
+          {full ? (
+            <Text className="text-sm" style={{ color: BRAND.ink }}>
+              {`This crew scouts ${MAX_SCOUTS} wallets, the most it can. Hold a scout's jersey in the roster to drop one.`}
+            </Text>
+          ) : null}
           <Text className="pt-1 text-sm font-semibold" style={{ color: BRAND.ink }}>
             Or follow a wallet you know
           </Text>
@@ -144,7 +157,7 @@ export function ScoutForm({ crewId, autoFocus = false }: { crewId: string; autoF
         value={label}
       />
       <ActionButton
-        disabled={!target.trim()}
+        disabled={!target.trim() || full}
         icon="eye-outline"
         label="Scout this wallet"
         loading={add.isPending && add.variables?.target === target.trim()}
@@ -166,21 +179,23 @@ export function ScoutForm({ crewId, autoFocus = false }: { crewId: string; autoF
 }
 
 /**
- * One tap to follow a Seeker League athlete: into the crew you're looking at if it's a real one,
- * else your first real crew, else a new "My scouts" crew of one.
+ * One tap to follow a Seeker League athlete, into your "My scouts" crew (made on first use), so a
+ * stranger's trades never land in your friends' crew without you choosing to put them there.
  */
 export function ScoutButton({ wallet, name }: { wallet: string; name: string }) {
   const { token } = useRequiredSession()
   const queryClient = useQueryClient()
-  const { active, crews, setActive } = useActiveCrew()
+  const { crews, setActive } = useActiveCrew()
   const scout = useMutation({
     mutationFn: async () => {
-      const real = active && !active.isDemo ? active : (crews.data ?? []).find((c) => !c.isDemo && c.joined)
+      const mine = (crews.data ?? []).find((c) => !c.isDemo && c.joined && c.name === SCOUTS_CREW)
       const crew =
-        real ?? (await apiFetch<{ id: string; name: string }>('/crews', { body: { name: 'My scouts' }, token }))
+        mine ?? (await apiFetch<{ id: string; name: string }>('/crews', { body: { name: SCOUTS_CREW }, token }))
       await apiFetch(`/crews/${crew.id}/scouts`, { body: { target: wallet }, token })
       return crew
     },
+    // A failed scout after the crew was made must not make another crew on the next tap.
+    onError: () => queryClient.invalidateQueries({ queryKey: ['crews'] }),
     onSuccess: async (crew) => {
       setActive(crew.id)
       await Promise.all(

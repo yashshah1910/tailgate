@@ -1,3 +1,4 @@
+import { liveRow } from '../live-rows'
 import { Hono } from 'hono'
 import { HTTPException } from 'hono/http-exception'
 import { CoinGecko } from '../coingecko'
@@ -62,7 +63,7 @@ athletes.get('/:wallet', async (c) => {
     if (!shared) {
       const [scouted, seeker, isAthlete] = await Promise.all([
         c.env.DB.prepare(
-          `SELECT 1 FROM crew_members m WHERE m.wallet = ? AND m.scouted_by IS NOT NULL
+          `SELECT 1 FROM crew_members m WHERE m.wallet = ? AND m.scouted_by IS NOT NULL AND ${liveRow('m')}
            AND m.crew_id IN (SELECT crew_id FROM crew_members WHERE wallet = ? AND scouted_by IS NULL) LIMIT 1`,
         )
           .bind(wallet, c.var.wallet)

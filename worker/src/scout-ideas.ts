@@ -33,6 +33,8 @@ const MAX_TRADES_PER_WALLET = 6
  * thousands. Past this, a wallet isn't someone to follow.
  */
 const MAX_TOKENS = 200
+/** Sold tokens needed before a hit rate means anything. */
+const MIN_CLOSED = 5
 /** Net buys under this are noise, not conviction. */
 const MIN_NET_USD = 1000
 
@@ -85,10 +87,14 @@ export function pickIdeas(
 export function trackRecord(pnl: WalletPnlAttributes): TrackRecord | null {
   const closed = pnl.token_stats.filter((t) => Number(t.total_sell_usd) > 0 && t.realized_pnl_usd != null)
   if (!closed.length) return null
+  const listed = pnl.token_stats.length
+  const total = Number(pnl.total_tokens)
+  const tokens = Number.isFinite(total) ? Math.max(total, listed) : listed
+  const complete = Number.isFinite(total) && listed >= total
+  // CoinGecko lists the most profitable tokens first: summing a partial list would flatter them.
+  if (pnl.total_realized_pnl_usd == null && !complete) return null
   const realizedUsd = Number(pnl.total_realized_pnl_usd ?? closed.reduce((s, t) => s + Number(t.realized_pnl_usd), 0))
   if (!Number.isFinite(realizedUsd)) return null
-  const tokens = Math.max(pnl.total_tokens, pnl.token_stats.length)
-  const complete = pnl.token_stats.length >= tokens
   return {
     realizedUsd,
     tokens,
@@ -99,7 +105,9 @@ export function trackRecord(pnl: WalletPnlAttributes): TrackRecord | null {
 
 /** Someone worth following: in profit, trading like a person, and (when we can tell) winning more often than not. */
 function isWinner(r: TrackRecord | null): r is TrackRecord {
-  if (!r || r.realizedUsd <= 0 || r.tokens > MAX_TOKENS) return false
+  if (!r || r.realizedUsd <= 0 || !(r.tokens <= MAX_TOKENS)) return false
+  // One lucky exit isn't a record: a known hit rate needs five sold tokens behind it.
+  if (r.closed != null && r.closed < MIN_CLOSED) return false
   return r.wins == null || r.closed == null || r.wins * 2 > r.closed
 }
 
@@ -125,7 +133,9 @@ export function scoutIdeas(env: Env, cg: CoinGecko) {
 }
 
 async function loadIdeas(env: Env, cg: CoinGecko): Promise<ScoutIdea[]> {
-  const trending = await cg.trendingTokens(3).catch(() => [])
+  // A failure throws, and wrap() doesn't cache failures: one CoinGecko blip mustn't blank the list for five minutes.
+  const trending = await cg.trendingTokens(3)
+  if (!trending.length) throw new Error('no trending pools')
   const pools = await Promise.all(
     trending.map(async (token) => {
       const [big, recent] = await Promise.all([
@@ -135,6 +145,7 @@ async function loadIdeas(env: Env, cg: CoinGecko): Promise<ScoutIdea[]> {
       return { token, big, recent }
     }),
   )
+  if (pools.every((p) => !p.big.length)) throw new Error('no pool trades')
   const wallets = [...new Set(pools.flatMap((p) => p.big.map((t) => t.wallet)))]
   // Tailgate athletes choose who sees them: never suggested, whatever they bought.
   const athletes = new Set<string>()

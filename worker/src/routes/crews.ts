@@ -3,6 +3,7 @@ import { createSolanaRpc } from '@solana/kit'
 import { Hono } from 'hono'
 import { HTTPException } from 'hono/http-exception'
 import { CoinGecko } from '../coingecko'
+import { liveRow } from '../live-rows'
 import { rateLimit } from '../rate-limit'
 import { scoutIdeas } from '../scout-ideas'
 import { isOffensive } from '../moderation'
@@ -42,7 +43,7 @@ async function loadCrew(c: { env: AppEnv['Bindings'] }, crewId: string, wallet: 
     await c.env.DB.prepare(
       `SELECT m.wallet, m.label, m.scouted_by, a.skr_name, a.sgt_mint, a.show_amounts, a.wallet IS NOT NULL AS is_athlete
        FROM crew_members m LEFT JOIN athletes a ON a.wallet = m.wallet
-       WHERE m.crew_id = ? ORDER BY m.joined_at`,
+       WHERE m.crew_id = ? AND ${liveRow('m')} ORDER BY m.joined_at`,
     )
       .bind(crewId)
       .all<MemberRow>()
@@ -114,8 +115,8 @@ async function syncMembers(c: { env: AppEnv['Bindings']; executionCtx: { waitUnt
 
 crews.get('/', async (c) => {
   const rows = await c.env.DB.prepare(
-    `SELECT c.id, c.name, c.is_demo, (SELECT COUNT(*) FROM crew_members WHERE crew_id = c.id) AS members,
-       (SELECT COUNT(*) FROM crew_members WHERE crew_id = c.id AND scouted_by IS NOT NULL) AS scouts,
+    `SELECT c.id, c.name, c.is_demo, (SELECT COUNT(*) FROM crew_members m WHERE m.crew_id = c.id AND ${liveRow('m')}) AS members,
+       (SELECT COUNT(*) FROM crew_members m WHERE m.crew_id = c.id AND m.scouted_by IS NOT NULL AND ${liveRow('m')}) AS scouts,
        EXISTS (SELECT 1 FROM crew_members WHERE crew_id = c.id AND wallet = ? AND scouted_by IS NULL) AS joined
      FROM crews c
      WHERE c.is_demo = 1 OR c.id IN (SELECT crew_id FROM crew_members WHERE wallet = ? AND scouted_by IS NULL)
@@ -241,7 +242,7 @@ crews.delete('/:id/members/:wallet', async (c) => {
 })
 
 /** Wallets worth scouting, so the form never starts from a blank box: trending pools' big buyers. */
-crews.get('/scout-ideas', async (c) => c.json({ ideas: await scoutIdeas(c.env, new CoinGecko(c.env)) }))
+crews.get('/scout-ideas', async (c) => c.json({ ideas: await scoutIdeas(c.env, new CoinGecko(c.env)).catch(() => []) }))
 
 /**
  * Scout a public wallet: any member can add a trader the crew rates, by address or .skr name, with
@@ -257,23 +258,20 @@ crews.post('/:id/scouts', rateLimit('AUTH_LIMITER'), async (c) => {
   const nickname = (body.label ?? '').trim().slice(0, 24)
   if (isOffensive(nickname)) throw new HTTPException(400, { message: 'That nickname has a slur in it. Pick another.' })
   const target = await scoutTarget(c.env, body.target ?? '')
-  // Tailgate athletes choose who sees them. Only verified Seekers on the public Seeker League board
-  // can be scouted (and then in percentages only). Any other athlete gets the same answer as an
-  // unknown wallet, so this can't be used to find out who uses Tailgate.
-  const athlete = target
-    ? await c.env.DB.prepare('SELECT sgt_mint IS NOT NULL AND in_seeker_league = 1 AS public FROM athletes WHERE wallet = ?')
-        .bind(target.wallet)
-        .first<{ public: number }>()
-    : null
-  if (!target || (athlete && !athlete.public))
-    throw new HTTPException(400, { message: 'We can’t scout that one. Check the address or .skr name, or send them your invite.' })
+  if (!target) throw new HTTPException(400, { message: 'That isn’t a Solana address or a .skr name we can find.' })
   if (members.some((m) => m.wallet === target.wallet)) throw new HTTPException(409, { message: 'That wallet is already in this crew.' })
+  // Tailgate athletes choose who sees them: only verified Seekers on the public Seeker League board
+  // can be scouted, and then in percentages only. Anyone else's row is saved but stays dormant (see
+  // liveRow), and the answer is the same as for any wallet, so it reveals nothing.
+  const athlete = await c.env.DB.prepare('SELECT sgt_mint IS NOT NULL AND in_seeker_league = 1 AS public FROM athletes WHERE wallet = ?')
+    .bind(target.wallet)
+    .first<{ public: number }>()
   const label = nickname || target.name || `${target.wallet.slice(0, 4)}…${target.wallet.slice(-4)}`
-  await c.env.DB.prepare('INSERT INTO crew_members (crew_id, wallet, label, joined_at, scouted_by) VALUES (?, ?, ?, ?, ?)')
+  await c.env.DB.prepare('INSERT OR IGNORE INTO crew_members (crew_id, wallet, label, joined_at, scouted_by) VALUES (?, ?, ?, ?, ?)')
     .bind(crew.id, target.wallet, label, Date.now(), c.var.wallet)
     .run()
   // Their recent trades start arriving now, not at the next scheduled sync.
-  c.executionCtx.waitUntil(syncWallet(c.env, target.wallet).catch(() => undefined))
+  if (!athlete || athlete.public) c.executionCtx.waitUntil(syncWallet(c.env, target.wallet).catch(() => undefined))
   return c.json({ wallet: target.wallet, name: label }, 201)
 })
 

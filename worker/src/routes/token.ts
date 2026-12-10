@@ -1,3 +1,4 @@
+import { liveRow } from '../live-rows'
 import { rememberTrending, trendedRecently } from '../trending'
 import { address, createSolanaRpc } from '@solana/kit'
 import { Hono } from 'hono'
@@ -164,7 +165,7 @@ token.get('/:mint', async (c) => {
     if (member) {
       const rows = await c.env.DB.prepare(
         `SELECT t.wallet, t.side, t.price_usd, t.block_ts, COALESCE(a.skr_name, m.label) AS name
-         FROM trades t JOIN crew_members m ON m.wallet = t.wallet AND m.crew_id = ?
+         FROM trades t JOIN crew_members m ON m.wallet = t.wallet AND m.crew_id = ? AND ${liveRow('m')}
          LEFT JOIN athletes a ON a.wallet = t.wallet
          WHERE t.token_address = ? AND t.is_anomalous = 0 ORDER BY t.block_ts DESC LIMIT 50`,
       )

@@ -80,18 +80,29 @@ describe('track records', () => {
     ).toEqual({ realizedUsd: 700, tokens: 4, wins: 2, closed: 3 })
     expect(trackRecord(pnl([['0', '0']]))).toBeNull()
     // CoinGecko lists the most profitable 50: a partial list says nothing about the hit rate.
-    expect(trackRecord({ ...pnl([['500', '1500']]), total_tokens: 79 })).toEqual({ realizedUsd: 500, tokens: 79, wins: null, closed: null })
+    expect(trackRecord({ ...pnl([['500', '1500']]), total_tokens: 79, total_realized_pnl_usd: '900' })).toEqual({
+      realizedUsd: 900,
+      tokens: 79,
+      wins: null,
+      closed: null,
+    })
+    // ...and a partial list with no total can't be summed honestly.
+    expect(trackRecord({ ...pnl([['500', '1500']]), total_tokens: 79 })).toBeNull()
+    // A missing count never becomes "across NaN tokens".
+    expect(
+      trackRecord({ ...pnl([['500', '1500']]), total_realized_pnl_usd: '500', total_tokens: undefined as unknown as number })!.tokens,
+    ).toBe(1)
   })
 
   it('keeps winners, best first, and falls back to the plain list if PnL is unreachable', () => {
     const ideas = pickIdeas([pool('TWO', [buy('a', 9000), buy('b', 8000), buy('c', 7000), buy('d', 6000)])], new Set(), 8)
     const ranked = rankByRecord(ideas, [
-      { realizedUsd: 100, tokens: 4, wins: 3, closed: 4 },
+      { realizedUsd: 100, tokens: 6, wins: 4, closed: 6 },
       { realizedUsd: 5000, tokens: 90, wins: null, closed: null },
-      { realizedUsd: -50, tokens: 4, wins: 1, closed: 4 },
+      { realizedUsd: 8000, tokens: 1, wins: 1, closed: 1 },
       { realizedUsd: 9e7, tokens: 225_000, wins: null, closed: null },
     ])
-    // Loser out, router (225k tokens) out, the rest by profit.
+    // One lucky exit out, router (225k tokens) out, the rest by profit.
     expect(ranked.map((i) => i.wallet)).toEqual(['b', 'a'])
     expect(rankByRecord(ideas, [undefined, undefined, undefined, undefined]).map((i) => i.wallet)).toEqual(['a', 'b', 'c', 'd'])
   })

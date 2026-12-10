@@ -7,6 +7,7 @@ import { KeyboardAwareScrollView } from 'react-native-keyboard-controller'
 
 import { ApiError, apiFetch } from '@/features/api/api-client'
 import { parseInviteCode, takePendingInvite } from '@/features/crews/pending-invite'
+import { SCOUTS_CREW } from '@/features/crews/scout-form'
 import { useActiveCrew } from '@/features/crews/use-crews'
 import { useRequiredSession } from '@/features/session/session-provider'
 import { BRAND, FONT } from '@/features/ui/brand'
@@ -50,7 +51,10 @@ export function CrewsScreen() {
   })
   // A crew of one to scout into: the friends can come later, with its invite code.
   const startScouting = useMutation({
-    mutationFn: () => apiFetch<{ id: string }>('/crews', { body: { name: 'My scouts' }, token }),
+    // Reuses the one you already have, so the card never makes a second "My scouts".
+    mutationFn: async () =>
+      (crews.data ?? []).find((c) => !c.isDemo && c.joined && c.name === SCOUTS_CREW) ??
+      (await apiFetch<{ id: string }>('/crews', { body: { name: SCOUTS_CREW }, token })),
     onSuccess: async (c) => {
       await queryClient.invalidateQueries({ queryKey: ['crews'] })
       setActive(c.id)
