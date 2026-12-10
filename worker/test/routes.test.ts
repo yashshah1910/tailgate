@@ -1,0 +1,172 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import worker from '../src/index'
+import type { Env } from '../src/env'
+import { createSession } from '../src/session'
+import { createTestD1 } from './helpers/d1'
+
+const TOKEN = 'TokMint1111111111111111111111111111111111'
+let env: Env
+const ctx = { waitUntil: () => undefined, passThroughOnException: () => undefined } as unknown as ExecutionContext
+
+/** CoinGecko answers with no new trades and TOKEN at $2. */
+function stubCoinGecko() {
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input instanceof Request ? input.url : input)
+      if (url.includes('/trades')) return Response.json({ data: [], meta: { next_cursor: null } })
+      if (url.includes('/token_price/')) return Response.json({ data: { attributes: { token_prices: { [TOKEN]: '2' } } } })
+      return Response.json({ data: [] })
+    }),
+  )
+}
+
+async function call(path: string, token?: string, init: RequestInit = {}) {
+  const headers = new Headers(init.headers)
+  if (token) headers.set('authorization', `Bearer ${token}`)
+  if (init.body) headers.set('content-type', 'application/json')
+  const res = await worker.fetch(new Request(`https://api.test${path}`, { ...init, headers }), env, ctx)
+  return { status: res.status, body: (await res.json()) as any }
+}
+
+async function athlete(wallet: string, opts: { showAmounts?: boolean } = {}) {
+  await env.DB.prepare('INSERT INTO athletes (wallet, show_amounts, created_at) VALUES (?, ?, ?)')
+    .bind(wallet, opts.showAmounts === false ? 0 : 1, Date.now())
+    .run()
+  return createSession(env.DB, wallet)
+}
+
+async function crew(id: string, members: string[], code = id.toUpperCase().padEnd(6, 'X').slice(0, 6)) {
+  await env.DB.prepare('INSERT INTO crews (id, name, invite_code, created_by, created_at) VALUES (?, ?, ?, ?, ?)')
+    .bind(id, id, code, members[0] ?? 'x', Date.now())
+    .run()
+  for (const w of members)
+    await env.DB.prepare('INSERT INTO crew_members (crew_id, wallet, joined_at) VALUES (?, ?, ?)').bind(id, w, Date.now()).run()
+}
+
+/** A $100 buy of TOKEN at $1, now worth $2: +$100 this week. Marked synced so no fetch is needed. */
+async function boughtThisWeek(wallet: string, id = `${wallet}-1`) {
+  await env.DB.prepare(
+    `INSERT INTO trades (id, wallet, block_ts, tx_hash, side, token_address, quote_address, token_amount, price_usd, volume_usd)
+     VALUES (?, ?, ?, 'sig', 'buy', ?, 'So11111111111111111111111111111111111111112', 100, 1, 100)`,
+  )
+    .bind(id, wallet, Date.now() - 60_000, TOKEN)
+    .run()
+  await env.DB.prepare('INSERT OR REPLACE INTO wallet_sync (wallet, synced_at) VALUES (?, ?)').bind(wallet, Date.now()).run()
+}
+
+beforeEach(() => {
+  env = {
+    DB: createTestD1(),
+    COINGECKO_API_KEY: 'test',
+    COINGECKO_BASE_URL: 'https://cg.test/api/v3',
+    SOLANA_RPC_URL: 'https://rpc.test',
+    SIWS_DOMAIN: 'tailgate.app',
+  }
+  stubCoinGecko()
+})
+afterEach(() => vi.unstubAllGlobals())
+
+describe('sessions', () => {
+  it('rejects missing and unknown tokens with 401', async () => {
+    expect((await call('/crews')).status).toBe(401)
+    expect((await call('/crews', 'not-a-token')).status).toBe(401)
+  })
+
+  it('stops accepting a token after logout', async () => {
+    const t = await athlete('alice')
+    expect((await call('/crews', t)).status).toBe(200)
+    expect((await call('/auth/logout', t, { method: 'POST' })).status).toBe(200)
+    expect((await call('/crews', t)).status).toBe(401)
+  })
+})
+
+describe('crew access', () => {
+  it('hides a private crew, its feed and its league from outsiders', async () => {
+    await athlete('alice')
+    const mallory = await athlete('mallory')
+    await crew('friends', ['alice'])
+    for (const path of ['/crews/friends', '/crews/friends/feed', '/crews/friends/league'])
+      expect((await call(path, mallory)).status).toBe(403)
+  })
+
+  it('never hands out the invite code of the demo crew', async () => {
+    const t = await athlete('alice')
+    await env.DB.prepare("INSERT INTO crews (id, name, invite_code, created_by, is_demo, created_at) VALUES ('demo', 'Open Market', 'DEMO00', 't', 1, 0)").run()
+    const res = await call('/crews/demo', t)
+    expect(res.status).toBe(200)
+    expect(res.body.inviteCode).toBeNull()
+  })
+
+  it('only shows athlete cards of people you share a crew with', async () => {
+    const t = await athlete('alice')
+    await athlete('stranger')
+    expect((await call('/athletes/stranger', t)).status).toBe(403)
+  })
+
+  it('refuses to join a full crew', async () => {
+    const t = await athlete('late')
+    await crew('big', Array.from({ length: 50 }, (_, i) => `w${i}`), 'BIGBIG')
+    const res = await call('/crews/join', t, { method: 'POST', body: JSON.stringify({ code: 'BIGBIG' }) })
+    expect(res.status).toBe(409)
+  })
+})
+
+describe('hidden amounts', () => {
+  it('keeps dollars out of the feed and league for an athlete who hides them', async () => {
+    const alice = await athlete('alice')
+    const bob = await athlete('bob', { showAmounts: false })
+    await crew('friends', ['alice', 'bob'])
+    await boughtThisWeek('alice')
+    await boughtThisWeek('bob')
+
+    const feed = await call('/crews/friends/feed', alice)
+    const bobPost = feed.body.items.find((i: any) => i.athlete.wallet === 'bob')
+    const alicePost = feed.body.items.find((i: any) => i.athlete.wallet === 'alice')
+    expect(bobPost.volumeUsd).toBeNull()
+    expect(alicePost.volumeUsd).toBe(100)
+
+    const league = await call('/crews/friends/league', alice)
+    const bobRow = league.body.rows.find((r: any) => r.athlete.wallet === 'bob')
+    expect(bobRow.pnlUsd).toBeNull()
+    expect(bobRow.boughtUsd).toBeNull()
+    expect(bobRow.roiPct).toBeCloseTo(100)
+    expect(JSON.stringify(bobRow)).not.toMatch(/"(pnl|bought|realized|unrealized)Usd":\d/)
+
+    // Bob still sees his own numbers.
+    const own = await call('/crews/friends/league', bob)
+    expect(own.body.rows.find((r: any) => r.athlete.wallet === 'bob').pnlUsd).toBeCloseTo(100)
+  })
+})
+
+describe('feed paging', () => {
+  it('does not skip trades that share a timestamp across a page break', async () => {
+    const t = await athlete('alice')
+    await crew('solo', ['alice'])
+    const ts = Date.now() - 60_000
+    for (let i = 0; i < 45; i++)
+      await env.DB.prepare(
+        `INSERT INTO trades (id, wallet, block_ts, tx_hash, side, token_address, quote_address, token_amount, price_usd, volume_usd)
+         VALUES (?, 'alice', ?, 'sig', 'buy', ?, 'So11111111111111111111111111111111111111112', 1, 1, 1)`,
+      )
+        .bind(`t${String(i).padStart(2, '0')}`, ts, TOKEN)
+        .run()
+    await env.DB.prepare('INSERT INTO wallet_sync (wallet, synced_at) VALUES (?, ?)').bind('alice', Date.now()).run()
+
+    const first = await call('/crews/solo/feed', t)
+    const last = first.body.items.at(-1)
+    const second = await call(`/crews/solo/feed?before=${encodeURIComponent(`${last.at}:${last.id}`)}`, t)
+    const ids = new Set([...first.body.items, ...second.body.items].map((i: any) => i.id))
+    expect(first.body.items).toHaveLength(40)
+    expect(ids.size).toBe(45)
+  })
+})
+
+describe('kudos', () => {
+  it('refuses kudos on your own trade', async () => {
+    const t = await athlete('alice')
+    await boughtThisWeek('alice', 'own')
+    const res = await call('/kudos', t, { method: 'POST', body: JSON.stringify({ tradeId: 'own', signature: 'x' }) })
+    expect(res.status).toBe(400)
+  })
+})
