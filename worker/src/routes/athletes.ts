@@ -55,7 +55,8 @@ athletes.get('/:wallet', async (c) => {
   // SOL and stablecoins are what people trade with, not calls. Rank the rest by total PnL
   // (realized plus paper) and keep the five best and three worst.
   const calls = p.token_stats
-    .filter((t) => !QUOTE_TOKENS.has(t.address))
+    // Airdrops and transfers in (nothing bought) are not calls the athlete made.
+    .filter((t) => !QUOTE_TOKENS.has(t.address) && Number(t.total_buy_usd ?? 0) > 0)
     .map((t) => ({ t, total: Number(t.realized_pnl_usd ?? 0) + Number(t.unrealized_pnl_usd ?? 0) }))
     .sort((x, y) => y.total - x.total)
   const picked = calls.length > 8 ? [...calls.slice(0, 5), ...calls.slice(-3)] : calls
