@@ -45,7 +45,7 @@ export function Display({
     <Text
       numberOfLines={numberOfLines}
       selectable={selectable}
-      style={[{ color, fontFamily, fontSize: size, includeFontPadding: false, lineHeight: size * 1.05 }, style]}
+      style={[{ color, fontFamily, fontSize: size, includeFontPadding: false, lineHeight: Math.round(size * 1.12) }, style]}
     >
       {children}
     </Text>
