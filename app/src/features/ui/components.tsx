@@ -127,6 +127,8 @@ export function initialsOf(name: string) {
     .filter(Boolean)
   const last = words[words.length - 1] ?? ''
   if (words.length > 1 && last.length <= 2) return last.toUpperCase()
+  // One word: two letters, so a lone "O" never reads as a zero.
+  if (words.length === 1) return last.slice(0, 2).toUpperCase()
   return words
     .slice(0, 2)
     .map((w) => w[0])
