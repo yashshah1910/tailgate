@@ -392,8 +392,8 @@ describe('scouts', () => {
     ).run()
     expect((await add(alice, 'demo', SCOUT)).status).toBe(403)
     await athlete('Athe3te111111111111111111111111111111111111')
-    // A private athlete gets the same answer as any wallet, and sits in the roster like any scout
-    // that hasn't traded: nickname only, no badge, no .skr name, no trades, a blank card.
+    // A private athlete gets the same answer as any wallet, and looks exactly like a public wallet
+    // that hasn't traded: nickname only, no badge, no .skr name, no trades, CoinGecko's card.
     const PRIVATE = 'Athe3te111111111111111111111111111111111111'
     await env.DB.prepare("UPDATE athletes SET skr_name = 'secret.skr', sgt_mint = 'sgt9', in_seeker_league = 0 WHERE wallet = ?")
       .bind(PRIVATE)
@@ -405,11 +405,19 @@ describe('scouts', () => {
     expect(row.name).not.toBe('secret.skr')
     expect((await add(alice, 'friends', PRIVATE)).status).toBe(409)
     expect((await call('/crews/friends/feed', alice)).body.items.some((t: any) => t.athlete.wallet === PRIVATE)).toBe(false)
-    const table = (await call('/crews/friends/league', alice)).body.rows.find((r: any) => r.athlete.wallet === PRIVATE)
-    expect(table.rank).toBeNull()
+    const PLAIN = 'Pubwa2et11111111111111111111111111111111111'
+    expect((await add(alice, 'friends', PLAIN)).status).toBe(201)
+    const rows = (await call('/crews/friends/league', alice)).body.rows
+    const without = (r: any) => ({ ...r, wallet: 'x', athlete: { ...r.athlete, wallet: 'x', name: 'x' } })
+    const quietRow = rows.find((r: any) => r.athlete.wallet === PRIVATE)
+    expect(quietRow.rank).toBeNull()
+    expect(without(quietRow)).toEqual(without(rows.find((r: any) => r.athlete.wallet === PLAIN)))
     const card = await call(`/athletes/${PRIVATE}`, alice)
+    const plainCard = await call(`/athletes/${PLAIN}`, alice)
     expect(card.status).toBe(200)
-    expect(card.body).toMatchObject({ realizedPnlUsd: null, topTokens: [], holdings: [] })
+    const shape = (b: any) => ({ ...b, wallet: 'x', name: 'x' })
+    expect(shape(card.body)).toEqual(shape(plainCard.body))
+    expect(card.body.name).not.toBe('secret.skr')
     expect((await add(alice, 'friends', 'not a wallet!')).status).toBe(400)
   })
 
@@ -535,7 +543,7 @@ describe('scouts stay outside the crew', () => {
     // Their row goes quiet: still listed (nothing points at them), but no trades and no numbers.
     expect((await call('/crews/friends', alice)).body.members.some((m: any) => m.wallet === SEEKER)).toBe(true)
     expect((await call('/crews/friends/feed', alice)).body.items.some((t: any) => t.athlete.wallet === SEEKER)).toBe(false)
-    expect((await call(`/athletes/${SEEKER}`, alice)).body.realizedPnlUsd).toBeNull()
+    expect((await call(`/athletes/${SEEKER}`, alice)).body).toMatchObject({ verified: false, scoutable: false })
   })
 
   it('turns a scout who joins with the code into a full crewmate', async () => {
@@ -682,6 +690,52 @@ describe('pushes about a scout', () => {
     await env.DB.prepare('UPDATE push_tokens SET scout_pushed_at = 0').run()
     await notifyCrewmates(env, SEEKER, [{ ...trade, id: 't3', volumeUsd: 300 }])
     expect(fetchSpy.mock.calls.filter(([u]) => String(u).includes('exp.host'))).toHaveLength(0)
+  })
+
+  it("opens a friend's push in the crew you share as friends, not one where they're your scout", async () => {
+    const { notifyCrewmates } = await import('../src/push')
+    await athlete('alice')
+    await athlete('bob')
+    await crew('aaa', ['alice'])
+    await env.DB.prepare(
+      "INSERT INTO crew_members (crew_id, wallet, label, joined_at, scouted_by) VALUES ('aaa', 'bob', 'Whale', 0, 'alice')",
+    ).run()
+    await crew('zzz', ['alice', 'bob'])
+    await env.DB.prepare("INSERT INTO push_tokens (token, wallet, updated_at) VALUES ('ExpoA', 'alice', 0)").run()
+    const fetchSpy = vi.mocked(fetch)
+    fetchSpy.mockClear()
+    await notifyCrewmates(env, 'bob', [
+      {
+        id: 't1',
+        wallet: 'bob',
+        txHash: 'h',
+        tokenAddress: TOKEN,
+        quoteAddress: 'q',
+        tokenAmount: 10,
+        priceUsd: 1,
+        poolDex: null,
+        isAnomalous: false,
+        blockTs: Date.now(),
+        side: 'buy',
+        volumeUsd: 20,
+      },
+    ])
+    const sent = fetchSpy.mock.calls.filter(([u]) => String(u).includes('exp.host'))
+    expect(sent).toHaveLength(1)
+    const push = JSON.parse(String((sent[0]![1] as RequestInit).body))[0]
+    expect(push.data.crewId).toBe('zzz')
+    expect(push.title).not.toContain('Whale')
+  })
+
+  it("drops a crew's scouts when its last member leaves", async () => {
+    const alice = await athlete('alice')
+    await crew('mine', ['alice'])
+    await env.DB.prepare(
+      "INSERT INTO crew_members (crew_id, wallet, label, joined_at, scouted_by) VALUES ('mine', 'w1', 'Whale', 0, 'alice')",
+    ).run()
+    await call('/crews/mine/leave', alice, { method: 'POST' })
+    const left = await env.DB.prepare("SELECT COUNT(*) AS n FROM crew_members WHERE crew_id = 'mine'").first<{ n: number }>()
+    expect(left!.n).toBe(0)
   })
 
   it('claim the slot before sending, so racing syncs make one push, and open the big buy it names', async () => {

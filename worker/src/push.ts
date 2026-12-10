@@ -2,6 +2,7 @@ import { liveRow } from './live-rows'
 import type { Env } from './env'
 import { syncWallet } from './sync'
 import type { Trade } from './trades'
+import { SUGGESTED_FOR_MS } from './scout-ideas'
 
 const EXPO_PUSH_URL = 'https://exp.host/--/api/v2/push/send'
 const NOTIFY_WINDOW_MS = 30 * 60_000
@@ -58,7 +59,11 @@ export async function notifyCrewmates(env: Env, wallet: string, trades: Trade[])
   // nickname) decides how they're named and whether dollars show.
   const recipients = (
     await env.DB.prepare(
-      `SELECT p.token, p.scout_pushed_at, MIN(m2.crew_id) AS crew_id, MAX(m1.label) AS label,
+      `SELECT p.token, p.scout_pushed_at,
+         -- A crewmate's trade opens in a crew you share as crewmates, under their own name there.
+         COALESCE(MIN(CASE WHEN m1.scouted_by IS NULL THEN m2.crew_id END), MIN(m2.crew_id)) AS crew_id,
+         CASE WHEN MIN(m1.scouted_by IS NOT NULL) = 0 THEN MAX(CASE WHEN m1.scouted_by IS NULL THEN m1.label END)
+           ELSE MAX(m1.label) END AS label,
          MIN(m1.scouted_by IS NOT NULL) AS as_scout FROM crew_members m1
        JOIN crew_members m2 ON m2.crew_id = m1.crew_id AND m2.wallet != m1.wallet AND m2.scouted_by IS NULL
        JOIN push_tokens p ON p.wallet = m2.wallet
@@ -136,18 +141,33 @@ export async function notifyCrewmates(env: Env, wallet: string, trades: Trade[])
 }
 
 /** Every 5 minutes: refresh crew members and verified athletes, then push new trades. */
+const WATCHED_HEAD_START_MS = 15 * 60_000
+
 export async function runScheduledSync(env: Env) {
   const now = Date.now()
   await env.DB.batch([
     env.DB.prepare('DELETE FROM siws_nonces WHERE expires_at < ?').bind(now),
     env.DB.prepare('DELETE FROM sessions WHERE expires_at < ?').bind(now),
+    env.DB.prepare('DELETE FROM suggested_wallets WHERE seen_at < ?').bind(now - SUGGESTED_FOR_MS),
   ])
+  // The stalest wallets first, but a wallet someone gets pushes about counts as stale 15 minutes
+  // sooner than one nobody's phone is waiting on: a pile of scouts can't slow a friend's push.
+  // A scout row counts only while its crew still has a real member.
   const wallets = (
     await env.DB.prepare(
-      `SELECT wallet FROM (SELECT m.wallet FROM crew_members m WHERE ${liveRow('m')}
-         UNION SELECT wallet FROM athletes WHERE sgt_mint IS NOT NULL) w
-       LEFT JOIN wallet_sync s USING (wallet) ORDER BY COALESCE(s.synced_at, 0) LIMIT 60`,
-    ).all<{ wallet: string }>()
+      `SELECT w.wallet FROM (
+         SELECT m.wallet, EXISTS (SELECT 1 FROM crew_members m2 JOIN push_tokens p ON p.wallet = m2.wallet
+           WHERE m2.crew_id = m.crew_id AND m2.scouted_by IS NULL AND m2.wallet != m.wallet) AS watched
+         FROM crew_members m
+         WHERE ${liveRow('m')} AND (m.scouted_by IS NULL
+           OR EXISTS (SELECT 1 FROM crew_members r WHERE r.crew_id = m.crew_id AND r.scouted_by IS NULL))
+         UNION ALL SELECT wallet, 0 FROM athletes WHERE sgt_mint IS NOT NULL) w
+       LEFT JOIN wallet_sync s ON s.wallet = w.wallet
+       GROUP BY w.wallet
+       ORDER BY COALESCE(MAX(s.synced_at), 0) - MAX(w.watched) * ? LIMIT 60`,
+    )
+      .bind(WATCHED_HEAD_START_MS)
+      .all<{ wallet: string }>()
   ).results.map((r) => r.wallet)
 
   let newTrades = 0

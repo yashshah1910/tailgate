@@ -50,6 +50,8 @@ athletes.get('/:wallet', async (c) => {
   const wallet = c.req.param('wallet')
   let percentagesOnly = false
   let scoutable = false
+  /** The crew's nickname, for a quiet scout row (a private athlete; see liveRow). */
+  let quietAs: string | null | undefined
   if (wallet !== c.var.wallet) {
     // Crewmates: both in the same crew as real members (a scout row is watching, not joining), or
     // anyone in the public demo crew.
@@ -81,24 +83,13 @@ athletes.get('/:wallet', async (c) => {
           : false
       if (!scouted && !seeker && !idea)
         throw new HTTPException(403, { message: 'You can only see athletes in your crews, and traders suggested today.' })
-      // A public wallet you scout is public on chain anyway; a Tailgate athlete is percentages only.
-      percentagesOnly = !!isAthlete
+      // A quiet scout (a private athlete; see liveRow) gets exactly the card any public wallet gets:
+      // CoinGecko's numbers under the crew's nickname, nothing from Tailgate. Anything different
+      // (blank numbers, percentages) would itself say that the wallet uses Tailgate.
+      if (scouted && isAthlete && !seeker) quietAs = (scouted as { label: string | null }).label
+      // A public wallet you scout is public on chain anyway; a Seeker on the board is percentages only.
+      percentagesOnly = !!isAthlete && quietAs === undefined
       scoutable = !scouted && (!!seeker || idea)
-      // A quiet scout (a private athlete; see liveRow) gets the card of a wallet with nothing to
-      // show: its nickname and no numbers, the same as a scout that has never traded.
-      if (scouted && isAthlete && !seeker)
-        return c.json({
-          wallet,
-          name: (scouted as { label: string | null }).label,
-          verified: false,
-          scoutable: false,
-          realizedPnlUsd: null,
-          unrealizedPnlUsd: null,
-          tokensTraded: 0,
-          topTokens: [],
-          holdingsUsd: null,
-          holdings: [],
-        })
     }
   }
   const athlete = await c.env.DB.prepare(
@@ -110,7 +101,7 @@ athletes.get('/:wallet', async (c) => {
     .bind(wallet, c.var.wallet, wallet)
     .first<{ sgt_mint: string | null; skr_name: string | null; show_amounts: number | null; label: string | null }>()
 
-  const hideAmounts = percentagesOnly || (athlete?.show_amounts === 0 && wallet !== c.var.wallet)
+  const hideAmounts = percentagesOnly || (quietAs === undefined && athlete?.show_amounts === 0 && wallet !== c.var.wallet)
   const cg = new CoinGecko(c.env)
   const [pnl, balances] = await Promise.all([cg.walletPnl(wallet), cg.walletBalances(wallet)])
   const p = pnl.data.attributes
@@ -136,8 +127,8 @@ athletes.get('/:wallet', async (c) => {
 
   return c.json({
     wallet,
-    name: athlete?.skr_name ?? athlete?.label ?? null,
-    verified: athlete?.sgt_mint != null,
+    name: quietAs !== undefined ? quietAs : (athlete?.skr_name ?? athlete?.label ?? null),
+    verified: quietAs === undefined && athlete?.sgt_mint != null,
     // A Seeker on the public board you don't share a crew with: you can follow them as a scout.
     scoutable,
     realizedPnlUsd: usd(p.total_realized_pnl_usd),

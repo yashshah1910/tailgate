@@ -77,6 +77,8 @@ function memberView(m: MemberRow, viewer?: string) {
  */
 function amountsHidden(m: MemberRow, viewer: string) {
   if (m.wallet === viewer) return false
+  // A quiet row looks like any public wallet's (see liveRow): hiding would single it out.
+  if (m.live !== 1) return false
   return m.show_amounts === 0 || (m.scouted_by != null && m.is_athlete === 1)
 }
 
@@ -209,7 +211,15 @@ crews.post('/join', async (c) => {
 })
 
 crews.post('/:id/leave', async (c) => {
-  await c.env.DB.prepare('DELETE FROM crew_members WHERE crew_id = ? AND wallet = ?').bind(c.req.param('id'), c.var.wallet).run()
+  const id = c.req.param('id')
+  await c.env.DB.batch([
+    c.env.DB.prepare('DELETE FROM crew_members WHERE crew_id = ? AND wallet = ?').bind(id, c.var.wallet),
+    // Scouts are watched for the crew's members: with none left, nobody is watching.
+    c.env.DB.prepare(
+      `DELETE FROM crew_members WHERE crew_id = ? AND scouted_by IS NOT NULL
+         AND NOT EXISTS (SELECT 1 FROM crew_members WHERE crew_id = ? AND scouted_by IS NULL)`,
+    ).bind(id, id),
+  ])
   return c.json({ ok: true })
 })
 
