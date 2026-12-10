@@ -170,3 +170,17 @@ describe('kudos', () => {
     expect(res.status).toBe(400)
   })
 })
+
+describe('seeker league', () => {
+  it('marks only the viewer as "you" even when the table comes from cache', async () => {
+    const sam = await athlete('sam')
+    const sue = await athlete('sue')
+    await env.DB.prepare("UPDATE athletes SET sgt_mint = 'sgt-' || wallet WHERE wallet IN ('sam', 'sue')").run()
+    await boughtThisWeek('sam')
+    await boughtThisWeek('sue')
+    const forSam = await call('/league/seekers', sam)
+    const forSue = await call('/league/seekers', sue)
+    expect(forSam.body.rows.filter((r: any) => r.isYou).map((r: any) => r.wallet)).toEqual(['sam'])
+    expect(forSue.body.rows.filter((r: any) => r.isYou).map((r: any) => r.wallet)).toEqual(['sue'])
+  })
+})

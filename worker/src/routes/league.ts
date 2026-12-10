@@ -3,9 +3,14 @@ import { CoinGecko } from '../coingecko'
 import { rankScores, scoreWeek, weekRange } from '../scoring'
 import { requireSession, type AppEnv } from '../session'
 import { rowToTrade, type TradeRow } from '../sync'
+import { TtlCache } from '../ttl-cache'
 
 export const league = new Hono<AppEnv>()
 league.use('*', requireSession)
+
+/** Both tables are the same for everyone, so each isolate computes them at most once a minute. */
+const tables = new TtlCache<Promise<unknown>>(8)
+const TABLE_TTL_MS = 60_000
 
 /**
  * The Seeker League: verified athletes only, one per Seeker Genesis Token.
@@ -13,20 +18,25 @@ league.use('*', requireSession)
  */
 league.get('/seekers', async (c) => {
   const range = weekRange(Date.now())
+  const table = await tables.wrap(`seekers:${range.start}`, TABLE_TTL_MS, () => seekerTable(c.env, range))
+  return c.json({ ...table, rows: table.rows.map((r) => ({ ...r, isYou: r.wallet === c.var.wallet })) })
+})
+
+async function seekerTable(env: AppEnv['Bindings'], range: { start: number; end: number }) {
   const athletes = (
-    await c.env.DB.prepare('SELECT wallet, skr_name FROM athletes WHERE sgt_mint IS NOT NULL').all<{ wallet: string; skr_name: string | null }>()
+    await env.DB.prepare('SELECT wallet, skr_name FROM athletes WHERE sgt_mint IS NOT NULL').all<{ wallet: string; skr_name: string | null }>()
   ).results
   const trades = (
-    await c.env.DB.prepare(
+    await env.DB.prepare(
       'SELECT t.* FROM trades t JOIN athletes a ON a.wallet = t.wallet AND a.sgt_mint IS NOT NULL WHERE t.block_ts >= ? AND t.block_ts < ?',
     )
       .bind(range.start, range.end)
       .all<TradeRow>()
   ).results.map(rowToTrade)
-  const prices = trades.length ? await new CoinGecko(c.env).tokenPrices(trades.map((t) => t.tokenAddress)) : {}
+  const prices = trades.length ? await new CoinGecko(env).tokenPrices(trades.map((t) => t.tokenAddress)) : {}
   const names = new Map(athletes.map((a) => [a.wallet, a.skr_name]))
   const scores = rankScores(athletes.map((a) => scoreWeek(a.wallet, trades, prices, range))).filter((s) => s.ranked)
-  return c.json({
+  return {
     weekStart: range.start,
     weekEnd: range.end,
     athletes: athletes.length,
@@ -34,20 +44,21 @@ league.get('/seekers', async (c) => {
       rank: i + 1,
       wallet: s.wallet,
       name: names.get(s.wallet) ?? null,
-      isYou: s.wallet === c.var.wallet,
       roiPct: s.roiPct,
       winRate: s.winRate,
       trades: s.trades,
       bestTokenAddress: s.best?.tokenAddress ?? null,
     })),
-  })
-})
+  }
+}
 
 /** Seeker Pulse: what verified Seeker owners bought and sold in the last 24 hours. */
-league.get('/pulse', async (c) => {
+league.get('/pulse', async (c) => c.json(await tables.wrap('pulse', TABLE_TTL_MS, () => pulse(c.env))))
+
+async function pulse(env: AppEnv['Bindings']) {
   const since = Date.now() - 24 * 3600 * 1000
   const rows = (
-    await c.env.DB.prepare(
+    await env.DB.prepare(
       `SELECT t.token_address, k.symbol, k.name, k.image_url,
          COUNT(DISTINCT CASE WHEN t.side = 'buy' THEN t.wallet END) AS buyers,
          COUNT(DISTINCT CASE WHEN t.side = 'sell' THEN t.wallet END) AS sellers
@@ -62,8 +73,8 @@ league.get('/pulse', async (c) => {
       .bind(since)
       .all<{ token_address: string; symbol: string | null; name: string | null; image_url: string | null; buyers: number; sellers: number }>()
   ).results
-  const prices = rows.length ? await new CoinGecko(c.env).tokenPrices(rows.map((r) => r.token_address)) : {}
-  return c.json({
+  const prices = rows.length ? await new CoinGecko(env).tokenPrices(rows.map((r) => r.token_address)) : {}
+  return {
     since,
     tokens: rows.map((r) => ({
       address: r.token_address,
@@ -74,5 +85,5 @@ league.get('/pulse', async (c) => {
       sellers: r.sellers,
       priceUsd: prices[r.token_address] ?? null,
     })),
-  })
-})
+  }
+}
