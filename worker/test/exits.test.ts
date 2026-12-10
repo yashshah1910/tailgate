@@ -1,0 +1,71 @@
+import { describe, expect, it } from 'vitest'
+
+import { exitAvgPriceSql, exitFromLedger, exitSellSql, exitsOf } from '../src/exits'
+import { createTestD1 } from './helpers/d1'
+
+const W = 'Wallet111111111111111111111111111111111111'
+const T = 'TokMint1111111111111111111111111111111111'
+
+/** A small deterministic generator, so a failure reproduces. */
+function rng(seed: number) {
+  return () => {
+    seed = (seed * 1103515245 + 12345) & 0x7fffffff
+    return seed / 0x7fffffff
+  }
+}
+
+describe('exitsOf', () => {
+  it('finds the same exit as the SQL rule, on random histories with ties and trims', async () => {
+    let found = 0
+    for (let seed = 1; seed <= 30; seed++) {
+      const db = createTestD1()
+      const r = rng(seed)
+      const n = 4 + Math.floor(r() * 14)
+      for (let i = 0; i < n; i++) {
+        // Few distinct times, so same-time trades (ordered by id) are common.
+        const ts = 1_000 + Math.floor(r() * 6) * 1_000
+        const side = r() < 0.5 ? 'buy' : 'sell'
+        await db
+          .prepare(
+            `INSERT INTO trades (id, wallet, block_ts, tx_hash, side, token_address, quote_address, token_amount, price_usd, volume_usd)
+             VALUES (?, ?, ?, ?, ?, ?, 'So11111111111111111111111111111111111111112', ?, ?, ?)`,
+          )
+          .bind(`t${String(i).padStart(2, '0')}`, W, ts, `tx${seed}-${i}`, side, T, 1 + Math.floor(r() * 9), 1, 1 + r() * 4)
+          .run()
+      }
+      const sql = (
+        await db
+          .prepare(
+            `SELECT t.id, t.wallet, t.token_address, t.block_ts,
+               ${exitSellSql('t', `s.id || '|' || s.block_ts || '|' || COALESCE(${exitAvgPriceSql('t')}, 0)`)} AS sold
+             FROM trades t WHERE t.side = 'buy'`,
+          )
+          .all<{ id: string; wallet: string; token_address: string; block_ts: number; sold: string | null }>()
+      ).results
+      const code = await exitsOf(db, sql)
+      for (const b of sql) {
+        const want = b.sold ? b.sold.split('|') : null
+        const got = code.get(b.id)
+        expect(got ? [got.id, got.at] : null, `seed ${seed}, buy ${b.id}`).toEqual(want ? [want[0], Number(want[1])] : null)
+        if (got && want) expect(got.avgPriceUsd).toBeCloseTo(Number(want[2]), 9)
+        if (got) found++
+      }
+    }
+    // The histories do reach exits, so the match isn't only on nulls.
+    expect(found).toBeGreaterThan(10)
+  })
+
+  it("doesn't count a trim of an older bag as getting out of a new buy", () => {
+    const ledger = [
+      { block_ts: 1, id: 'a', side: 'buy', token_amount: 100, volume_usd: 100 },
+      { block_ts: 2, id: 'b', side: 'buy', token_amount: 10, volume_usd: 10 },
+      { block_ts: 3, id: 'c', side: 'sell', token_amount: 20, volume_usd: 30 },
+    ]
+    expect(exitFromLedger(ledger, 2)).toBeNull()
+    expect(exitFromLedger([...ledger, { block_ts: 4, id: 'd', side: 'sell', token_amount: 40, volume_usd: 40 }], 2)).toEqual({
+      at: 4,
+      avgPriceUsd: 70 / 60,
+      id: 'd',
+    })
+  })
+})

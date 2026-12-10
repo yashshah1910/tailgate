@@ -58,13 +58,102 @@ export const CLOSES_SQL = `(t.side = 'sell' AND EXISTS (SELECT 1 FROM tails b JO
 
 /** When the trader was out of a crew member's buy (by the rule above), or null; null for anything else. */
 export async function crewTradeSoldAt(db: D1Database, crewId: string, tradeId: string, mint: string) {
-  const row = await db
+  const buy = await db
     .prepare(
-      `SELECT ${exitSellSql('t', 's.block_ts')} AS sold FROM trades t
+      `SELECT t.id, t.wallet, t.token_address, t.block_ts FROM trades t
        JOIN crew_members m ON m.wallet = t.wallet AND m.crew_id = ? AND ${liveRow('m')}
        WHERE t.id = ? AND t.token_address = ? AND t.side = 'buy'`,
     )
     .bind(crewId, tradeId, mint)
-    .first<{ sold: number | null }>()
-  return row?.sold ?? null
+    .first<BuyRef>()
+  if (!buy) return null
+  return (await exitsOf(db, [buy])).get(buy.id)?.at ?? null
+}
+
+export interface BuyRef {
+  id: string
+  wallet: string
+  token_address: string
+  block_ts: number
+}
+
+export interface LedgerRow {
+  id: string
+  side: string
+  block_ts: number
+  token_amount: number | null
+  volume_usd: number | null
+}
+
+export interface Exit {
+  /** The sell that took them out. */
+  id: string
+  at: number
+  /** What they sold at on the way out, every sell since the buy up to this one; 0 when unknown. */
+  avgPriceUsd: number
+}
+
+/**
+ * The exit rule of halfSoldSql, worked over one trader's trades of one token in (time, id) order.
+ * The SQL form re-sums the history for every sell, which reads rows by the square of a busy
+ * trader's history; this reads it once.
+ */
+export function exitFromLedger(ledger: LedgerRow[], from: number): Exit | null {
+  let held = 0
+  let sold = 0
+  let soldUsd = 0
+  let bought = 0
+  let anySold = false
+  for (const x of ledger) {
+    const amt = x.token_amount ?? 0
+    if (x.block_ts < from) {
+      held += x.side === 'buy' ? amt : -amt
+      continue
+    }
+    if (x.side === 'buy') {
+      bought += amt
+      continue
+    }
+    if (x.side !== 'sell' || x.block_ts <= from) continue
+    sold += amt
+    soldUsd += x.volume_usd ?? 0
+    if (x.token_amount != null) anySold = true
+    if (anySold && sold >= EXIT_SHARE * (Math.max(0, held) + bought))
+      return { at: x.block_ts, avgPriceUsd: sold > 0 ? soldUsd / sold : 0, id: x.id }
+  }
+  return null
+}
+
+/** Pairs per ledger query: two bound values each, inside D1's 100. */
+const PAIRS_PER_QUERY = 40
+
+/** Each buy's exit by the rule above, keyed by buy id; buys still held are absent. */
+export async function exitsOf(db: D1Database, buys: BuyRef[]) {
+  const out = new Map<string, Exit>()
+  const pairs = [...new Map(buys.map((b) => [`${b.wallet}|${b.token_address}`, b])).values()]
+  const ledgers = new Map<string, LedgerRow[]>()
+  for (let i = 0; i < pairs.length; i += PAIRS_PER_QUERY) {
+    const chunk = pairs.slice(i, i + PAIRS_PER_QUERY)
+    const rows = (
+      await db
+        .prepare(
+          `SELECT id, wallet, token_address, side, block_ts, token_amount, volume_usd FROM trades
+           WHERE ${chunk.map(() => '(wallet = ? AND token_address = ?)').join(' OR ')}
+           ORDER BY block_ts, id`,
+        )
+        .bind(...chunk.flatMap((b) => [b.wallet, b.token_address]))
+        .all<LedgerRow & { wallet: string; token_address: string }>()
+    ).results
+    for (const r of rows) {
+      const key = `${r.wallet}|${r.token_address}`
+      const list = ledgers.get(key)
+      if (list) list.push(r)
+      else ledgers.set(key, [r])
+    }
+  }
+  for (const b of buys) {
+    const exit = exitFromLedger(ledgers.get(`${b.wallet}|${b.token_address}`) ?? [], b.block_ts)
+    if (exit) out.set(b.id, exit)
+  }
+  return out
 }

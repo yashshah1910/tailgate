@@ -13,7 +13,7 @@ import { requireSession, type AppEnv } from '../session'
 import { rowToTrade, syncWallet, type TradeRow } from '../sync'
 import { changeSinceTrade } from '../trades'
 import { TtlCache } from '../ttl-cache'
-import { exitAvgPriceSql, exitSellSql } from '../exits'
+import { exitsOf } from '../exits'
 
 export const crews = new Hono<AppEnv>()
 crews.use('*', requireSession)
@@ -374,9 +374,7 @@ crews.get('/:id/feed', async (c) => {
          EXISTS (SELECT 1 FROM kudos WHERE trade_id = t.id AND from_wallet = ? AND counted = 1) AS you_gave,
          (SELECT COUNT(*) FROM tails WHERE trade_id = t.id) AS tails,
          EXISTS (SELECT 1 FROM tails WHERE trade_id = t.id AND wallet = ?) AS you_tailed,
-         (SELECT note FROM trade_notes WHERE trade_id = t.id AND wallet = t.wallet) AS note,
-         -- A buy they've since sold: copying it now is buying what they've left.
-         CASE WHEN t.side = 'buy' THEN ${exitSellSql('t', `s.block_ts || ':' || COALESCE(${exitAvgPriceSql('t')}, 0)`)} END AS sold
+         (SELECT note FROM trade_notes WHERE trade_id = t.id AND wallet = t.wallet) AS note
        FROM trades t LEFT JOIN tokens k ON k.address = t.token_address
        WHERE t.wallet IN (${wallets.map(() => '?').join(',')})
          AND (t.block_ts < ? OR (t.block_ts = ? AND ? != '' AND t.id < ?))
@@ -393,10 +391,14 @@ crews.get('/:id/feed', async (c) => {
           tails: number
           you_tailed: number
           note: string | null
-          sold: string | null
         }
       >()
   ).results
+  // A buy they've since sold: copying it now is buying what they've left.
+  const exits = await exitsOf(
+    c.env.DB,
+    rows.filter((r) => r.side === 'buy'),
+  )
 
   // Current prices only add the "since they bought" move; the feed still shows if CoinGecko is down.
   const prices: Record<string, number> = rows.length
@@ -407,6 +409,7 @@ crews.get('/:id/feed', async (c) => {
     items: rows.map((r) => {
       const m = byWallet.get(r.wallet)!
       const hideAmounts = amountsHidden(m, c.var.wallet)
+      const exit = exits.get(r.id)
       return {
         id: r.id,
         athlete: memberView(m),
@@ -426,13 +429,12 @@ crews.get('/:id/feed', async (c) => {
         youGaveKudos: r.you_gave === 1,
         tails: r.tails,
         youTailed: r.you_tailed === 1,
-        /** For a buy: when they first sold that token afterwards, if they have. */
-        soldAt: r.sold ? Number(r.sold.split(':')[0]) : null,
+        /** For a buy: when they got out of it (half sold), if they have. */
+        soldAt: exit?.at ?? null,
         /** The average price they sold at on the way out, so a grouped run can score its own round trip. */
-        soldPriceUsd: r.sold && Number(r.sold.split(':')[1]) > 0 ? Number(r.sold.split(':')[1]) : null,
+        soldPriceUsd: exit && exit.avgPriceUsd > 0 ? exit.avgPriceUsd : null,
         /** Their round trip on a buy they've got out of: their sell price against their buy. */
-        soldPct:
-          r.sold && r.price_usd > 0 && Number(r.sold.split(':')[1]) > 0 ? (Number(r.sold.split(':')[1]) / r.price_usd - 1) * 100 : null,
+        soldPct: exit && r.price_usd > 0 && exit.avgPriceUsd > 0 ? (exit.avgPriceUsd / r.price_usd - 1) * 100 : null,
         // Why notes are for the crews you trade with: never shown to strangers scouting an athlete.
         note: m.scouted_by != null && m.is_athlete === 1 ? null : r.note,
       }

@@ -5,7 +5,7 @@ import { requireSession, type AppEnv } from '../session'
 import { CoinGecko } from '../coingecko'
 import { leaderNameSql, visibleSql } from '../leader-name'
 import { liveRow } from '../live-rows'
-import { CLOSES_SQL, exitAvgPriceSql, exitSellSql } from '../exits'
+import { CLOSES_SQL, exitsOf } from '../exits'
 import { YOU_SOLD_BY_TAIL_SQL, yourExitSql } from '../push'
 import { syncMembers } from './crews'
 import { CHASE_PCT, checkTailTx, type TailTx } from '../tails'
@@ -81,11 +81,8 @@ tails.post('/', async (c) => {
   // A buy the trader had already got out of (half sold, the feed's rule) before your swap isn't a
   // tail of their move: the app opens it as a plain buy, and the server holds the same line.
   if (trade.side === 'buy') {
-    const out = await c.env.DB.prepare(`SELECT ${exitSellSql('t', 's.block_ts')} AS at FROM trades t WHERE t.id = ?`)
-      .bind(body.tradeId)
-      .first<{ at: number | null }>()
-    if (out?.at != null && out.at <= Number(tx!.blockTime) * 1000)
-      throw new HTTPException(400, { message: "They'd already sold most of it." })
+    const out = (await exitsOf(c.env.DB, [{ ...trade, id: body.tradeId }])).get(body.tradeId)
+    if (out != null && out.at <= Number(tx!.blockTime) * 1000) throw new HTTPException(400, { message: "They'd already sold most of it." })
   }
 
   const inserted = await c.env.DB.prepare(
@@ -125,8 +122,8 @@ tails.get('/mine', async (c) => {
             AND m.token_address = t.token_address LIMIT 1) AS your_price,
          ${leaderNameSql('t.wallet', 'tl.wallet')} AS leader_name,
          -- When they sold what you tailed them buying, if you can still see them.
-         CASE WHEN t.side = 'buy' AND ${visibleSql('t.wallet', 'tl.wallet')} THEN
-           ${exitSellSql('t', `s.id || ':' || s.block_ts || ':' || COALESCE(${exitAvgPriceSql('t')}, 0)`)} END AS leader_sell,
+         CASE WHEN t.side = 'buy' AND ${visibleSql('t.wallet', 'tl.wallet')} THEN 1 ELSE 0 END AS sees_exit,
+         t.block_ts AS their_at,
          -- Your own exit from a buy you tailed (a sale before you tailed doesn't count).
          CASE WHEN t.side = 'buy' THEN ${yourExitSql('price_usd')} END AS your_exit,
          CASE WHEN t.side = 'buy' THEN ${yourExitSql('block_ts')} END AS your_exit_at,
@@ -149,14 +146,26 @@ tails.get('/mine', async (c) => {
           image_url: string | null
           your_price: number | null
           leader_name: string | null
-          leader_sell: string | null
+          sees_exit: number
+          their_at: number
           your_exit: number | null
           your_exit_at: number | null
           sold_by_tail: number
           closes: number
         }>()
     ).results
-  let rows = await load()
+  // When they sold what you tailed them buying, if you can still see them: worked out in code (exitsOf).
+  const withExits = async () => {
+    const rows = await load()
+    const exits = await exitsOf(
+      c.env.DB,
+      rows
+        .filter((r) => r.side === 'buy' && r.sees_exit === 1)
+        .map((r) => ({ block_ts: r.their_at, id: r.trade_id, token_address: r.token_address, wallet: r.leader })),
+    )
+    return rows.map((r) => ({ ...r, leader_sell: exits.get(r.trade_id) ?? null }))
+  }
+  let rows = await withExits()
   // Your price comes from your own swap, synced like any wallet's. Someone who only tails the demo
   // crew isn't synced by anything else, so a tail from the last day still waiting on it after a
   // couple of minutes pulls your trades now: briefly, then in the background, announcing them like
@@ -165,8 +174,8 @@ tails.get('/mine', async (c) => {
   // Likewise just after a trader you tailed sold and you haven't: you may have sold too, not yet synced.
   const pending = (r: (typeof rows)[number]) =>
     (r.your_price == null && age(r) > 2 * 60_000 && age(r) < 24 * 3600_000) ||
-    (r.leader_sell != null && r.your_exit_at == null && Date.now() - sellOf(r.leader_sell).at < 30 * 60_000)
-  if (rows.some(pending) && (await syncMembers(c, [me]))) rows = await load()
+    (r.leader_sell != null && r.your_exit_at == null && Date.now() - r.leader_sell.at < 30 * 60_000)
+  if (rows.some(pending) && (await syncMembers(c, [me]))) rows = await withExits()
   const prices: Record<string, number> = rows.length
     ? await new CoinGecko(c.env).tokenPrices(rows.map((r) => r.token_address)).catch(() => ({}))
     : {}
@@ -175,7 +184,7 @@ tails.get('/mine', async (c) => {
     .map((r) => {
       const now = prices[r.token_address]
       const entry = r.your_price ?? r.their_price
-      const leaderSell = r.leader_sell ? sellOf(r.leader_sell) : null
+      const leaderSell = r.leader_sell ? { at: r.leader_sell.at, id: r.leader_sell.id, price: r.leader_sell.avgPriceUsd } : null
       // A round trip is scored at its exit, not today's price: yours at your sale, theirs at theirs.
       const pct = (from: number, to: number | null | undefined) => (to != null && to > 0 && from > 0 ? (to / from - 1) * 100 : null)
       const move = (from: number) => pct(from, now)
@@ -221,14 +230,6 @@ tails.get('/mine', async (c) => {
     .sort((a, b) => b.tails - a.tails || (b.averagePct ?? -Infinity) - (a.averagePct ?? -Infinity))
   return c.json({ items, leaders, summary: { ...tally(items), tails: [...counts.values()].reduce((x, y) => x + y, 0) } })
 })
-
-/** "id:time:price" from the leader's first sell (ids may hold ':' themselves, so read from the end). */
-function sellOf(s: string) {
-  const parts = s.split(':')
-  const price = Number(parts.pop())
-  const at = Number(parts.pop())
-  return { id: parts.join(':'), at, price }
-}
 
 function tally(items: { resultPct: number | null }[]) {
   const scored = items.filter((i) => i.resultPct != null).map((i) => i.resultPct!)

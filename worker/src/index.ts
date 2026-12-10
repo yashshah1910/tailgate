@@ -38,7 +38,7 @@ app.onError((err, c) => {
     return c.json({ error: 'Market data is unavailable right now.' }, 502)
   }
   console.error(err)
-  return c.json({ error: 'Something went wrong.' }, 500)
+  return c.json({ error: "Tailgate's server couldn't answer just now. Try again in a minute." }, 500)
 })
 
 export default {
