@@ -51,9 +51,21 @@ function memberView(m: MemberRow) {
   }
 }
 
-/** Refresh members whose trades are older than 2 minutes. Failures leave the cached feed in place. */
-async function syncMembers(env: AppEnv['Bindings'], wallets: string[]) {
-  await Promise.allSettled(wallets.map((w) => syncWallet(env, w)))
+/** Feed and league queries bind every member's wallet; D1 allows 100 parameters per query. */
+export const MAX_CREW_MEMBERS = 50
+
+/** How long a request waits for fresh trades before answering from what D1 already has. */
+const SYNC_BUDGET_MS = 1500
+
+/**
+ * Refresh members whose trades are older than 2 minutes. The sync keeps running after the
+ * response (waitUntil), so a slow CoinGecko call costs at most SYNC_BUDGET_MS of latency.
+ * Failures leave the cached feed in place.
+ */
+async function syncMembers(c: { env: AppEnv['Bindings']; executionCtx: { waitUntil(p: Promise<unknown>): void } }, wallets: string[]) {
+  const work = Promise.allSettled(wallets.map((w) => syncWallet(c.env, w)))
+  c.executionCtx.waitUntil(work)
+  await Promise.race([work, new Promise((resolve) => setTimeout(resolve, SYNC_BUDGET_MS))])
 }
 
 crews.get('/', async (c) => {
@@ -89,6 +101,11 @@ crews.post('/join', async (c) => {
     .bind((code ?? '').trim().toUpperCase())
     .first<{ id: string; name: string }>()
   if (!crew) throw new HTTPException(404, { message: 'No crew with that invite code.' })
+  const size = await c.env.DB.prepare('SELECT COUNT(*) AS n, MAX(wallet = ?) AS joined FROM crew_members WHERE crew_id = ?')
+    .bind(c.var.wallet, crew.id)
+    .first<{ n: number; joined: number | null }>()
+  if (!size?.joined && (size?.n ?? 0) >= MAX_CREW_MEMBERS)
+    throw new HTTPException(409, { message: `This crew is full (${MAX_CREW_MEMBERS} athletes).` })
   await c.env.DB.prepare('INSERT OR IGNORE INTO crew_members (crew_id, wallet, joined_at) VALUES (?, ?, ?)')
     .bind(crew.id, c.var.wallet, Date.now())
     .run()
@@ -114,9 +131,12 @@ crews.get('/:id', async (c) => {
 /** The crew feed: every member's trades as CoinGecko reports them, newest first. */
 crews.get('/:id/feed', async (c) => {
   const { members } = await loadCrew(c, c.req.param('id'), c.var.wallet)
-  await syncMembers(c.env, members.map((m) => m.wallet))
+  await syncMembers(c, members.map((m) => m.wallet))
 
-  const before = Number(c.req.query('before') ?? Date.now() + 1)
+  // Cursor "time:id" (older clients send just a time). Ties on time are broken by id.
+  const [beforeTs, beforeId] = (c.req.query('before') ?? '').split(':')
+  const before = Number(beforeTs) || Date.now() + 1
+  const afterId = beforeId ?? ''
   const wallets = members.map((m) => m.wallet)
   if (!wallets.length) return c.json({ items: [] })
   const rows = (
@@ -125,10 +145,11 @@ crews.get('/:id/feed', async (c) => {
          (SELECT COUNT(*) FROM kudos WHERE trade_id = t.id AND counted = 1) AS kudos,
          EXISTS (SELECT 1 FROM kudos WHERE trade_id = t.id AND from_wallet = ?) AS you_gave
        FROM trades t LEFT JOIN tokens k ON k.address = t.token_address
-       WHERE t.wallet IN (${wallets.map(() => '?').join(',')}) AND t.block_ts < ?
-       ORDER BY t.block_ts DESC LIMIT 40`,
+       WHERE t.wallet IN (${wallets.map(() => '?').join(',')})
+         AND (t.block_ts < ? OR (t.block_ts = ? AND ? != '' AND t.id < ?))
+       ORDER BY t.block_ts DESC, t.id DESC LIMIT 40`,
     )
-      .bind(c.var.wallet, ...wallets, before)
+      .bind(c.var.wallet, ...wallets, before, before, afterId, afterId)
       .all<TradeRow & { symbol: string | null; token_name: string | null; image_url: string | null; kudos: number; you_gave: number }>()
   ).results
 
@@ -162,7 +183,7 @@ crews.get('/:id/feed', async (c) => {
 /** This week's crew table, scored from CoinGecko trades and current prices. */
 crews.get('/:id/league', async (c) => {
   const { members } = await loadCrew(c, c.req.param('id'), c.var.wallet)
-  await syncMembers(c.env, members.map((m) => m.wallet))
+  await syncMembers(c, members.map((m) => m.wallet))
   const range = weekRange(Date.now())
   const wallets = members.map((m) => m.wallet)
   if (!wallets.length) return c.json({ weekStart: range.start, weekEnd: range.end, rows: [] })
