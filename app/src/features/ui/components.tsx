@@ -155,7 +155,7 @@ export function TokenAvatar({
   size?: number
 }) {
   const [failed, setFailed] = useState(false)
-  if (address === SOL_MINT_ADDRESS || (!address && symbol === 'SOL')) return <SolMark size={size} />
+  if (SOL_ADDRESSES.has(address) || (!address && symbol === 'SOL')) return <SolMark size={size} />
   if (imageUrl && !failed)
     return (
       <Image
@@ -183,7 +183,8 @@ export function TokenAvatar({
   )
 }
 
-const SOL_MINT_ADDRESS = 'So11111111111111111111111111111111111111112'
+/** Wrapped SOL's mint, and the system program address some indexers use for native SOL. */
+const SOL_ADDRESSES = new Set(['So11111111111111111111111111111111111111112', '11111111111111111111111111111111'])
 
 /** SOL's own mark, bundled: the most common holding shouldn't depend on a logo download. */
 function SolMark({ size }: { size: number }) {
