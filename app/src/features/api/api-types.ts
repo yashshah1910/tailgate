@@ -1,0 +1,114 @@
+export interface Athlete {
+  wallet: string
+  sgtMint: string | null
+  skrName: string | null
+  verified: boolean
+}
+
+export interface MemberView {
+  wallet: string
+  name: string | null
+  verified: boolean
+  isDemoWallet: boolean
+}
+
+export interface CrewSummary {
+  id: string
+  name: string
+  isDemo: boolean
+  members: number
+  joined: boolean
+}
+
+export interface CrewDetail {
+  id: string
+  name: string
+  isDemo: boolean
+  inviteCode: string | null
+  members: MemberView[]
+}
+
+export interface TokenRef {
+  address: string
+  symbol: string | null
+  name: string | null
+  imageUrl: string | null
+}
+
+export interface FeedItem {
+  id: string
+  athlete: MemberView
+  side: 'buy' | 'sell'
+  token: TokenRef
+  tokenAmount: number | null
+  volumeUsd: number | null
+  priceUsd: number
+  nowPriceUsd: number | null
+  changePct: number | null
+  dex: string | null
+  txHash: string
+  at: number
+  isAnomalous: boolean
+  kudos: number
+}
+
+export interface CrewLeagueRow {
+  rank: number | null
+  athlete: MemberView
+  boughtUsd: number
+  pnlUsd: number
+  roiPct: number
+  winRate: number | null
+  trades: number
+  best: { tokenAddress: string; returnPct: number } | null
+  ranked: boolean
+}
+
+export interface SeekerLeagueRow {
+  rank: number
+  wallet: string
+  name: string | null
+  isYou: boolean
+  roiPct: number
+  winRate: number | null
+  trades: number
+  bestTokenAddress: string | null
+}
+
+export interface PulseToken extends TokenRef {
+  buyers: number
+  sellers: number
+  priceUsd: number | null
+}
+
+export interface TokenSheet {
+  address: string
+  name: string | null
+  symbol: string | null
+  imageUrl: string | null
+  priceUsd: number | null
+  solPriceUsd: number | null
+  chart: { t: number; close: number }[]
+  entries: { wallet: string; side: string; priceUsd: number; at: number; name: string | null }[]
+  safety: {
+    gtScore: number | null
+    mintAuthorityRevoked: boolean
+    freezeAuthorityRevoked: boolean
+    honeypot: string
+    holders: number | null
+    top10HolderPct: number | null
+  }
+  pool: { address: string; name: string; reserveUsd: number; volume24hUsd: number } | null
+}
+
+export interface AthleteCard {
+  wallet: string
+  name: string | null
+  verified: boolean
+  realizedPnlUsd: number | null
+  unrealizedPnlUsd: number | null
+  tokensTraded: number
+  topTokens: { address: string; symbol: string; name: string; realizedPnlUsd: number | null; unrealizedPnlUsd: number | null; boughtUsd: number | null }[]
+  holdingsUsd: number | null
+  holdings: { address: string; symbol: string; name: string; valueUsd: number | null; change24hPct: number | null }[]
+}
