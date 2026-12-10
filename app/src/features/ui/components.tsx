@@ -30,6 +30,7 @@ export function Display({
   weight = 'bold',
   style,
   numberOfLines,
+  selectable,
 }: {
   children: ReactNode
   size?: number
@@ -37,11 +38,13 @@ export function Display({
   weight?: 'semi' | 'bold' | 'black'
   style?: TextStyle
   numberOfLines?: number
+  selectable?: boolean
 }) {
   const fontFamily = weight === 'black' ? FONT.displayBlack : weight === 'semi' ? FONT.displaySemi : FONT.display
   return (
     <Text
       numberOfLines={numberOfLines}
+      selectable={selectable}
       style={[{ color, fontFamily, fontSize: size, includeFontPadding: false, lineHeight: size * 1.05 }, style]}
     >
       {children}
@@ -167,6 +170,33 @@ export function AthleteAvatar({
           <Ionicons color={BRAND.accent} name="checkmark-circle" size={badge - 2} />
         </View>
       ) : null}
+    </View>
+  )
+}
+
+/** A crew's crest: its initials on a shield-like tile in a colour of its own. */
+export function CrewCrest({ id, name, demo = false, size = 44 }: { id: string; name: string; demo?: boolean; size?: number }) {
+  const color = demo ? BRAND.accent : JERSEYS[hashOf(id) % JERSEYS.length]
+  return (
+    <View
+      className="items-center justify-center"
+      style={{
+        backgroundColor: demo ? BRAND.accentSoft : color,
+        borderBottomLeftRadius: size / 2,
+        borderBottomRightRadius: size / 2,
+        borderTopLeftRadius: size / 5,
+        borderTopRightRadius: size / 5,
+        height: size,
+        width: size,
+      }}
+    >
+      {demo ? (
+        <Ionicons color={BRAND.accent} name="eye-outline" size={size * 0.46} />
+      ) : (
+        <Display color="#fff" size={size * 0.44} weight="black">
+          {initialsOf(name)}
+        </Display>
+      )}
     </View>
   )
 }
