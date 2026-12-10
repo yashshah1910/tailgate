@@ -1,0 +1,65 @@
+import type { FeedItem } from '@/features/api/api-types'
+
+/** A feed entry: one trade, or a run of the same athlete buying (or selling) the same token. */
+export interface FeedEntry extends FeedItem {
+  /** How many trades this entry stands for. */
+  count: number
+}
+
+const RUN_WINDOW_MS = 3 * 3600_000
+
+/**
+ * Traders often ladder into a position with several small swaps a minute apart. Showing each
+ * one buries the rest of the crew, so a run of same-side trades on one token by one athlete
+ * within a few hours becomes one entry, priced at its volume-weighted average.
+ * `items` must be newest first, as the API returns them.
+ */
+export function groupFeed(items: FeedItem[]): FeedEntry[] {
+  const out: (FeedEntry & { oldestAt: number; weight: number; priceSum: number })[] = []
+  for (const item of items) {
+    const prev = out[out.length - 1]
+    if (
+      prev &&
+      prev.athlete.wallet === item.athlete.wallet &&
+      prev.token.address === item.token.address &&
+      prev.side === item.side &&
+      prev.oldestAt - item.at <= RUN_WINDOW_MS
+    ) {
+      const w = item.volumeUsd ?? 1
+      prev.count += 1
+      prev.oldestAt = item.at
+      prev.weight += w
+      prev.priceSum += item.priceUsd * w
+      prev.priceUsd = prev.priceSum / prev.weight
+      prev.tokenAmount = prev.tokenAmount != null && item.tokenAmount != null ? prev.tokenAmount + item.tokenAmount : null
+      prev.volumeUsd = prev.volumeUsd != null && item.volumeUsd != null ? prev.volumeUsd + item.volumeUsd : null
+      prev.kudos += item.kudos
+      prev.isAnomalous = prev.isAnomalous || item.isAnomalous
+      prev.changePct = prev.nowPriceUsd != null ? (prev.nowPriceUsd / prev.priceUsd - 1) * 100 : prev.changePct
+      continue
+    }
+    const w = item.volumeUsd ?? 1
+    out.push({ ...item, count: 1, oldestAt: item.at, priceSum: item.priceUsd * w, weight: w })
+  }
+  return out.map(({ oldestAt: _o, weight: _w, priceSum: _p, ...entry }) => entry)
+}
+
+const DEX_NAMES: Record<string, string> = {
+  meteora: 'Meteora',
+  orca: 'Orca',
+  pancakeswap: 'PancakeSwap',
+  'pump-fun': 'Pump.fun',
+  pumpswap: 'PumpSwap',
+  raydium: 'Raydium',
+  stonkfun: 'Stonk.fun',
+  zerofi: 'ZeroFi',
+}
+
+/** CoinGecko's DEX ids ("meteora-dlmm-pro", "pump-fun") as the names people know. */
+export function dexName(id: string | null) {
+  if (!id) return null
+  const key = id.toLowerCase().replace(/_/g, '-')
+  if (DEX_NAMES[key]) return DEX_NAMES[key]
+  const family = key.split('-')[0]!
+  return DEX_NAMES[family] ?? family.charAt(0).toUpperCase() + family.slice(1)
+}
