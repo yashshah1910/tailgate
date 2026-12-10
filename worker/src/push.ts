@@ -84,11 +84,15 @@ export async function runScheduledSync(env: Env) {
   ).results.map((r) => r.wallet)
 
   for (let i = 0; i < wallets.length; i += 6) {
-    await Promise.allSettled(
-      wallets.slice(i, i + 6).map(async (w) => {
+    const batch = wallets.slice(i, i + 6)
+    const results = await Promise.allSettled(
+      batch.map(async (w) => {
         const fresh = await syncWallet(env, w)
         await notifyCrewmates(env, w, fresh)
       }),
     )
+    results.forEach((r, j) => {
+      if (r.status === 'rejected') console.error('sync failed', batch[j], String(r.reason))
+    })
   }
 }
