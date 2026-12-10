@@ -1,0 +1,40 @@
+import { createSolanaRpc, signature as toSignature } from '@solana/kit'
+import { Hono } from 'hono'
+import { HTTPException } from 'hono/http-exception'
+import { checkKudosTx, type ParsedTx } from '../kudos'
+import { requireSession, type AppEnv } from '../session'
+
+export const kudos = new Hono<AppEnv>()
+kudos.use('*', requireSession)
+
+const DEVNET_RPC = 'https://api.devnet.solana.com'
+
+/**
+ * Records a kudos after checking its transaction on chain. The app signs and sends it
+ * (memo, plus an SKR transfer on mainnet); the server only counts what it can verify.
+ */
+kudos.post('/', async (c) => {
+  const body = await c.req.json<{ tradeId?: string; signature?: string; cluster?: 'mainnet' | 'devnet' }>()
+  if (!body.tradeId || !body.signature) throw new HTTPException(400, { message: 'tradeId and signature are required.' })
+  const trade = await c.env.DB.prepare('SELECT wallet FROM trades WHERE id = ?').bind(body.tradeId).first<{ wallet: string }>()
+  if (!trade) throw new HTTPException(404, { message: 'Trade not found.' })
+  if (trade.wallet === c.var.wallet) throw new HTTPException(400, { message: "You can't give yourself kudos." })
+
+  const rpc = createSolanaRpc(body.cluster === 'devnet' ? DEVNET_RPC : c.env.SOLANA_RPC_URL)
+  let tx: ParsedTx | null
+  try {
+    tx = (await rpc
+      .getTransaction(toSignature(body.signature), { encoding: 'jsonParsed', maxSupportedTransactionVersion: 0, commitment: 'confirmed' })
+      .send()) as unknown as ParsedTx | null
+  } catch {
+    throw new HTTPException(503, { message: 'Could not reach Solana. Try again.' })
+  }
+  const check = checkKudosTx(tx, c.var.wallet, trade.wallet, body.tradeId)
+  if (!check.ok) throw new HTTPException(400, { message: check.reason })
+
+  await c.env.DB.prepare('INSERT OR IGNORE INTO kudos (tx_signature, from_wallet, to_wallet, trade_id, created_at) VALUES (?, ?, ?, ?, ?)')
+    .bind(body.signature, c.var.wallet, trade.wallet, body.tradeId, Date.now())
+    .run()
+  const count = await c.env.DB.prepare('SELECT COUNT(*) AS n FROM kudos WHERE trade_id = ?').bind(body.tradeId).first<{ n: number }>()
+  return c.json({ ok: true, skr: check.skr, kudos: count?.n ?? 1 })
+})
