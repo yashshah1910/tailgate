@@ -4,16 +4,27 @@
 @import 'heroui-native/styles';
 @source '../node_modules/heroui-native/lib';
 
-/* Tailgate's lime accent for HeroUI controls (buttons, switches, focus rings). */
+/* Tailgate's stadium-night palette for HeroUI controls (see features/ui/brand.ts). */
 @layer theme {
   :root {
     @variant light {
-      --accent: #c6ff3d;
+      --accent: #ffc93c;
       --accent-foreground: #000000;
     }
     @variant dark {
-      --accent: #c6ff3d;
+      --accent: #ffc93c;
       --accent-foreground: #000000;
+      --background: #0a0f1e;
+      --surface: #121a2d;
+      --border: #1f2942;
+      --foreground: #eef1f7;
+      --muted: #8a93ab;
+      --surface-secondary: #182139;
+      --surface-tertiary: #1f2942;
+      --overlay: #121a2d;
+      --default: #1f2942;
+      --field-background: #121a2d;
+      --segment: #1f2942;
     }
   }
 }
