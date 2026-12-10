@@ -15,21 +15,32 @@ import Ionicons from '@/features/ui/ionicons'
 import { formatError } from '@/features/wallet/util/format-error'
 
 const prefs = createMMKV({ id: 'tailgate-prefs' })
-const DISMISSED_KEY = 'starter-scouts-dismissed'
+function useScoutIdeas() {
+  const { token } = useRequiredSession()
+  return useQuery({
+    queryFn: () => apiFetch<{ ideas: ScoutIdea[] }>('/crews/scout-ideas', { token }),
+    queryKey: ['scout-ideas', token],
+    staleTime: 5 * 60_000,
+  })
+}
 
 /**
- * Whether to offer the starter: no crew of your own with anyone in it yet (an empty "My scouts"
- * left by a failed first try still counts as none, so the retry stays on screen), and not waved off.
+ * Whether to offer the starter: once your crews have loaded, no crew of your own with anyone in it
+ * yet (an empty "My scouts" left by a failed first try still counts as none, so the retry stays on
+ * screen), suggestions to offer, and not waved off on this wallet.
  */
 export function useStarterScouts() {
+  const { athlete } = useRequiredSession()
   const { crews } = useActiveCrew()
-  const [dismissed, setDismissed] = useState(() => prefs.getBoolean(DISMISSED_KEY) ?? false)
+  const ideas = useScoutIdeas()
+  const key = `starter-scouts-dismissed:${athlete.wallet}`
+  const [dismissed, setDismissed] = useState(() => prefs.getBoolean(key) ?? false)
   const own = (crews.data ?? []).filter((c) => !c.isDemo && c.joined)
   const empty = own.every((c) => c.name === SCOUTS_CREW && !c.scouts && c.members <= 1)
   return {
-    show: !dismissed && empty,
+    show: !!crews.data && !dismissed && empty && !!ideas.data?.ideas.length,
     dismiss: () => {
-      prefs.set(DISMISSED_KEY, true)
+      prefs.set(key, true)
       setDismissed(true)
     },
   }
@@ -40,16 +51,13 @@ export function useStarterScouts() {
  * buying today's trending tokens, and one tap to follow all three in a crew of their own. Their
  * feed has their own picks in it a minute after signing in, before a single friend joins.
  */
-export function StarterScouts({ onDismiss }: { onDismiss: () => void }) {
+/** clearHeader: nothing sits between the card and the screen title, whose corner holds Settings. */
+export function StarterScouts({ clearHeader, onDismiss }: { clearHeader?: boolean; onDismiss: () => void }) {
   const { token } = useRequiredSession()
   const router = useRouter()
   const queryClient = useQueryClient()
   const { crews, setActive } = useActiveCrew()
-  const ideas = useQuery({
-    queryFn: () => apiFetch<{ ideas: ScoutIdea[] }>('/crews/scout-ideas', { token }),
-    queryKey: ['scout-ideas', token],
-    staleTime: 5 * 60_000,
-  })
+  const ideas = useScoutIdeas()
   const top = (ideas.data?.ideas ?? []).slice(0, 3)
   const start = useMutation({
     mutationFn: async () => {
@@ -81,7 +89,7 @@ export function StarterScouts({ onDismiss }: { onDismiss: () => void }) {
   if (!top.length) return null
 
   return (
-    <Card className="mx-3 mb-3 gap-3">
+    <Card className={`mx-3 mb-3 gap-3 ${clearHeader ? 'mt-10' : ''}`}>
       <View className="flex-row items-start justify-between gap-3">
         <Display size={28} weight="black">
           Start your feed

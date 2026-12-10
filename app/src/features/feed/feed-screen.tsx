@@ -17,6 +17,13 @@ import { FeedSkeleton } from '@/features/feed/feed-skeleton'
 import { StarterScouts, useStarterScouts } from '@/features/crews/starter-scouts'
 import { ActionButton, DataByCoinGecko, EmptyState, ErrorState, Loading } from '@/features/ui/components'
 
+/** How long a scout's trade is offered for tailing: tails of older trades aren't counted either. */
+const TAIL_FRESH_MS = 24 * 3600_000
+
+function freshForTail(at: number) {
+  return Date.now() - at < TAIL_FRESH_MS
+}
+
 export function FeedScreen() {
   const { token } = useRequiredSession()
   const router = useRouter()
@@ -86,7 +93,9 @@ export function FeedScreen() {
         <View>
           <CrewPicker activeId={active.id} crews={crews.data ?? []} onChange={setActive} />
           {/* No crew of your own yet: offer a feed of your own picks instead of the demo banner. */}
-          {starter.show ? <StarterScouts onDismiss={starter.dismiss} /> : null}
+          {starter.show ? (
+            <StarterScouts clearHeader={(crews.data ?? []).length < 2} onDismiss={starter.dismiss} />
+          ) : null}
           {active.isDemo && !starter.show ? (
             <Pressable
               accessibilityRole="button"
@@ -140,9 +149,10 @@ export function FeedScreen() {
           })
         return (
           <FeedCard
-            // A scout isn't a crewmate, so no kudos: the one thing to do with their move is copy it.
+            // A scout isn't a crewmate, so no kudos: the one thing to do with their move is copy it,
+            // while it's fresh. A day on, the card still opens the token, but nothing invites a copy.
             action={
-              item.athlete.isScout ? (
+              item.athlete.isScout && freshForTail(item.at) ? (
                 <Pressable
                   accessibilityHint="Opens the token with a quote to make the same trade"
                   accessibilityLabel={`Tail this ${item.side === 'sell' ? 'sell' : 'buy'}`}
@@ -161,7 +171,7 @@ export function FeedScreen() {
                     </Text>
                   </View>
                 </Pressable>
-              ) : (
+              ) : item.athlete.isScout ? undefined : (
                 <KudosButton item={item} />
               )
             }
