@@ -8,6 +8,8 @@ import { auth } from './routes/auth'
 import { crews } from './routes/crews'
 import { kudos } from './routes/kudos'
 import { league } from './routes/league'
+import { push } from './routes/push'
+import { runScheduledSync } from './push'
 import { token } from './routes/token'
 import type { AppEnv } from './session'
 
@@ -20,6 +22,7 @@ app.route('/athletes', athletes)
 app.route('/crews', crews)
 app.route('/kudos', kudos)
 app.route('/league', league)
+app.route('/push', push)
 app.route('/token', token)
 
 app.onError((err, c) => {
@@ -34,4 +37,7 @@ app.onError((err, c) => {
 
 export default {
   fetch: app.fetch,
+  scheduled(_event, env, ctx) {
+    ctx.waitUntil(runScheduledSync(env))
+  },
 } satisfies ExportedHandler<Env>
