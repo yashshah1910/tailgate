@@ -47,15 +47,27 @@ export function TokenScreen({
   const weekChange = first && s.priceUsd ? (s.priceUsd / first - 1) * 100 : null
   const lastBuy = s.entries.find((e) => e.side === 'buy')
   const premium = premiumVsEntryPct(s.priceUsd, lastBuy?.priceUsd)
+  // The checks with a reading, and how many of those raised a flag; shown beside the heading.
+  const readings: (boolean | null)[] = [
+    s.pool ? s.pool.reserveUsd < THIN_POOL_USD : true,
+    s.safety.honeypot === 'yes' ? true : s.safety.honeypot === 'no' ? false : null,
+    s.safety.gtScore != null ? s.safety.gtScore < 50 : null,
+    s.safety.mintAuthorityRevoked == null ? null : !s.safety.mintAuthorityRevoked,
+    s.safety.freezeAuthorityRevoked == null ? null : !s.safety.freezeAuthorityRevoked,
+  ]
+  const checks = {
+    flagged: readings.filter((r) => r === true).length,
+    known: readings.filter((r) => r != null).length,
+  }
 
   return (
     <>
       <Stack.Screen options={{ title: '' }} />
       <ScrollView contentContainerClassName="gap-4 px-4 pb-10">
         <View className="flex-row items-center gap-3">
-          <TokenAvatar address={s.address} imageUrl={s.imageUrl} size={52} symbol={s.symbol} />
+          <TokenAvatar address={s.address} imageUrl={s.imageUrl} size={48} symbol={s.symbol} />
           <View className="flex-1">
-            <Display numberOfLines={1} size={32}>
+            <Display numberOfLines={1} size={40} weight="black">
               {s.symbol ?? shortAddress(mint)}
             </Display>
             <Text className="text-sm" numberOfLines={1} style={{ color: BRAND.graphite }}>
@@ -63,31 +75,42 @@ export function TokenScreen({
             </Text>
           </View>
         </View>
-        <View className="flex-row items-end justify-between">
-          <Display size={44} weight="black">
-            {formatPrice(s.priceUsd)}
-          </Display>
-          <View className="items-end">
-            <Move size={24} value={weekChange} />
-            <Text className="text-xs" style={{ color: BRAND.graphite }}>
-              {chartLabel(s)}
-            </Text>
+
+        <View style={{ backgroundColor: BRAND.stock, borderRadius: 14, gap: 12, padding: 16 }}>
+          <View className="flex-row items-end justify-between">
+            <Display size={44} weight="black">
+              {formatPrice(s.priceUsd)}
+            </Display>
+            <View className="items-end">
+              <Move size={26} value={weekChange} />
+              <Text className="text-xs" style={{ color: BRAND.graphite }}>
+                {chartLabel(s)}
+              </Text>
+            </View>
           </View>
+          <PriceChart chart={s.chart} entries={s.entries} />
+          {s.entries.length ? (
+            <View className="flex-row gap-4">
+              <Legend color={BRAND.accent} filled label="Crew bought" />
+              <Legend color={BRAND.accent} label="Crew sold" />
+            </View>
+          ) : null}
         </View>
 
-        <PriceChart chart={s.chart} entries={s.entries} />
-        {s.entries.length ? (
-          <View className="flex-row gap-4">
-            <Legend color={BRAND.accent} filled label="Crew bought" />
-            <Legend color={BRAND.accent} label="Crew sold" />
-          </View>
-        ) : null}
-
-        <SectionTitle>Before you tail</SectionTitle>
-        <View
-          className="overflow-hidden rounded-2xl"
-          style={{ backgroundColor: BRAND.stock, borderColor: BRAND.rule, borderWidth: 1 }}
+        <SectionTitle
+          right={
+            checks.known ? (
+              <Text className="pb-1 text-sm font-semibold" style={{ color: checks.flagged ? BRAND.warn : BRAND.up }}>
+                {checks.flagged
+                  ? `${checks.flagged} of ${checks.known} flagged`
+                  : `${checks.known} of ${checks.known} passed`}
+              </Text>
+            ) : null
+          }
         >
+          Before you tail
+        </SectionTitle>
+        <View style={{ backgroundColor: BRAND.stock, borderRadius: 14, overflow: 'hidden' }}>
           {lastBuy ? (
             <Row
               icon="person-outline"
@@ -176,22 +199,34 @@ function Row({
   warn?: boolean
 }) {
   // No reading at all is neither a pass nor a warning.
-  const tone = value === '—' ? BRAND.graphite : warn ? BRAND.warn : BRAND.up
-  const wash = value === '—' ? BRAND.rule : warn ? 'rgba(255, 159, 67, 0.14)' : 'rgba(43, 217, 139, 0.12)'
+  const unknown = value === '—'
+  const tone = unknown ? BRAND.graphite : warn ? BRAND.warn : BRAND.up
   return (
     <View
       className="flex-row items-center gap-3 px-4 py-3"
       style={{ borderTopColor: BRAND.rule, borderTopWidth: 1, marginTop: -1 }}
     >
-      <View className="h-8 w-8 items-center justify-center rounded-full" style={{ backgroundColor: wash }}>
-        <Ionicons color={tone} name={icon} size={16} />
-      </View>
+      <Ionicons color={BRAND.graphite} name={icon} size={18} />
       <Text className="flex-1 text-sm leading-5" style={{ color: BRAND.ink }}>
         {label}
       </Text>
-      <Text className="text-sm font-semibold" style={{ color: warn && value !== '—' ? BRAND.warn : BRAND.ink }}>
-        {value}
-      </Text>
+      <View
+        style={{
+          alignItems: 'center',
+          borderColor: tone,
+          borderRadius: 6,
+          borderWidth: 1.5,
+          flexDirection: 'row',
+          gap: 4,
+          paddingHorizontal: 8,
+          paddingVertical: 3,
+        }}
+      >
+        {unknown ? null : <Ionicons color={tone} name={warn ? 'flag' : 'checkmark'} size={12} />}
+        <Text className="text-xs font-bold" style={{ color: tone }}>
+          {unknown ? 'No data' : value}
+        </Text>
+      </View>
     </View>
   )
 }
