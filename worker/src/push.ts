@@ -4,7 +4,7 @@ import { syncWallet } from './sync'
 import type { Trade } from './trades'
 import { SUGGESTED_FOR_MS } from './scout-ideas'
 import { leaderNameSql, visibleSql } from './leader-name'
-import { exitSellSql } from './exits'
+import { exitSellSql, halfSoldSql } from './exits'
 
 const EXPO_PUSH_URL = 'https://exp.host/--/api/v2/push/send'
 const NOTIFY_WINDOW_MS = 30 * 60_000
@@ -54,14 +54,14 @@ export const YOUR_TAIL_AT = `COALESCE((SELECT ys.block_ts FROM trades ys WHERE y
   LIMIT 1), tl.created_at)`
 
 /**
- * SQL for the first sale you made of a buy tail's token (`tl` on trade `t`) after tailing: your own
- * synced sell, else a sell you tailed (its swap is verified on chain when reported). `col` picks
- * the price or the time; null while you hold.
+ * SQL for when you got out of a buy tail's token (`tl` on trade `t`): by the same half-sold rule
+ * as the trader (so a small trim of yours doesn't end the tail or silence the alert), from your
+ * own synced sells; else a sell you tailed (its swap is verified on chain when reported). `col`
+ * picks the price or the time; null while you hold.
  */
 export function yourExitSql(col: 'price_usd' | 'block_ts') {
   return `COALESCE(
-    (SELECT y.${col} FROM trades y WHERE y.wallet = tl.wallet AND y.token_address = t.token_address
-       AND y.side = 'sell' AND y.block_ts > ${YOUR_TAIL_AT} ORDER BY y.block_ts LIMIT 1),
+    ${halfSoldSql('tl.wallet', 't.token_address', YOUR_TAIL_AT, `s.${col}`)},
     (SELECT ${col === 'price_usd' ? 'st.price_usd' : 'ts.created_at'} FROM tails ts JOIN trades st ON st.id = ts.trade_id
        WHERE ts.wallet = tl.wallet AND st.token_address = t.token_address AND st.side = 'sell'
          AND ts.created_at > tl.created_at ORDER BY ts.created_at LIMIT 1))`

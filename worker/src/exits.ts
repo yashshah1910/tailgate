@@ -7,18 +7,28 @@ export const EXIT_SHARE = 0.5
 const upTo = (x: string) => `${x}.block_ts <= s.block_ts AND (${x}.block_ts < s.block_ts OR ${x}.id <= s.id)`
 
 /**
- * SQL for the sell that took the trader out of a buy (`t`): the first one by which their sells
- * since add up to EXIT_SHARE of everything they bought from `t` on (so a trader who keeps adding
- * isn't "out" after a trim). `expr` reads from that sell (`s`); null while they still hold most.
+ * SQL for the sell by which `wallet` was out of `token` they held at time `from`: the first one
+ * by which their sells since add up to EXIT_SHARE of their bag, which is what they already held
+ * (known buys less sells before `from`, never below zero) plus everything they bought from `from`
+ * on. So neither a trim of an old bag nor a trim while they keep adding counts as getting out.
+ * `expr` reads from that sell (`s`); null while they still hold most of it.
  */
-export function exitSellSql(t: string, expr: string) {
+export function halfSoldSql(wallet: string, token: string, from: string, expr: string) {
   return `(SELECT ${expr} FROM trades s
-    WHERE s.wallet = ${t}.wallet AND s.token_address = ${t}.token_address AND s.side = 'sell' AND s.block_ts > ${t}.block_ts
+    WHERE s.wallet = ${wallet} AND s.token_address = ${token} AND s.side = 'sell' AND s.block_ts > ${from}
       AND (SELECT SUM(s2.token_amount) FROM trades s2 WHERE s2.wallet = s.wallet AND s2.token_address = s.token_address
-        AND s2.side = 'sell' AND s2.block_ts > ${t}.block_ts AND ${upTo('s2')})
-      >= ${EXIT_SHARE} * (SELECT SUM(b2.token_amount) FROM trades b2 WHERE b2.wallet = s.wallet
-        AND b2.token_address = s.token_address AND b2.side = 'buy' AND b2.block_ts >= ${t}.block_ts AND ${upTo('b2')})
+        AND s2.side = 'sell' AND s2.block_ts > ${from} AND ${upTo('s2')})
+      >= ${EXIT_SHARE} * (
+        MAX(0, COALESCE((SELECT SUM(CASE WHEN p.side = 'buy' THEN p.token_amount ELSE -p.token_amount END)
+          FROM trades p WHERE p.wallet = s.wallet AND p.token_address = s.token_address AND p.block_ts < ${from}), 0))
+        + COALESCE((SELECT SUM(b2.token_amount) FROM trades b2 WHERE b2.wallet = s.wallet
+          AND b2.token_address = s.token_address AND b2.side = 'buy' AND b2.block_ts >= ${from} AND ${upTo('b2')}), 0))
     ORDER BY s.block_ts, s.id LIMIT 1)`
+}
+
+/** SQL for the sell that took the trader out of a buy (`t`), by the rule above. */
+export function exitSellSql(t: string, expr: string) {
+  return halfSoldSql(`${t}.wallet`, `${t}.token_address`, `${t}.block_ts`, expr)
 }
 
 /**

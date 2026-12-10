@@ -1025,6 +1025,39 @@ describe('when a trader is out', () => {
     expect(after.b1.price).toBeCloseTo((60 * 3 + 600 * 1.5) / 660, 6)
   })
 
+  it('counts the bag they already held: topping up then trimming a little is not getting out', async () => {
+    const alice = await athlete('alice')
+    await athlete('bob')
+    await crew('friends', ['alice', 'bob'])
+    const t0 = Date.now() - 10 * 60_000
+    await trade('old', 'bob', 'buy', t0 - 86_400_000, 100_000, 1) // a bag from yesterday
+    await trade('top', 'bob', 'buy', t0, 10_000, 1)
+    await trade('trim', 'bob', 'sell', t0 + 60_000, 6_000, 2)
+    const soldAt = async () => (await call('/crews/friends/feed', alice)).body.items.find((i: any) => i.id === 'top')?.soldAt ?? null
+    // 6k of a 110k bag: a trim. Counting only the 10k top-up would have called it an exit.
+    expect(await soldAt()).toBeNull()
+    await trade('dump', 'bob', 'sell', t0 + 120_000, 60_000, 2)
+    expect(await soldAt()).toBe(t0 + 120_000)
+  })
+
+  it("doesn't end your tail on a trim of yours: you're out at half, like the trader", async () => {
+    await athlete('alice')
+    await athlete('bob')
+    await crew('friends', ['alice', 'bob'])
+    const t0 = Date.now() - 10 * 60_000
+    await trade('lead', 'bob', 'buy', t0, 100, 1)
+    await env.DB.prepare('INSERT INTO tails (tx_signature, wallet, trade_id, created_at) VALUES (?, ?, ?, ?)')
+      .bind('h-mine', 'alice', 'lead', t0 + 10_000)
+      .run()
+    await trade('mine', 'alice', 'buy', t0 + 10_000, 100, 1) // your synced tail swap (tx h-mine)
+    await trade('mytrim', 'alice', 'sell', t0 + 20_000, 10, 1.2)
+    const mine = async () =>
+      (await call('/tails/mine', await createSession(env.DB, 'alice'))).body.items.find((i: any) => i.tradeId === 'lead')
+    expect(await mine()).toMatchObject({ youSold: false })
+    await trade('myexit', 'alice', 'sell', t0 + 30_000, 50, 1.5)
+    expect(await mine()).toMatchObject({ youSold: true, resultPct: 50 })
+  })
+
   it('opens a token on a crew buy knowing whether the trader is out of it', async () => {
     const alice = await athlete('alice')
     await athlete('bob')
