@@ -25,8 +25,8 @@ describe('crewJerseys', () => {
     expect(new Set(kits.values()).size).toBe(JERSEYS.length)
   })
 
-  it('keeps the app accent out of the kits', () => {
-    expect(JERSEYS).not.toContain('#2D2AE0')
+  it('keeps colours that carry meaning out of the kits', () => {
+    for (const meaning of ['#2D2AE0', '#0B8A55', '#E23B2E', '#B45309']) expect(JERSEYS).not.toContain(meaning)
     expect(JERSEYS).toContain(jerseyOf('anyone'))
   })
 })

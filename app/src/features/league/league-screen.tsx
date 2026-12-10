@@ -226,13 +226,14 @@ function PodiumStep({
       <View
         className="w-full items-center pt-2"
         style={{
-          backgroundColor: first ? BRAND.accent : BRAND.board,
+          // All three steps are scoreboard; the winner's is lit with the lamp colour.
+          backgroundColor: first ? BRAND.boardLamp : BRAND.board,
           borderTopLeftRadius: 10,
           borderTopRightRadius: 10,
           height,
         }}
       >
-        <Display color={first ? BRAND.onAccent : BRAND.boardLamp} size={first ? 52 : 40} weight="black">
+        <Display color={first ? BRAND.board : BRAND.boardLamp} size={first ? 52 : 40} weight="black">
           {place}
         </Display>
       </View>
@@ -285,7 +286,7 @@ function TableRow({
         style={{ textAlign: 'center', width: 30 }}
         weight="black"
       >
-        {rank ?? '–'}
+        {rank ?? '—'}
       </Display>
       <AthleteAvatar name={name} size={38} wallet={wallet} />
       <View className="flex-1 gap-0.5">

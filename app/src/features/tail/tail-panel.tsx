@@ -293,8 +293,10 @@ export function TailPanel({
       })
     if (!flags.length) return tail.mutate(shown)
     confirmAction({
+      cancel: 'Don’t tail it',
       confirm: mode === 'sell' ? 'Sell anyway' : 'Go ahead anyway',
       danger: true,
+      safeFirst: true,
       flags,
       onConfirm: () => tail.mutate(shown),
       title: flags.length === 1 ? 'One flag on this token' : `${flags.length} flags on this token`,

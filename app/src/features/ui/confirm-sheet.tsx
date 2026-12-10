@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { Modal, ScrollView, Text, View } from 'react-native'
+import { Modal, Pressable, ScrollView, Text, View } from 'react-native'
 
 import { BRAND } from '@/features/ui/brand'
 import { ActionButton, Display } from '@/features/ui/components'
@@ -14,6 +14,11 @@ export interface ConfirmRequest {
   cancel?: string
   /** The confirm button in the loss colour: leaving, removing, going ahead past flags. */
   danger?: boolean
+  /**
+   * For going ahead past warnings: backing out is the big button, and going ahead is the quieter
+   * one under it, so the risky choice is never the easiest tap.
+   */
+  safeFirst?: boolean
   onConfirm: () => void
 }
 
@@ -46,6 +51,7 @@ export function ConfirmHost() {
   return (
     <Modal animationType="slide" onRequestClose={close} statusBarTranslucent transparent visible>
       <View style={{ backgroundColor: 'rgba(21, 23, 29, 0.55)', flex: 1, justifyContent: 'flex-end' }}>
+        <Pressable accessibilityLabel={request.cancel ?? 'Cancel'} onPress={close} style={{ flex: 1 }} />
         <View
           accessibilityViewIsModal
           style={{
@@ -59,9 +65,11 @@ export function ConfirmHost() {
             paddingTop: 22,
           }}
         >
-          <Display size={32} weight="black">
-            {request.title}
-          </Display>
+          <View accessibilityRole="header">
+            <Display size={32} weight="black">
+              {request.title}
+            </Display>
+          </View>
           <ScrollView contentContainerStyle={{ gap: 10 }} style={{ flexGrow: 0 }}>
             {request.body ? (
               <Text className="text-base leading-6" style={{ color: BRAND.graphite }}>
@@ -92,8 +100,17 @@ export function ConfirmHost() {
               </View>
             ))}
           </ScrollView>
-          <ActionButton danger={request.danger} label={request.confirm} onPress={go} size="lg" />
-          <ActionButton label={request.cancel ?? 'Cancel'} onPress={close} variant="secondary" />
+          {request.safeFirst ? (
+            <>
+              <ActionButton label={request.cancel ?? 'Cancel'} onPress={close} size="lg" />
+              <ActionButton danger={request.danger} label={request.confirm} onPress={go} variant="ghost" />
+            </>
+          ) : (
+            <>
+              <ActionButton danger={request.danger} label={request.confirm} onPress={go} size="lg" />
+              <ActionButton label={request.cancel ?? 'Cancel'} onPress={close} variant="secondary" />
+            </>
+          )}
         </View>
       </View>
     </Modal>

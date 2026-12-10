@@ -41,20 +41,17 @@ export const FONT = {
 } as const
 
 /**
- * Jersey colours, picked from the wallet so each athlete keeps theirs. One per hue family, so two
- * crewmates never wear near-identical blues, and none is the app's own accent blue. All dark
- * enough for white numbers.
+ * Jersey colours, picked per crew so crewmates never share one. Every hue is clear of the colours
+ * that carry meaning (gain green, loss red, warning amber, the accent blue), and all are dark
+ * enough for white numbers yet light enough to stand out on the scoreboard.
  */
 export const JERSEYS = [
-  '#C62828', // crimson
-  '#1B7F3B', // forest
   '#00838F', // teal
-  '#6A1FD1', // purple
-  '#C2410C', // burnt orange
+  '#6A1FD1', // violet
   '#B0136E', // magenta
-  '#1E2A5A', // navy
-  '#8A5A00', // old gold
-  '#455A64', // slate
-  '#7B1F2E', // maroon
-  '#4D6B12', // olive
+  '#0277BD', // cerulean
+  '#546E7A', // slate
+  '#795548', // brown
+  '#2E3B7A', // navy
+  '#8E5AA8', // lilac
 ] as const
