@@ -158,6 +158,17 @@ export function FeedScreen() {
             action={
               stranger ? (
                 <ScoutChip item={item} onPress={(kind) => openTrade(kind !== 'tail')} />
+              ) : soldLater(item) ? (
+                // A crewmate's buy they've already sold: kudos still, and the news that they're out.
+                <View className="flex-row flex-wrap items-center gap-3">
+                  <KudosButton item={item} />
+                  <View accessible className="flex-row items-center gap-1">
+                    <Ionicons color={BRAND.graphite} name="exit-outline" size={14} />
+                    <Text className="text-xs font-semibold" style={{ color: BRAND.graphite }}>
+                      {soldLater(item)}
+                    </Text>
+                  </View>
+                </View>
               ) : (
                 <KudosButton item={item} />
               )
@@ -177,15 +188,18 @@ export function FeedScreen() {
   )
 }
 
+/** "They sold 5 min later", for a buy they've since got out of; '' otherwise. */
+function soldLater(item: FeedItem) {
+  if (item.side !== 'buy' || item.soldAt == null) return ''
+  return `They sold ${timeAgo(item.at, item.soldAt).replace('\u00A0ago', '\u00A0later').replace('just\u00A0now', 'right after')}`
+}
+
 function ScoutChip({ item, onPress }: { item: FeedItem; onPress: (kind: 'tail' | 'moved' | 'out') => void }) {
   const kind = scoutChip(item)
   if (!kind) return null
   const pct = Math.round(Math.abs(item.changePct ?? 0))
   const moved = `${(item.changePct ?? 0) > 0 ? 'Up' : 'Down'} ${pct}% since`
-  const out =
-    item.soldAt != null
-      ? `They sold ${timeAgo(item.at, item.soldAt).replace('\u00A0ago', '\u00A0later').replace('just\u00A0now', 'right after')}`
-      : ''
+  const out = soldLater(item)
   const label = kind === 'out' ? out : `Too far to copy: ${moved.toLowerCase()}`
   return (
     <Pressable

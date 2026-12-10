@@ -58,7 +58,7 @@ const SHOWN = 5
 const tone = (pct: number | null) => (pct == null ? BRAND.graphite : pct >= 0 ? BRAND.up : BRAND.down)
 
 /**
- * Did tailing pay? Each copy you made, scored from the price you got at CoinGecko's price now, with
+ * Did tailing pay? Each copy you made, scored from the price you got to your sale (or CoinGecko's price now while you hold), with
  * the trader's own move beside it, and who has been worth copying: the feedback that turns tailing
  * from a reflex into a choice.
  */
@@ -208,8 +208,8 @@ export function exitLine(t: MyTail, who: string) {
 /** Opens the token to sell, as a tail of their sell when it's known (so it's scored too). */
 function exitParams(t: MyTail) {
   return t.leaderSellId && t.leaderSoldAt
-    ? { at: String(t.leaderSoldAt), mint: t.token.address, side: 'sell', trade: t.leaderSellId }
-    : { mint: t.token.address, side: 'sell' }
+    ? { at: String(t.leaderSoldAt), exit: '1', mint: t.token.address, side: 'sell', trade: t.leaderSellId }
+    : { exit: '1', mint: t.token.address, side: 'sell' }
 }
 
 /**
@@ -252,7 +252,7 @@ export function ExitNews() {
         onPress={() => markExitDone(first.token.address)}
       >
         <Text className="text-xs font-semibold" style={{ color: '#FFFFFF', textDecorationLine: 'underline' }}>
-          {exits.length > 1 ? `Keep holding (${exits.length - 1} more)` : 'Keep holding'}
+          {`Keep holding ${first.token.symbol ?? 'it'}${exits.length > 1 ? `, ${exits.length - 1} more ${exits.length === 2 ? 'exit' : 'exits'} after` : ''}`}
         </Text>
       </Pressable>
     </View>

@@ -58,6 +58,10 @@ export function FeedCard({
         ? 'You tailed this'
         : `You and ${tails - 1} more tailed`
       : `${tails} tailed`
+  // A buy they've got out of shows what they made on it, not a move on a position they no longer hold.
+  const out = item.side === 'buy' && item.soldPct != null
+  const stubPct = out ? item.soldPct! : item.changePct
+  const stubCaption = out ? 'their round\ntrip' : moveCaption(item.side, item.changePct)
   return (
     <View style={{ paddingBottom: 12, paddingHorizontal: 12 }}>
       <Ticket
@@ -65,14 +69,14 @@ export function FeedCard({
         stub={
           <Pressable
             accessibilityHint="Opens the chart and safety checks"
-            accessibilityLabel={`${symbol}, ${spokenPct(item.changePct)} ${moveCaption(item.side, item.changePct).replace('\n', ' ')}`}
+            accessibilityLabel={`${symbol}, ${spokenPct(stubPct)} ${stubCaption.replace('\n', ' ')}`}
             accessibilityRole="button"
             className="items-center gap-1"
             onPress={onPress}
           >
-            <Move inverse={sell} size={28} value={item.changePct} />
+            <Move inverse={sell && !out} size={28} value={stubPct} />
             <Text className="text-center text-xs leading-4" style={{ color: BRAND.graphite }}>
-              {moveCaption(item.side, item.changePct)}
+              {stubCaption}
             </Text>
           </Pressable>
         }

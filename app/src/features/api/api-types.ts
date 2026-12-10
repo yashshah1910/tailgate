@@ -65,6 +65,8 @@ export interface FeedItem {
   youTailed?: boolean
   /** For a buy: when they first sold that token afterwards, if they have. */
   soldAt?: number | null
+  /** Their round trip on a buy they've got out of: sell price against buy price. */
+  soldPct?: number | null
   /** Why the trader made the move, in their words; only they can write it. */
   note?: string | null
 }
