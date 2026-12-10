@@ -1,5 +1,5 @@
 {
-  "name": "app",
+  "name": "tailgate",
   "scripts": {
     "android": "expo run:android",
     "android:build": "expo prebuild -p android",
@@ -15,8 +15,8 @@
     "start": "expo start",
     "web": "expo start --web"
   },
-  "displayName": "App example",
-  "description": "A Solana mobile app template with Expo, React Native, Solana Kit, Mobile Wallet Adapter actions, and Uniwind.",
+  "displayName": "Tailgate",
+  "description": "Strava for your wallet: Seeker-verified friend crews, real trades from CoinGecko, one-tap tail.",
   "usecase": "Mobile",
   "keywords": [
     "expo",

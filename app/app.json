@@ -7,8 +7,10 @@
         "foregroundImage": "./assets/images/android-icon-foreground.png",
         "monochromeImage": "./assets/images/android-icon-monochrome.png"
       },
-      "blockedPermissions": ["android.permission.SYSTEM_ALERT_WINDOW"],
-      "package": "com.anonymous.app",
+      "blockedPermissions": [
+        "android.permission.SYSTEM_ALERT_WINDOW"
+      ],
+      "package": "app.tailgate.seeker",
       "predictiveBackGestureEnabled": false
     },
     "experiments": {
@@ -19,7 +21,7 @@
     "ios": {
       "icon": "./assets/expo.icon"
     },
-    "name": "App",
+    "name": "Tailgate",
     "orientation": "portrait",
     "plugins": [
       [
@@ -43,9 +45,9 @@
       "expo-status-bar",
       "expo-font"
     ],
-    "scheme": "app",
-    "slug": "app",
-    "userInterfaceStyle": "automatic",
+    "scheme": "tailgate",
+    "slug": "tailgate",
+    "userInterfaceStyle": "dark",
     "web": {
       "favicon": "./assets/images/favicon.png",
       "output": "static"
