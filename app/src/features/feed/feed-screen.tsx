@@ -15,6 +15,7 @@ import { useRequiredSession } from '@/features/session/session-provider'
 import { BRAND } from '@/features/ui/brand'
 import { FeedSkeleton } from '@/features/feed/feed-skeleton'
 import { StarterScouts, useStarterScouts } from '@/features/crews/starter-scouts'
+import { ExitNews } from '@/features/tail/tail-report'
 import { scoutChip } from '@/features/tail/tail-rules'
 import { ActionButton, DataByCoinGecko, EmptyState, ErrorState, Loading } from '@/features/ui/components'
 
@@ -86,6 +87,8 @@ export function FeedScreen() {
       ListHeaderComponent={
         <View>
           <CrewPicker activeId={active.id} crews={crews.data ?? []} onChange={setActive} />
+          {/* A trader you tailed has sold and you still hold: the most useful news there is. */}
+          <ExitNews />
           {/* No crew of your own yet: offer a feed of your own picks instead of the demo banner. */}
           {starter.show ? <StarterScouts onDismiss={starter.dismiss} /> : null}
           {active.isDemo && starter.settled && !starter.show ? (

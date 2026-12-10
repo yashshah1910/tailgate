@@ -33,8 +33,11 @@ export function TokenScreen({
 }: {
   mint: string
   crewId?: string
-  /** Opened from a crewmate's trade, so the panel below tails it rather than plainly buying. */
-  following?: boolean
+  /**
+   * Opened from a crewmate's trade, so the panel below tails it rather than plainly buying. A
+   * function decides once the sheet (and its live price) is in, for the chase rule.
+   */
+  following?: boolean | ((sheet: TokenSheet) => boolean)
   tailButton?: (sheet: TokenSheet) => ReactNode
 }) {
   const { token } = useRequiredSession()
@@ -137,7 +140,7 @@ export function TokenScreen({
             ) : null
           }
         >
-          {following ? 'Before you tail' : 'Before you buy'}
+          {(typeof following === 'function' ? following(s) : following) ? 'Before you tail' : 'Before you buy'}
         </SectionTitle>
         <View style={{ backgroundColor: BRAND.stock, borderRadius: 14, overflow: 'hidden' }}>
           {lastBuy ? (

@@ -57,3 +57,26 @@ describe('the chase rule from two prices', () => {
     expect(tooFarToCopy(1, null)).toBe(false)
   })
 })
+
+describe('exits to tell you about', () => {
+  it("lists buys you tailed whose trader sold while you didn't, newest first, within the window", async () => {
+    const { openExits } = await import('@/features/tail/tail-rules')
+    const now = 1_000_000_000_000
+    const t = (id: string, leaderSoldAt: number | null, youSold = false, side: 'buy' | 'sell' = 'buy') => ({
+      id,
+      leaderSoldAt,
+      side,
+      youSold,
+    })
+    const items = [
+      t('held', now - 1000),
+      t('old', now - 5 * 86_400_000),
+      t('sold', now - 10, true),
+      t('open', null),
+      t('sell', now - 5, false, 'sell'),
+      t('newer', now - 10),
+    ]
+    expect(openExits(items, now).map((i) => i.id)).toEqual(['newer', 'held', 'old'])
+    expect(openExits(items, now, 3 * 86_400_000).map((i) => i.id)).toEqual(['newer', 'held'])
+  })
+})

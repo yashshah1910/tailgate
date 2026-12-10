@@ -183,3 +183,20 @@ export function copyRecord(l: { tails: number; scored: number; paid: number; ave
     ? `You've tailed them ${times}: ${l.paid ? 'it paid' : "it didn't pay"}, ${avg}`
     : `You've tailed them ${times}: ${l.paid} of ${l.scored} paid, ${avg} on average`
 }
+
+/** How long a trader's exit stays news on the feed: after that it's in your report only. */
+export const EXIT_NEWS_MS = 3 * 24 * 3600_000
+
+/**
+ * The tails whose trader has since sold what you copied them buying, while you haven't: the exit
+ * alert, shown in the app so it works without push. Newest exit first.
+ */
+export function openExits<T extends { side: 'buy' | 'sell'; leaderSoldAt: number | null; youSold: boolean }>(
+  items: T[],
+  now = Date.now(),
+  withinMs = Infinity,
+) {
+  return items
+    .filter((i) => i.side === 'buy' && i.leaderSoldAt != null && !i.youSold && now - i.leaderSoldAt < withinMs)
+    .sort((a, b) => b.leaderSoldAt! - a.leaderSoldAt!)
+}

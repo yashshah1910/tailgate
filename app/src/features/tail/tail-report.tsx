@@ -4,7 +4,7 @@ import { Pressable, Text, View } from 'react-native'
 
 import { apiFetch } from '@/features/api/api-client'
 import { useRequiredSession } from '@/features/session/session-provider'
-import { tailVerdict } from '@/features/tail/tail-rules'
+import { EXIT_NEWS_MS, openExits, tailVerdict } from '@/features/tail/tail-rules'
 import { BRAND } from '@/features/ui/brand'
 import { Card, ErrorState, SectionTitle, TokenAvatar } from '@/features/ui/components'
 import { formatPct, shortAddress, timeAgo } from '@/features/ui/format'
@@ -19,6 +19,10 @@ export interface MyTail {
   estimated: boolean
   resultPct: number | null
   theirResultPct: number | null
+  /** When the trader sold what you tailed them buying. */
+  leaderSoldAt: number | null
+  /** You've sold it since. */
+  youSold: boolean
 }
 
 export interface TailTally {
@@ -67,6 +71,7 @@ export function TailReport() {
       </Text>
     )
   const verdict = tailVerdict(summary)
+  const exits = openExits(items)
   const nameOf = (l: { wallet: string; name: string | null }) => l.name ?? shortAddress(l.wallet)
 
   return (
@@ -77,6 +82,25 @@ export function TailReport() {
           <Text className="text-base font-semibold" style={{ color: tone(summary.averagePct) }}>
             {verdict}
           </Text>
+        ) : null}
+        {exits.length ? (
+          <Pressable
+            accessibilityHint="Opens the token to sell what you hold"
+            accessibilityRole="button"
+            className="gap-1 rounded-lg px-3 py-2"
+            onPress={() =>
+              router.push({ params: { mint: exits[0]!.token.address, side: 'sell' }, pathname: '/me/token/[mint]' })
+            }
+            style={({ pressed }) => ({ backgroundColor: BRAND.down, opacity: pressed ? 0.8 : 1 })}
+          >
+            <Text className="text-sm font-bold" style={{ color: '#FFFFFF' }}>
+              {exitLine(exits[0]!, nameOf(exits[0]!.leader))}
+            </Text>
+            <Text className="text-xs" style={{ color: 'rgba(255,255,255,0.85)' }}>
+              {exits.length > 1 ? `And ${exits.length - 1} more of your tails. ` : ''}You tailed their buy and
+              haven&apos;t sold. Tap to see where it stands, or sell too.
+            </Text>
+          </Pressable>
         ) : null}
         {items.slice(0, SHOWN).map((t) => {
           const who = nameOf(t.leader)
@@ -146,5 +170,44 @@ export function TailReport() {
         </Card>
       ) : null}
     </View>
+  )
+}
+
+/** "The Closer sold SCAT 2 h ago." */
+export function exitLine(t: MyTail, who: string) {
+  return `${who} sold ${t.token.symbol ?? 'it'} ${t.leaderSoldAt ? timeAgo(t.leaderSoldAt) : ''}.`.replace(' .', '.')
+}
+
+/**
+ * On the feed: a trader you tailed has sold, and you still hold. The exit alert, in the app, for
+ * the days after it happens (it stays in your report on Me after that).
+ */
+export function ExitNews() {
+  const q = useMyTails()
+  const router = useRouter()
+  // openExits reads the clock itself (now defaults to Date.now()), keeping render free of it.
+  const exits = openExits(q.data?.items ?? [], undefined, EXIT_NEWS_MS)
+  const first = exits[0]
+  if (!first) return null
+  const who = first.leader.name ?? shortAddress(first.leader.wallet)
+  return (
+    <Pressable
+      accessibilityHint="Opens the token to sell what you hold"
+      accessibilityRole="button"
+      className="mx-3 mb-3 flex-row items-center gap-3 rounded-xl px-4 py-3"
+      onPress={() => router.push({ params: { mint: first.token.address, side: 'sell' }, pathname: '/token/[mint]' })}
+      style={({ pressed }) => ({ backgroundColor: BRAND.down, opacity: pressed ? 0.85 : 1 })}
+    >
+      <Ionicons color="#FFFFFF" name="exit-outline" size={22} />
+      <View className="flex-1">
+        <Text className="text-sm font-bold" style={{ color: '#FFFFFF' }}>
+          {exitLine(first, who)}
+        </Text>
+        <Text className="text-xs" style={{ color: 'rgba(255,255,255,0.85)' }}>
+          {`You tailed their buy${first.resultPct != null ? ` and you're ${formatPct(first.resultPct)}` : ''}. Sell too?`}
+        </Text>
+      </View>
+      <Ionicons color="#FFFFFF" name="chevron-forward" size={18} />
+    </Pressable>
   )
 }

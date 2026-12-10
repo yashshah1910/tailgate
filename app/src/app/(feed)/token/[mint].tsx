@@ -1,5 +1,6 @@
 import { useLocalSearchParams } from 'expo-router'
 
+import type { TokenSheet } from '@/features/api/api-types'
 import { TailPanel } from '@/features/tail/tail-panel'
 import { canTail, tooFarToCopy } from '@/features/tail/tail-rules'
 import { TokenScreen } from '@/features/token/token-screen'
@@ -17,18 +18,17 @@ export default function Token() {
     /** Their price, when opened from a push: the chase rule is checked against the sheet's price. */
     price?: string
   }>()
-  const following = trade && at && !moved && canTail(Number(at)) ? trade : undefined
+  const candidate = trade && at && !moved && canTail(Number(at)) ? trade : undefined
+  // Decided once per sheet, for the heading and the panel alike.
+  const following = (sheet: TokenSheet) =>
+    candidate && !tooFarToCopy(Number(price), sheet.priceUsd) ? candidate : undefined
   return (
     <TokenScreen
       crewId={crew}
-      following={!!following}
+      following={(sheet) => !!following(sheet)}
       mint={mint}
       tailButton={(sheet) => (
-        <TailPanel
-          sheet={sheet}
-          side={side === 'sell' ? 'sell' : 'buy'}
-          tradeId={following && !tooFarToCopy(Number(price), sheet.priceUsd) ? following : undefined}
-        />
+        <TailPanel sheet={sheet} side={side === 'sell' ? 'sell' : 'buy'} tradeId={following(sheet)} />
       )}
     />
   )

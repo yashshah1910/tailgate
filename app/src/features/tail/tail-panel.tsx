@@ -218,19 +218,24 @@ export function TailPanel({
     onSuccess: ({ signature, tradeId: followed }) => landed(signature, followed),
   })
 
+  /** Whether the landed swap counts as a tail: only then is it scored on Me. */
+  const [counted, setCounted] = useState<'checking' | 'yes' | 'no' | null>(null)
   /** A tail confirmed: refresh what you hold, and let the crew see you followed the move. */
   function landed(signature: string, followed: string | undefined) {
     void queryClient.invalidateQueries({ queryKey: ['holding', sheet.address] })
-    if (followed && signature)
-      // Best effort: the swap stands whether or not the crew count updates.
+    if (followed && signature) {
+      setCounted('checking')
+      // Best effort: the swap stands whether or not it counts as a tail.
       reportTail(token, followed, signature)
-        .then(() =>
-          Promise.all([
+        .then(() => {
+          setCounted('yes')
+          return Promise.all([
             queryClient.invalidateQueries({ queryKey: ['feed'] }),
             queryClient.invalidateQueries({ queryKey: ['my-tails'] }),
-          ]),
-        )
-        .catch(() => undefined)
+          ])
+        })
+        .catch(() => setCounted('no'))
+    }
   }
   useEffect(() => {
     if (inFlight && !tail.isPending && resume.isIdle) resume.mutate(inFlight)
@@ -482,14 +487,17 @@ export function TailPanel({
         ) : done ? (
           <View className="gap-2">
             <Text accessibilityLiveRegion="polite" className="font-semibold" style={{ color: BRAND.up }}>
-              {resultWord(done.mode ?? locked, side, !!tradeId)}{' '}
-              {tradeId
+              {resultWord(done.mode ?? locked, side, !!done.tradeId)}{' '}
+              {/* What was actually followed (a buy after their sell isn't), and whether it counted. */}
+              {done.tradeId && counted !== 'no'
                 ? 'Tailgate scores it on Me, under Did tailing pay?, against their own move.'
-                : hasCrew
-                  ? "It will show in your crew's feed in a minute or two."
-                  : 'Start a crew and your friends see moves like this one.'}
+                : done.tradeId
+                  ? "It's in your wallet, but it couldn't be counted as a tail."
+                  : hasCrew
+                    ? "It will show in your crew's feed in a minute or two."
+                    : 'Start a crew and your friends see moves like this one.'}
             </Text>
-            {tradeId ? (
+            {done.tradeId && counted !== 'no' ? (
               <ActionButton
                 icon="stats-chart-outline"
                 label="See how it does"
