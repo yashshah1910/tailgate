@@ -20,9 +20,10 @@ import {
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { useMobileWallet } from '@wallet-ui/react-native-kit'
 
-import { apiFetch } from '@/features/api/api-client'
+import { ApiError, apiFetch } from '@/features/api/api-client'
 import type { FeedItem } from '@/features/api/api-types'
 import { useAppCluster } from '@/features/cluster/data-access/cluster-provider'
+import { clearPendingKudos, getPendingKudos, savePendingKudos } from '@/features/kudos/pending-kudos'
 import { useRequiredSession } from '@/features/session/session-provider'
 import { confirmSignature } from '@/features/wallet/util/confirm-signature'
 
@@ -44,59 +45,83 @@ export function useKudos() {
 
   return useMutation({
     mutationFn: async (item: FeedItem) => {
-      const account = wallet.account ?? (await wallet.connect())
-      const {
-        context: { slot: minContextSlot },
-        value: latestBlockhash,
-      } = await client.rpc.getLatestBlockhash({ commitment: 'confirmed' }).send()
-      const signer = wallet.getTransactionSigner(account.address, minContextSlot)
+      // A kudos sent earlier but never recorded: record that one, never send SKR again.
+      const pending = getPendingKudos(item.id)
+      const signature = pending?.signature ?? (await sendKudos(item))
+      const kudosCluster = pending?.cluster ?? (isMainnet ? 'mainnet' : 'devnet')
+      if (pending && pending.cluster !== (isMainnet ? 'mainnet' : 'devnet'))
+        throw new Error(`This kudos was sent on ${pending.cluster}. Switch back in Me, Network to finish it.`)
+      if (!pending) savePendingKudos(item.id, { at: Date.now(), cluster: kudosCluster, signature })
 
-      const instructions: Instruction[] = [getAddMemoInstruction({ memo: `tailgate:kudos:${item.id}` })]
-      if (isMainnet) {
-        const recipient = address(item.athlete.wallet)
-        const [source] = await findAssociatedTokenPda({
-          mint: SKR_MINT,
-          owner: account.address,
-          tokenProgram: TOKEN_PROGRAM_ADDRESS,
+      try {
+        await confirmSignature(client, signature)
+      } catch (err) {
+        // Failed on chain: nothing was moved, so a fresh attempt is safe.
+        if (err instanceof Error && /failed on chain/.test(err.message)) clearPendingKudos(item.id)
+        throw err
+      }
+      try {
+        const res = await apiFetch<{ kudos: number; skr: boolean; counted: boolean }>('/kudos', {
+          body: { cluster: kudosCluster, signature, tradeId: item.id },
+          token,
         })
-        const [destination] = await findAssociatedTokenPda({
+        clearPendingKudos(item.id)
+        return res
+      } catch (err) {
+        // The API saw the transaction and refused it for good (already given, not a kudos): stop retrying.
+        if (err instanceof ApiError && [400, 404, 409].includes(err.status)) clearPendingKudos(item.id)
+        throw err
+      }
+    },
+    onSettled: () => queryClient.invalidateQueries({ queryKey: ['feed'] }),
+  })
+
+  async function sendKudos(item: FeedItem) {
+    const account = wallet.account ?? (await wallet.connect())
+    const {
+      context: { slot: minContextSlot },
+      value: latestBlockhash,
+    } = await client.rpc.getLatestBlockhash({ commitment: 'confirmed' }).send()
+    const signer = wallet.getTransactionSigner(account.address, minContextSlot)
+
+    const instructions: Instruction[] = [getAddMemoInstruction({ memo: `tailgate:kudos:${item.id}` })]
+    if (isMainnet) {
+      const recipient = address(item.athlete.wallet)
+      const [source] = await findAssociatedTokenPda({
+        mint: SKR_MINT,
+        owner: account.address,
+        tokenProgram: TOKEN_PROGRAM_ADDRESS,
+      })
+      const [destination] = await findAssociatedTokenPda({
+        mint: SKR_MINT,
+        owner: recipient,
+        tokenProgram: TOKEN_PROGRAM_ADDRESS,
+      })
+      instructions.push(
+        getCreateAssociatedTokenIdempotentInstruction({
+          ata: destination,
           mint: SKR_MINT,
           owner: recipient,
-          tokenProgram: TOKEN_PROGRAM_ADDRESS,
-        })
-        instructions.push(
-          getCreateAssociatedTokenIdempotentInstruction({
-            ata: destination,
-            mint: SKR_MINT,
-            owner: recipient,
-            payer: signer,
-          }),
-          getTransferCheckedInstruction({
-            amount: BigInt(KUDOS_SKR * 10 ** SKR_DECIMALS),
-            authority: signer,
-            decimals: SKR_DECIMALS,
-            destination,
-            mint: SKR_MINT,
-            source,
-          }),
-        )
-      }
-
-      const message = pipe(
-        createTransactionMessage({ version: 0 }),
-        (m) => setTransactionMessageFeePayerSigner(signer, m),
-        (m) => setTransactionMessageLifetimeUsingBlockhash(latestBlockhash, m),
-        (m) => appendTransactionMessageInstructions(instructions, m),
+          payer: signer,
+        }),
+        getTransferCheckedInstruction({
+          amount: BigInt(KUDOS_SKR * 10 ** SKR_DECIMALS),
+          authority: signer,
+          decimals: SKR_DECIMALS,
+          destination,
+          mint: SKR_MINT,
+          source,
+        }),
       )
-      assertIsTransactionMessageWithSingleSendingSigner(message)
-      const signature = getBase58Decoder().decode(await signAndSendTransactionMessageWithSigners(message))
-      await confirmSignature(client, signature)
+    }
 
-      return apiFetch<{ kudos: number; skr: boolean }>('/kudos', {
-        body: { cluster: isMainnet ? 'mainnet' : 'devnet', signature, tradeId: item.id },
-        token,
-      })
-    },
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['feed'] }),
-  })
+    const message = pipe(
+      createTransactionMessage({ version: 0 }),
+      (m) => setTransactionMessageFeePayerSigner(signer, m),
+      (m) => setTransactionMessageLifetimeUsingBlockhash(latestBlockhash, m),
+      (m) => appendTransactionMessageInstructions(instructions, m),
+    )
+    assertIsTransactionMessageWithSingleSendingSigner(message)
+    return getBase58Decoder().decode(await signAndSendTransactionMessageWithSigners(message))
+  }
 }

@@ -4,6 +4,7 @@ import { Alert, Pressable, Text, View } from 'react-native'
 
 import type { FeedItem } from '@/features/api/api-types'
 import { useAppCluster } from '@/features/cluster/data-access/cluster-provider'
+import { getPendingKudos } from '@/features/kudos/pending-kudos'
 import { KUDOS_SKR, useKudos } from '@/features/kudos/use-kudos'
 import { useRequiredSession } from '@/features/session/session-provider'
 import { BRAND } from '@/features/ui/brand'
@@ -22,11 +23,13 @@ export function KudosButton({ item }: { item: FeedItem }) {
   const canGive = item.athlete.wallet !== athlete.wallet && !(isMainnet && item.athlete.isDemoWallet)
   const count = kudos.data?.kudos ?? item.kudos
   const sent = kudos.isSuccess || item.youGaveKudos
-  const label = isMainnet ? `${KUDOS_SKR} SKR` : 'Kudos'
+  // Sent on chain but not recorded yet (timeout, offline): finishing it costs nothing more.
+  const pending = !sent && !kudos.isPending && getPendingKudos(item.id) != null
+  const label = pending ? 'Finish' : isMainnet ? `${KUDOS_SKR} SKR` : 'Kudos'
 
   const send = () => kudos.mutate(item, { onError: (e) => Alert.alert('Kudos not sent', formatError(e)) })
   const confirm = () => {
-    if (!isMainnet) return send()
+    if (!isMainnet || pending) return send()
     const who = item.athlete.name ?? 'this trader'
     Alert.alert(
       `Send ${KUDOS_SKR} SKR to ${who}?`,
@@ -51,7 +54,13 @@ export function KudosButton({ item }: { item: FeedItem }) {
       {!canGive ? null : (
         <Pressable
           accessibilityLabel={
-            sent ? 'Kudos sent' : isMainnet ? `Give kudos for ${KUDOS_SKR} SKR` : 'Give practice kudos'
+            pending
+              ? 'Finish recording your kudos'
+              : sent
+                ? 'Kudos sent'
+                : isMainnet
+                  ? `Give kudos for ${KUDOS_SKR} SKR`
+                  : 'Give practice kudos'
           }
           accessibilityRole="button"
           disabled={kudos.isPending || sent}
