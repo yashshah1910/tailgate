@@ -86,15 +86,15 @@ export function FeedScreen() {
           {active.isDemo ? (
             <Pressable
               accessibilityRole="button"
-              className="mx-4 mb-2 flex-row items-center gap-3 rounded-2xl px-4 py-3"
+              className="flex-row items-center gap-3 px-4 py-3"
               onPress={() => router.navigate('/crews')}
-              style={{ backgroundColor: BRAND.accentSoft }}
+              style={{ backgroundColor: BRAND.ink, borderRadius: 12, marginBottom: 12, marginHorizontal: 12 }}
             >
-              <Ionicons color={BRAND.accent} name="eye-outline" size={18} />
-              <Text className="flex-1 text-sm leading-5" style={{ color: BRAND.chalk }}>
-                Demo crew: public wallets with real trades. Tap to start a crew with your friends.
+              <Ionicons color={BRAND.boardLamp} name="eye-outline" size={18} />
+              <Text className="flex-1 text-sm leading-5" style={{ color: BRAND.boardText }}>
+                You&apos;re watching the demo crew: public wallets, real trades. Start a crew with your friends.
               </Text>
-              <Ionicons color={BRAND.muted} name="chevron-forward" size={16} />
+              <Ionicons color={BRAND.boardDim} name="chevron-forward" size={16} />
             </Pressable>
           ) : null}
         </View>
@@ -113,7 +113,14 @@ export function FeedScreen() {
               accessibilityRole="button"
               className="flex-row items-center justify-center gap-2 py-3"
               onPress={() => setExpanded((prev) => new Set(prev).add(row.key))}
-              style={{ borderBottomColor: BRAND.border, borderBottomWidth: 1 }}
+              style={{
+                borderColor: BRAND.graphite,
+                borderRadius: 12,
+                borderStyle: 'dashed',
+                borderWidth: 1.5,
+                marginBottom: 12,
+                marginHorizontal: 12,
+              }}
             >
               <Text className="text-sm font-semibold" style={{ color: BRAND.accent }}>
                 {`Show ${row.hidden} more from ${row.name}`}

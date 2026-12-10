@@ -42,7 +42,7 @@ export function MeScreen() {
           <SectionTitle>Settings</SectionTitle>
           <View
             className="rounded-2xl"
-            style={{ backgroundColor: BRAND.card, borderColor: BRAND.border, borderWidth: 1 }}
+            style={{ backgroundColor: BRAND.stock, borderColor: BRAND.rule, borderWidth: 1 }}
           >
             <SettingRow
               first
@@ -51,8 +51,8 @@ export function MeScreen() {
                 <Switch
                   accessibilityLabel="Show dollar amounts to my crews"
                   onValueChange={(v) => update.mutate({ showAmounts: v })}
-                  thumbColor={BRAND.chalk}
-                  trackColor={{ false: BRAND.border, true: BRAND.accent }}
+                  thumbColor={BRAND.ink}
+                  trackColor={{ false: BRAND.rule, true: BRAND.accent }}
                   value={showAmounts}
                 />
               }
@@ -70,8 +70,8 @@ export function MeScreen() {
                   <Switch
                     accessibilityLabel="Appear in the Seeker League"
                     onValueChange={(v) => update.mutate({ inSeekerLeague: v })}
-                    thumbColor={BRAND.chalk}
-                    trackColor={{ false: BRAND.border, true: BRAND.accent }}
+                    thumbColor={BRAND.ink}
+                    trackColor={{ false: BRAND.rule, true: BRAND.accent }}
                     value={inSeekerLeague}
                   />
                 }
@@ -87,7 +87,9 @@ export function MeScreen() {
               icon="notifications-outline"
               onPress={push.data === 'denied' ? () => void Linking.openSettings() : undefined}
               right={
-                push.data === 'denied' ? <Ionicons color={BRAND.muted} name="chevron-forward" size={18} /> : undefined
+                push.data === 'denied' ? (
+                  <Ionicons color={BRAND.graphite} name="chevron-forward" size={18} />
+                ) : undefined
               }
               subtitle={
                 push.data === 'on'
@@ -103,7 +105,7 @@ export function MeScreen() {
             <SettingRow
               icon="globe-outline"
               onPress={() => router.push('/me/network')}
-              right={<Ionicons color={BRAND.muted} name="chevron-forward" size={18} />}
+              right={<Ionicons color={BRAND.graphite} name="chevron-forward" size={18} />}
               subtitle="Solana cluster and RPC"
               title="Network"
             />
@@ -126,7 +128,7 @@ export function MeScreen() {
               title="Sign out"
             />
           </View>
-          <Text className="py-2 text-center text-xs" style={{ color: BRAND.muted }}>
+          <Text className="py-2 text-center text-xs" style={{ color: BRAND.graphite }}>
             {`Tailgate ${Constants.expoConfig?.version ?? ''}`.trim()}
           </Text>
         </View>
@@ -160,18 +162,18 @@ function SettingRow({
       disabled={!onPress}
       onPress={onPress}
       style={({ pressed }) => ({
-        borderTopColor: BRAND.border,
+        borderTopColor: BRAND.rule,
         borderTopWidth: first ? 0 : 1,
         opacity: pressed ? 0.7 : 1,
       })}
     >
-      <Ionicons color={danger ? BRAND.down : BRAND.muted} name={icon} size={20} />
+      <Ionicons color={danger ? BRAND.down : BRAND.graphite} name={icon} size={20} />
       <View className="flex-1 gap-0.5">
-        <Text className="text-base font-semibold" style={{ color: danger ? BRAND.down : BRAND.chalk }}>
+        <Text className="text-base font-semibold" style={{ color: danger ? BRAND.down : BRAND.ink }}>
           {title}
         </Text>
         {subtitle ? (
-          <Text className="text-xs" style={{ color: BRAND.muted }}>
+          <Text className="text-xs" style={{ color: BRAND.graphite }}>
             {subtitle}
           </Text>
         ) : null}

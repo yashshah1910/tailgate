@@ -120,7 +120,7 @@ export function TailPanel({ sheet }: { sheet: TokenSheet }) {
   if (!isMainnet) {
     return (
       <Card>
-        <Text className="text-sm" style={{ color: BRAND.muted }}>
+        <Text className="text-sm" style={{ color: BRAND.graphite }}>
           Tailing swaps on Solana mainnet. Switch the network to Mainnet in Me, Network.
         </Text>
       </Card>
@@ -132,7 +132,7 @@ export function TailPanel({ sheet }: { sheet: TokenSheet }) {
       <SectionTitle>Tail this move</SectionTitle>
       <Card className="gap-4">
         <View className="gap-2">
-          <Text className="text-xs" style={{ color: BRAND.muted }}>
+          <Text className="text-xs" style={{ color: BRAND.graphite }}>
             Amount
           </Text>
           <Segmented
@@ -142,7 +142,7 @@ export function TailPanel({ sheet }: { sheet: TokenSheet }) {
           />
         </View>
         <View className="gap-2">
-          <Text className="text-xs" style={{ color: BRAND.muted }}>
+          <Text className="text-xs" style={{ color: BRAND.graphite }}>
             Pay with
           </Text>
           <Segmented
@@ -157,7 +157,7 @@ export function TailPanel({ sheet }: { sheet: TokenSheet }) {
 
         <View className="gap-1">
           {quote.isLoading ? (
-            <Text className="text-sm" style={{ color: BRAND.muted }}>
+            <Text className="text-sm" style={{ color: BRAND.graphite }}>
               Getting a Jupiter quote…
             </Text>
           ) : quote.error ? (
@@ -166,7 +166,7 @@ export function TailPanel({ sheet }: { sheet: TokenSheet }) {
             </Text>
           ) : quote.data ? (
             <>
-              <Text className="text-sm leading-5" style={{ color: BRAND.chalk }}>
+              <Text className="text-sm leading-5" style={{ color: BRAND.ink }}>
                 You get about{' '}
                 <Text className="font-bold" style={{ color: BRAND.accent }}>
                   {outTokens != null ? formatAmount(outTokens) : '…'} {sheet.symbol}
@@ -174,7 +174,7 @@ export function TailPanel({ sheet }: { sheet: TokenSheet }) {
                 {' via '}
                 {[...new Set(quote.data.routePlan.map((r) => r.swapInfo.label))].join(' and ')}
               </Text>
-              <Text className="text-sm" style={{ color: impact != null && impact > 2 ? BRAND.warn : BRAND.muted }}>
+              <Text className="text-sm" style={{ color: impact != null && impact > 2 ? BRAND.warn : BRAND.graphite }}>
                 {`Price impact ${impact != null ? `${impact.toFixed(2)}%` : '—'}, max slippage ${SLIPPAGE_BPS / 100}%`}
               </Text>
             </>
@@ -183,7 +183,7 @@ export function TailPanel({ sheet }: { sheet: TokenSheet }) {
 
         {inFlight && !done ? (
           <View className="gap-2">
-            <Text className="font-semibold" style={{ color: BRAND.chalk }}>
+            <Text className="font-semibold" style={{ color: BRAND.ink }}>
               {settleError
                 ? 'Your tail was sent but is not confirmed yet. Check it on Solscan before trying again.'
                 : 'Your tail is on its way. Confirming on Solana…'}
@@ -251,7 +251,7 @@ export function TailPanel({ sheet }: { sheet: TokenSheet }) {
             {formatError(tail.error)}
           </Text>
         ) : null}
-        <Text className="text-xs leading-4" style={{ color: BRAND.muted }}>
+        <Text className="text-xs leading-4" style={{ color: BRAND.graphite }}>
           You review and sign every tail in your wallet. Tailgate never trades for you.
         </Text>
       </Card>

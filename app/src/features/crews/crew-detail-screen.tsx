@@ -53,14 +53,14 @@ export function CrewDetailScreen({ id }: { id: string }) {
             <Display numberOfLines={2} size={34}>
               {c.name}
             </Display>
-            <Text className="text-sm" style={{ color: BRAND.muted }}>
+            <Text className="text-sm" style={{ color: BRAND.graphite }}>
               {`${c.members.length} ${c.members.length === 1 ? 'athlete' : 'athletes'}`}
             </Text>
           </View>
         </View>
 
         {c.isDemo ? (
-          <Text className="text-sm leading-5" style={{ color: BRAND.muted }}>
+          <Text className="text-sm leading-5" style={{ color: BRAND.graphite }}>
             A read-only crew of public Solana wallets, so you can see Tailgate working before your friends join. Their
             trades are real and live.
           </Text>
@@ -68,7 +68,7 @@ export function CrewDetailScreen({ id }: { id: string }) {
 
         {c.inviteCode ? (
           <Card className="items-center gap-3">
-            <Text className="text-sm" style={{ color: BRAND.muted }}>
+            <Text className="text-sm" style={{ color: BRAND.graphite }}>
               Invite code
             </Text>
             <Display color={BRAND.accent} selectable size={52} style={{ letterSpacing: 10 }} weight="black">
@@ -89,10 +89,7 @@ export function CrewDetailScreen({ id }: { id: string }) {
         ) : null}
 
         <SectionTitle>Roster</SectionTitle>
-        <View
-          className="rounded-2xl"
-          style={{ backgroundColor: BRAND.card, borderColor: BRAND.border, borderWidth: 1 }}
-        >
+        <View className="rounded-2xl" style={{ backgroundColor: BRAND.stock, borderColor: BRAND.rule, borderWidth: 1 }}>
           {c.members.map((m, i) => {
             const you = m.wallet === athlete.wallet
             return (
@@ -101,16 +98,16 @@ export function CrewDetailScreen({ id }: { id: string }) {
                 className="flex-row items-center gap-3 px-4 py-3"
                 key={m.wallet}
                 onPress={() => router.push({ params: { wallet: m.wallet }, pathname: '/crews/athlete/[wallet]' })}
-                style={{ borderTopColor: BRAND.border, borderTopWidth: i === 0 ? 0 : 1 }}
+                style={{ borderTopColor: BRAND.rule, borderTopWidth: i === 0 ? 0 : 1 }}
               >
                 <AthleteAvatar name={m.name} size={40} verified={m.verified} wallet={m.wallet} />
                 <View className="flex-1 gap-0.5">
                   <AthleteName name={you ? 'You' : m.name} verified={false} wallet={m.wallet} />
-                  <Text className="text-xs" style={{ color: BRAND.muted }}>
+                  <Text className="text-xs" style={{ color: BRAND.graphite }}>
                     {`${shortAddress(m.wallet)}, ${m.verified ? 'Seeker verified' : m.isDemoWallet ? 'demo wallet' : 'guest'}`}
                   </Text>
                 </View>
-                <Ionicons color={BRAND.muted} name="chevron-forward" size={18} />
+                <Ionicons color={BRAND.graphite} name="chevron-forward" size={18} />
               </Pressable>
             )
           })}

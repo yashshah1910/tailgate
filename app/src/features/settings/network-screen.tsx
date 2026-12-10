@@ -29,11 +29,11 @@ export function NetworkScreen() {
       contentContainerStyle={{ gap: 16, paddingBottom: 40, paddingHorizontal: 16 }}
       keyboardShouldPersistTaps="handled"
     >
-      <Text className="text-sm leading-5" style={{ color: BRAND.muted }}>
+      <Text className="text-sm leading-5" style={{ color: BRAND.graphite }}>
         Tailing a trade needs Mainnet. On Devnet, kudos send a memo without any SKR, so you can practise for free.
       </Text>
 
-      <View className="rounded-2xl" style={{ backgroundColor: BRAND.card, borderColor: BRAND.border, borderWidth: 1 }}>
+      <View className="rounded-2xl" style={{ backgroundColor: BRAND.stock, borderColor: BRAND.rule, borderWidth: 1 }}>
         {ordered.map((c, i) => {
           const isActive = c.id === active.id
           return (
@@ -47,18 +47,18 @@ export function NetworkScreen() {
                 setStatus(null)
                 if (c.isEnabled) setCluster(c.id)
               }}
-              style={{ borderTopColor: BRAND.border, borderTopWidth: i === 0 ? 0 : 1, opacity: c.isEnabled ? 1 : 0.5 }}
+              style={{ borderTopColor: BRAND.rule, borderTopWidth: i === 0 ? 0 : 1, opacity: c.isEnabled ? 1 : 0.5 }}
             >
               <Ionicons
-                color={isActive ? BRAND.accent : BRAND.muted}
+                color={isActive ? BRAND.accent : BRAND.graphite}
                 name={isActive ? 'radio-button-on' : 'radio-button-off'}
                 size={22}
               />
               <View className="flex-1 gap-0.5">
-                <Text className="text-base font-semibold" style={{ color: BRAND.chalk }}>
+                <Text className="text-base font-semibold" style={{ color: BRAND.ink }}>
                   {c.label}
                 </Text>
-                <Text className="text-xs" numberOfLines={1} style={{ color: BRAND.muted }}>
+                <Text className="text-xs" numberOfLines={1} style={{ color: BRAND.graphite }}>
                   {c.url || 'No RPC URL set'}
                 </Text>
               </View>
@@ -69,7 +69,7 @@ export function NetworkScreen() {
 
       <SectionTitle>{`${selected.label} RPC`}</SectionTitle>
       <Card className="gap-3">
-        <Text className="text-sm leading-5" style={{ color: BRAND.muted }}>
+        <Text className="text-sm leading-5" style={{ color: BRAND.graphite }}>
           Use your own RPC for faster, more reliable confirmations. Leave it empty to turn this cluster off.
         </Text>
         <TextInput
@@ -79,8 +79,8 @@ export function NetworkScreen() {
           keyboardType="url"
           onChangeText={(v) => setDraft((d) => ({ ...d, [selected.id]: v }))}
           placeholder="https://"
-          placeholderTextColor={BRAND.muted}
-          style={{ backgroundColor: BRAND.night, borderColor: BRAND.border, borderWidth: 1, color: BRAND.chalk }}
+          placeholderTextColor={BRAND.graphite}
+          style={{ backgroundColor: BRAND.ground, borderColor: BRAND.rule, borderWidth: 1, color: BRAND.ink }}
           value={url}
         />
         {status ? (

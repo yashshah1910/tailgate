@@ -48,7 +48,7 @@
     ],
     "scheme": "tailgate",
     "slug": "tailgate",
-    "userInterfaceStyle": "dark",
+    "userInterfaceStyle": "light",
     "web": {
       "favicon": "./assets/images/favicon.png",
       "output": "static"

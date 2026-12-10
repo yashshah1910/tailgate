@@ -2,6 +2,7 @@ import Ionicons from '@/features/ui/ionicons'
 import { Spinner } from 'heroui-native/spinner'
 import { type ReactNode, useState } from 'react'
 import { Image, Pressable, Text, type TextStyle, View } from 'react-native'
+import Svg, { Line, Path } from 'react-native-svg'
 
 import { BRAND, FONT, JERSEYS } from '@/features/ui/brand'
 import { formatPct, shortAddress, spokenPct } from '@/features/ui/format'
@@ -26,7 +27,7 @@ function hashOf(s: string) {
 export function Display({
   children,
   size = 28,
-  color = BRAND.chalk,
+  color = BRAND.ink,
   weight = 'bold',
   style,
   numberOfLines,
@@ -59,11 +60,73 @@ export function Display({
 
 export function Card({ children, className = '' }: { children: ReactNode; className?: string }) {
   return (
-    <View
-      className={`rounded-2xl p-4 ${className}`}
-      style={{ backgroundColor: BRAND.card, borderColor: BRAND.border, borderWidth: 1 }}
-    >
+    <View className={`p-4 ${className}`} style={{ backgroundColor: BRAND.stock, borderRadius: 10 }}>
       {children}
+    </View>
+  )
+}
+
+/**
+ * A ticket stub: the main part, a perforation with a notch bitten out at each end, and the
+ * stub. Feed posts are tickets because you can tail them.
+ */
+export function Ticket({
+  children,
+  stub,
+  stripe,
+  stubWidth = 108,
+}: {
+  children: ReactNode
+  stub: ReactNode
+  /** A team colour down the left edge. */
+  stripe?: string
+  stubWidth?: number
+}) {
+  const notch = 9
+  const hole = {
+    backgroundColor: BRAND.ground,
+    borderRadius: notch,
+    height: notch * 2,
+    left: 0,
+    position: 'absolute' as const,
+    width: notch * 2,
+  }
+  return (
+    <View style={{ backgroundColor: BRAND.stock, borderRadius: 12, flexDirection: 'row', overflow: 'hidden' }}>
+      {stripe ? <View style={{ backgroundColor: stripe, width: 6 }} /> : null}
+      <View style={{ flex: 1, padding: 14 }}>{children}</View>
+      {/* The perforation: a notch bitten out of each edge and a dashed tear line between. */}
+      <View style={{ width: notch * 2 }}>
+        <View style={{ ...hole, top: -notch }} />
+        <View
+          style={{
+            alignItems: 'center',
+            bottom: notch,
+            gap: 5,
+            left: notch - 1,
+            overflow: 'hidden',
+            position: 'absolute',
+            top: notch,
+            width: 2,
+          }}
+        >
+          {Array.from({ length: 40 }, (_, k) => (
+            <View key={k} style={{ backgroundColor: BRAND.rule, height: 5, width: 2 }} />
+          ))}
+        </View>
+        <View style={{ ...hole, bottom: -notch }} />
+      </View>
+      <View
+        style={{
+          alignItems: 'center',
+          justifyContent: 'center',
+          paddingHorizontal: 8,
+          paddingVertical: 12,
+          width: stubWidth,
+        }}
+      >
+        {stub}
+      </View>
     </View>
   )
 }
@@ -71,8 +134,10 @@ export function Card({ children, className = '' }: { children: ReactNode; classN
 /** A section heading inside a scrolling screen. */
 export function SectionTitle({ children, right }: { children: ReactNode; right?: ReactNode }) {
   return (
-    <View className="flex-row items-end justify-between pt-2">
-      <Display size={22}>{children}</Display>
+    <View className="flex-row items-end justify-between pt-3">
+      <Display size={28} weight="black">
+        {children}
+      </Display>
       {right}
     </View>
   )
@@ -95,7 +160,7 @@ export function TokenAvatar({
       <Image
         onError={() => setFailed(true)}
         source={{ headers: IMAGE_HEADERS, uri: imageUrl }}
-        style={{ backgroundColor: BRAND.border, borderRadius: size / 2, height: size, width: size }}
+        style={{ backgroundColor: BRAND.rule, borderRadius: size / 2, height: size, width: size }}
       />
     )
   // No logo: a coin in a colour of its own, so two unknown tokens never look alike.
@@ -104,15 +169,13 @@ export function TokenAvatar({
     <View
       className="items-center justify-center"
       style={{
-        backgroundColor: `${color}33`,
-        borderColor: color,
+        backgroundColor: color,
         borderRadius: size / 2,
-        borderWidth: 1.5,
         height: size,
         width: size,
       }}
     >
-      <Display color={BRAND.chalk} size={size * 0.42}>
+      <Display color="#fff" size={size * 0.42}>
         {(symbol ?? '?').replace(/^\$/, '').slice(0, 2).toUpperCase()}
       </Display>
     </View>
@@ -136,9 +199,17 @@ export function initialsOf(name: string) {
     .toUpperCase()
 }
 
+/** A basketball jersey's outline in a 100×100 box: straps, armholes and a scoop neck. */
+const JERSEY_PATH = 'M29 3 L40 3 Q50 20 60 3 L71 3 Q73 24 90 31 L90 97 L10 97 L10 31 Q27 24 29 3 Z'
+
+/** An athlete's jersey colour, derived from the wallet so it never changes. */
+export function jerseyOf(wallet: string) {
+  return JERSEYS[hashOf(wallet) % JERSEYS.length]
+}
+
 /**
- * An athlete's avatar is a jersey: a team colour and initials (or a jersey number
- * for an unnamed wallet), both derived from the wallet so they never change.
+ * An athlete's avatar is their jersey: a team colour with their initials (or, for an unnamed
+ * wallet, a number) where the shirt number goes. Both come from the wallet, so they never change.
  */
 export function AthleteAvatar({
   wallet,
@@ -154,14 +225,22 @@ export function AthleteAvatar({
   const h = hashOf(wallet)
   const color = JERSEYS[h % JERSEYS.length]
   const label = name ? initialsOf(name) : String((h % 98) + 1)
-  const badge = Math.max(14, size * 0.36)
+  const badge = Math.max(14, size * 0.38)
   return (
     <View importantForAccessibility="no-hide-descendants" style={{ height: size, width: size }}>
-      <View
-        className="items-center justify-center"
-        style={{ backgroundColor: color, borderRadius: size / 2, height: size, width: size }}
-      >
-        <Display color="#fff" size={size * (label.length > 1 ? 0.44 : 0.52)} weight="black">
+      <Svg height={size} viewBox="0 0 100 100" width={size}>
+        <Path d={JERSEY_PATH} fill={color} />
+        {/* Neck and armhole trim, so the shape reads as a jersey even when small. */}
+        <Path
+          d="M40 3 Q50 20 60 3 M71 3 Q73 24 90 31 M29 3 Q27 24 10 31"
+          fill="none"
+          stroke="#fff"
+          strokeOpacity={0.6}
+          strokeWidth={5}
+        />
+      </Svg>
+      <View style={{ alignItems: 'center', left: 0, position: 'absolute', right: 0, top: size * 0.36 }}>
+        <Display color="#fff" size={size * (label.length > 1 ? 0.42 : 0.5)} weight="black">
           {label}
         </Display>
       </View>
@@ -169,11 +248,11 @@ export function AthleteAvatar({
         <View
           className="absolute items-center justify-center"
           style={{
-            backgroundColor: BRAND.night,
+            backgroundColor: BRAND.stock,
             borderRadius: badge / 2,
             bottom: -2,
             height: badge,
-            right: -2,
+            right: -3,
             width: badge,
           }}
         >
@@ -196,12 +275,12 @@ export function CrewCrest({
   demo?: boolean
   size?: number
 }) {
-  const color = demo ? BRAND.accent : JERSEYS[hashOf(id) % JERSEYS.length]
+  const color = demo ? BRAND.ink : JERSEYS[hashOf(id) % JERSEYS.length]
   return (
     <View
       className="items-center justify-center"
       style={{
-        backgroundColor: demo ? BRAND.accentSoft : color,
+        backgroundColor: color,
         borderBottomLeftRadius: size / 2,
         borderBottomRightRadius: size / 2,
         borderTopLeftRadius: size / 5,
@@ -211,7 +290,7 @@ export function CrewCrest({
       }}
     >
       {demo ? (
-        <Ionicons color={BRAND.accent} name="eye-outline" size={size * 0.46} />
+        <Ionicons color="#fff" name="eye-outline" size={size * 0.46} />
       ) : (
         <Display color="#fff" size={size * 0.44} weight="black">
           {initialsOf(name)}
@@ -239,7 +318,7 @@ export function AthleteName({
       accessible
       className="shrink flex-row items-center gap-1"
     >
-      <Text className={`shrink font-semibold ${className}`} numberOfLines={1} style={{ color: BRAND.chalk }}>
+      <Text className={`shrink font-semibold ${className}`} numberOfLines={1} style={{ color: BRAND.ink }}>
         {name ?? shortAddress(wallet)}
       </Text>
       {verified ? <Ionicons color={BRAND.accent} name="checkmark-circle" size={14} /> : null}
@@ -261,7 +340,7 @@ export function ChangeText({
   inverse?: boolean
 }) {
   const good = value != null && (inverse ? value <= 0 : value >= 0)
-  const color = value == null ? BRAND.muted : good ? BRAND.up : BRAND.down
+  const color = value == null ? BRAND.graphite : good ? BRAND.up : BRAND.down
   return (
     <Text className={`font-semibold ${className}`} style={{ color }}>
       {formatPct(value)}
@@ -284,7 +363,7 @@ export function Move({
 }) {
   if (value == null || !Number.isFinite(value))
     return (
-      <Display color={BRAND.muted} size={size}>
+      <Display color={BRAND.graphite} size={size}>
         —
       </Display>
     )
@@ -312,25 +391,22 @@ export function Segmented<T extends string>({
   onChange: (v: T) => void
 }) {
   return (
-    <View
-      className="flex-row rounded-full p-1"
-      style={{ backgroundColor: BRAND.card, borderColor: BRAND.border, borderWidth: 1 }}
-    >
+    <View className="flex-row p-1" style={{ backgroundColor: BRAND.ground, borderRadius: 10 }}>
       {options.map((o) => {
         const active = o.value === value
         return (
           <Pressable
             accessibilityRole="tab"
             accessibilityState={{ selected: active }}
-            className="flex-1 items-center rounded-full py-2"
+            className="flex-1 items-center py-2"
             key={o.value}
             onPress={() => onChange(o.value)}
-            style={{ backgroundColor: active ? BRAND.accent : 'transparent' }}
+            style={{ backgroundColor: active ? BRAND.ink : 'transparent', borderRadius: 8 }}
           >
             <Text
               className="text-sm font-semibold"
               numberOfLines={1}
-              style={{ color: active ? BRAND.night : BRAND.muted }}
+              style={{ color: active ? BRAND.stock : BRAND.graphite }}
             >
               {o.label}
             </Text>
@@ -350,12 +426,12 @@ export function Pill({ label, active, onPress }: { label: string; active?: boole
       className="rounded-full px-4 py-2"
       onPress={onPress}
       style={{
-        backgroundColor: active ? BRAND.accent : BRAND.card,
-        borderColor: active ? BRAND.accent : BRAND.border,
+        backgroundColor: active ? BRAND.ink : BRAND.stock,
+        borderColor: active ? BRAND.ink : BRAND.rule,
         borderWidth: 1,
       }}
     >
-      <Text className="text-sm font-semibold" style={{ color: active ? BRAND.night : BRAND.chalk }}>
+      <Text className="text-sm font-semibold" style={{ color: active ? BRAND.stock : BRAND.ink }}>
         {label}
       </Text>
     </Pressable>
@@ -383,24 +459,17 @@ export function ActionButton({
   danger?: boolean
 }) {
   const off = disabled || loading
-  const bg =
-    variant === 'primary'
-      ? off && !loading
-        ? BRAND.border
-        : BRAND.accent
-      : variant === 'secondary'
-        ? BRAND.card
-        : 'transparent'
+  const bg = variant === 'primary' ? (off && !loading ? BRAND.rule : BRAND.accent) : 'transparent'
   const fg =
     variant === 'primary'
       ? off && !loading
-        ? BRAND.muted
-        : BRAND.night
+        ? BRAND.graphite
+        : BRAND.onAccent
       : danger
         ? BRAND.down
         : off
-          ? BRAND.muted
-          : BRAND.chalk
+          ? BRAND.graphite
+          : BRAND.ink
   const pad = size === 'lg' ? 'py-4' : size === 'sm' ? 'py-2 px-4' : 'py-3 px-5'
   return (
     <Pressable
@@ -410,21 +479,24 @@ export function ActionButton({
       onPress={onPress}
       style={({ pressed }) => ({
         backgroundColor: bg,
-        borderColor: variant === 'secondary' ? BRAND.border : 'transparent',
-        borderRadius: 999,
-        borderWidth: variant === 'secondary' ? 1 : 0,
+        borderColor: variant === 'secondary' ? BRAND.ink : 'transparent',
+        borderRadius: size === 'sm' ? 8 : 12,
+        borderWidth: variant === 'secondary' ? 1.5 : 0,
         opacity: pressed ? 0.8 : 1,
         transform: [{ scale: pressed ? 0.98 : 1 }],
       })}
     >
       <View className={`flex-row items-center justify-center gap-2 ${pad}`}>
         {loading ? <Spinner color={fg} size="sm" /> : icon ? <Ionicons color={fg} name={icon} size={18} /> : null}
-        <Text
-          className={`font-bold ${size === 'lg' ? 'text-lg' : size === 'sm' ? 'text-sm' : 'text-base'}`}
-          style={{ color: fg }}
-        >
-          {label}
-        </Text>
+        {size === 'sm' ? (
+          <Text className="text-sm font-bold" style={{ color: fg }}>
+            {label}
+          </Text>
+        ) : (
+          <Display color={fg} size={size === 'lg' ? 24 : 20}>
+            {label}
+          </Display>
+        )}
       </View>
     </Pressable>
   )
@@ -434,7 +506,7 @@ export function Loading({ label }: { label?: string }) {
   return (
     <View className="flex-1 items-center justify-center gap-3 py-16">
       <Spinner color={BRAND.accent} />
-      {label ? <Text style={{ color: BRAND.muted }}>{label}</Text> : null}
+      {label ? <Text style={{ color: BRAND.graphite }}>{label}</Text> : null}
     </View>
   )
 }
@@ -443,7 +515,7 @@ export function ErrorState({ error, onRetry }: { error: unknown; onRetry?: () =>
   return (
     <View className="items-center gap-3 px-8 py-16">
       <Ionicons color={BRAND.down} name="cloud-offline-outline" size={32} />
-      <Text className="text-center" style={{ color: BRAND.chalk }}>
+      <Text className="text-center" style={{ color: BRAND.ink }}>
         {error instanceof Error ? error.message : 'Something went wrong.'}
       </Text>
       {onRetry ? <ActionButton label="Try again" onPress={onRetry} size="sm" variant="secondary" /> : null}
@@ -465,15 +537,15 @@ export function EmptyState({
   return (
     <View className="items-center gap-3 px-8 py-16">
       <View
-        className="h-16 w-16 items-center justify-center rounded-full"
-        style={{ backgroundColor: BRAND.accentSoft }}
+        className="h-16 w-16 items-center justify-center"
+        style={{ backgroundColor: BRAND.accentSoft, borderRadius: 14 }}
       >
         <Ionicons color={BRAND.accent} name={icon} size={30} />
       </View>
-      <Display size={26} style={{ textAlign: 'center' }}>
+      <Display size={30} style={{ textAlign: 'center' }} weight="black">
         {title}
       </Display>
-      <Text className="text-center leading-5" style={{ color: BRAND.muted }}>
+      <Text className="text-center leading-5" style={{ color: BRAND.graphite }}>
         {body}
       </Text>
       {children}
@@ -484,7 +556,7 @@ export function EmptyState({
 /** CoinGecko's attribution, shown wherever its data appears. */
 export function DataByCoinGecko() {
   return (
-    <Text className="py-4 text-center text-xs" style={{ color: BRAND.muted }}>
+    <Text className="py-4 text-center text-xs" style={{ color: BRAND.graphite }}>
       Market and wallet data by CoinGecko
     </Text>
   )

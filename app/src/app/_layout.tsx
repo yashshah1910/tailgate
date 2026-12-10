@@ -70,12 +70,12 @@ function AppTabs() {
     <Tabs
       screenOptions={{
         headerShown: false,
-        sceneStyle: { backgroundColor: BRAND.night },
+        sceneStyle: { backgroundColor: BRAND.ground },
         tabBarActiveTintColor: BRAND.accent,
         tabBarHideOnKeyboard: true,
-        tabBarInactiveTintColor: BRAND.muted,
+        tabBarInactiveTintColor: BRAND.graphite,
         tabBarLabelStyle: { fontSize: 11, fontWeight: '600' },
-        tabBarStyle: { backgroundColor: BRAND.night, borderTopColor: BRAND.border },
+        tabBarStyle: { backgroundColor: BRAND.ground, borderTopColor: BRAND.rule },
       }}
     >
       <Tabs.Screen name="(feed)" options={tab('Feed', 'pulse-outline', 'pulse')} />

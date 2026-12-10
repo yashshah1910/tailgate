@@ -46,7 +46,7 @@ export function KudosButton({ item }: { item: FeedItem }) {
       {count > 0 ? (
         <View accessibilityLabel={`${count} kudos`} className="flex-row items-center gap-0.5">
           <Ionicons color={BRAND.accent} name="flame" size={13} />
-          <Text className="text-xs" style={{ color: BRAND.muted }}>
+          <Text className="text-xs" style={{ color: BRAND.graphite }}>
             {count}
           </Text>
         </View>
@@ -72,16 +72,20 @@ export function KudosButton({ item }: { item: FeedItem }) {
             className="flex-row items-center gap-1 rounded-full px-3 py-1.5"
             style={{
               backgroundColor: sent ? BRAND.accent : 'transparent',
-              borderColor: sent ? BRAND.accent : BRAND.border,
+              borderColor: sent ? BRAND.accent : BRAND.rule,
               borderWidth: 1,
             }}
           >
             {kudos.isPending ? (
               <Spinner color={BRAND.accent} size="sm" />
             ) : (
-              <Ionicons color={sent ? BRAND.night : BRAND.accent} name={sent ? 'flame' : 'flame-outline'} size={14} />
+              <Ionicons
+                color={sent ? BRAND.onAccent : BRAND.accent}
+                name={sent ? 'flame' : 'flame-outline'}
+                size={14}
+              />
             )}
-            <Text className="text-xs font-semibold" style={{ color: sent ? BRAND.night : BRAND.chalk }}>
+            <Text className="text-xs font-semibold" style={{ color: sent ? BRAND.onAccent : BRAND.ink }}>
               {sent ? 'Sent' : label}
             </Text>
           </View>

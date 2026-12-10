@@ -79,28 +79,25 @@ export function CrewsScreen() {
       keyboardShouldPersistTaps="handled"
     >
       {list.length ? (
-        <View
-          className="rounded-2xl"
-          style={{ backgroundColor: BRAND.card, borderColor: BRAND.border, borderWidth: 1 }}
-        >
+        <View className="rounded-2xl" style={{ backgroundColor: BRAND.stock, borderColor: BRAND.rule, borderWidth: 1 }}>
           {list.map((c, i) => (
             <Pressable
               accessibilityRole="button"
               className="flex-row items-center gap-3 px-4 py-3"
               key={c.id}
               onPress={() => router.push({ params: { id: c.id }, pathname: '/crews/[id]' })}
-              style={{ borderTopColor: BRAND.border, borderTopWidth: i === 0 ? 0 : 1 }}
+              style={{ borderTopColor: BRAND.rule, borderTopWidth: i === 0 ? 0 : 1 }}
             >
               <CrewCrest demo={c.isDemo} id={c.id} name={c.name} />
               <View className="flex-1 gap-0.5">
-                <Text className="text-base font-semibold" numberOfLines={1} style={{ color: BRAND.chalk }}>
+                <Text className="text-base font-semibold" numberOfLines={1} style={{ color: BRAND.ink }}>
                   {c.name}
                 </Text>
-                <Text className="text-xs" style={{ color: BRAND.muted }}>
+                <Text className="text-xs" style={{ color: BRAND.graphite }}>
                   {`${c.members} ${c.members === 1 ? 'athlete' : 'athletes'}${c.isDemo ? ', public demo wallets' : ''}`}
                 </Text>
               </View>
-              <Ionicons color={BRAND.muted} name="chevron-forward" size={18} />
+              <Ionicons color={BRAND.graphite} name="chevron-forward" size={18} />
             </Pressable>
           ))}
         </View>
@@ -108,7 +105,7 @@ export function CrewsScreen() {
 
       <SectionTitle>Start a crew</SectionTitle>
       <Card className="gap-3">
-        <Text className="text-sm leading-5" style={{ color: BRAND.muted }}>
+        <Text className="text-sm leading-5" style={{ color: BRAND.graphite }}>
           Name it, then share the invite code. Everyone who joins sees each other&apos;s trades and competes in a weekly
           table.
         </Text>
@@ -118,9 +115,9 @@ export function CrewsScreen() {
           onChangeText={setName}
           onSubmitEditing={() => name.trim() && create.mutate()}
           placeholder="Crew name, e.g. Sunday Degens"
-          placeholderTextColor={BRAND.muted}
+          placeholderTextColor={BRAND.graphite}
           returnKeyType="done"
-          style={{ backgroundColor: BRAND.night, borderColor: BRAND.border, borderWidth: 1, color: BRAND.chalk }}
+          style={{ backgroundColor: BRAND.ground, borderColor: BRAND.rule, borderWidth: 1, color: BRAND.ink }}
           value={name}
         />
         <ActionButton
@@ -144,7 +141,7 @@ export function CrewsScreen() {
             style={{ backgroundColor: BRAND.accentSoft }}
           >
             <Ionicons color={BRAND.accent} name="mail-open-outline" size={16} />
-            <Text className="flex-1 text-sm" style={{ color: BRAND.chalk }}>
+            <Text className="flex-1 text-sm" style={{ color: BRAND.ink }}>
               You were invited to this crew. Tap Join to get in.
             </Text>
           </View>
@@ -157,11 +154,11 @@ export function CrewsScreen() {
           onChangeText={(v) => setCode(v.replace(/[^a-z0-9]/gi, '').toUpperCase())}
           onSubmitEditing={() => code.length === 6 && join.mutate()}
           placeholder="ABC123"
-          placeholderTextColor="#6B7694"
+          placeholderTextColor={BRAND.graphite}
           returnKeyType="go"
           style={{
-            backgroundColor: BRAND.night,
-            borderColor: code.length === 6 ? BRAND.accent : BRAND.border,
+            backgroundColor: BRAND.ground,
+            borderColor: code.length === 6 ? BRAND.accent : BRAND.rule,
             borderWidth: 1,
             color: BRAND.accent,
             fontFamily: FONT.display,
@@ -175,10 +172,10 @@ export function CrewsScreen() {
           <View className="flex-row items-center gap-3">
             <CrewCrest id={preview.data.id} name={preview.data.name} size={36} />
             <View className="flex-1">
-              <Text className="font-semibold" numberOfLines={1} style={{ color: BRAND.chalk }}>
+              <Text className="font-semibold" numberOfLines={1} style={{ color: BRAND.ink }}>
                 {preview.data.name}
               </Text>
-              <Text className="text-xs" style={{ color: BRAND.muted }}>
+              <Text className="text-xs" style={{ color: BRAND.graphite }}>
                 {preview.data.joined
                   ? "You're already in this crew."
                   : preview.data.full

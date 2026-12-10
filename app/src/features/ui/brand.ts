@@ -1,45 +1,55 @@
 /**
- * Tailgate's palette: a stadium at night. Navy stands, maize scoreboard lights,
- * turf green for gains and a hot coral for losses.
+ * Tailgate's palette: a gameday programme. Cool stadium concrete underfoot, white ticket stock
+ * for anything you can act on, ink for type, kickoff ultramarine for actions, and the officials'
+ * colours for results: turf green when a call paid off, penalty-flag red when it didn't.
+ * The scoreboard is the one dark surface.
  */
 export const BRAND = {
-  /** Screen background. */
-  night: '#0A0F1E',
-  /** Raised surfaces: panels, inputs, the tab bar. */
-  card: '#121A2D',
-  /** Hairlines and outlines. */
-  border: '#1F2942',
+  /** Screen background: concrete. */
+  ground: '#E6E8EC',
+  /** Ticket stock: posts, panels, inputs, the tab bar. */
+  stock: '#FFFFFF',
+  /** Rules, perforations and outlines. */
+  rule: '#D2D6DE',
   /** Primary text. */
-  chalk: '#EEF1F7',
+  ink: '#1A1C22',
   /** Secondary text. */
-  muted: '#8A93AB',
-  /** The accent: scoreboard maize. */
-  accent: '#FFC93C',
-  accentSoft: 'rgba(255, 201, 60, 0.14)',
-  up: '#2BD98B',
-  down: '#FF5C7A',
-  warn: '#FF9F43',
+  graphite: '#5E6472',
+  /** Kickoff ultramarine: the one action colour. */
+  accent: '#2D2AE0',
+  accentSoft: 'rgba(45, 42, 224, 0.10)',
+  /** Text and icons on the accent. */
+  onAccent: '#FFFFFF',
+  up: '#0B8A55',
+  down: '#E23B2E',
+  warn: '#B45309',
+  /** The scoreboard: the league table's dark panel, and its lamps. */
+  board: '#15171D',
+  boardRule: '#2A2E38',
+  boardText: '#F2F3F5',
+  boardDim: '#8B91A0',
+  boardLamp: '#FFB020',
 } as const
 
-/** Big Shoulders Display: condensed, stadium-signage numerals for scores, ranks and titles. */
+/** Big Shoulders Display: condensed stadium-signage type for scores, ranks, names and titles. */
 export const FONT = {
   display: 'BigShouldersDisplay_800ExtraBold',
   displayBlack: 'BigShouldersDisplay_900Black',
   displaySemi: 'BigShouldersDisplay_600SemiBold',
 } as const
 
-/** Jersey colours for athlete avatars, picked from the wallet so each athlete keeps theirs. */
+/** Jersey colours, picked from the wallet so each athlete keeps theirs. Dark enough for white numbers. */
 export const JERSEYS = [
-  '#3B5BDB',
-  '#7048E8',
-  '#C2255C',
-  '#0B7285',
-  '#E8590C',
-  '#2B8A3E',
-  '#1971C2',
-  '#AE3EC9',
-  '#A61E4D',
-  '#5F3DC4',
-  '#087F5B',
-  '#D9480F',
+  '#2D2AE0',
+  '#6A1FD1',
+  '#C2185B',
+  '#00796B',
+  '#D84315',
+  '#2E7D32',
+  '#1565C0',
+  '#8E24AA',
+  '#AD1457',
+  '#283593',
+  '#00695C',
+  '#BF360C',
 ] as const

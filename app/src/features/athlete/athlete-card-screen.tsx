@@ -21,7 +21,7 @@ import {
 import { formatUsd, shortAddress } from '@/features/ui/format'
 
 function pnlColor(v: number | null) {
-  return v == null || Math.abs(v) < 0.005 ? BRAND.chalk : v > 0 ? BRAND.up : BRAND.down
+  return v == null || Math.abs(v) < 0.005 ? BRAND.ink : v > 0 ? BRAND.up : BRAND.down
 }
 
 /** An athlete's profile: lifetime PnL and holdings from CoinGecko's wallet endpoints. */
@@ -62,7 +62,7 @@ export function AthleteCardView({ wallet, footer }: { wallet: string; footer?: R
             <Display numberOfLines={1} size={34}>
               {a.name ?? shortAddress(a.wallet)}
             </Display>
-            <Text className="text-sm" selectable style={{ color: BRAND.muted }}>
+            <Text className="text-sm" selectable style={{ color: BRAND.graphite }}>
               {subtitle}
             </Text>
             {chip ? (
@@ -71,11 +71,11 @@ export function AthleteCardView({ wallet, footer }: { wallet: string; footer?: R
                   className="rounded-full px-3 py-1"
                   style={{
                     backgroundColor: a.verified ? BRAND.accentSoft : 'transparent',
-                    borderColor: a.verified ? 'transparent' : BRAND.border,
+                    borderColor: a.verified ? 'transparent' : BRAND.rule,
                     borderWidth: 1,
                   }}
                 >
-                  <Text className="text-xs font-semibold" style={{ color: a.verified ? BRAND.accent : BRAND.muted }}>
+                  <Text className="text-xs font-semibold" style={{ color: a.verified ? BRAND.accent : BRAND.graphite }}>
                     {chip}
                   </Text>
                 </View>
@@ -87,7 +87,7 @@ export function AthleteCardView({ wallet, footer }: { wallet: string; footer?: R
         {quiet || (total == null && a.holdingsUsd == null) ? null : (
           <View
             className="flex-row rounded-2xl py-4"
-            style={{ backgroundColor: BRAND.card, borderColor: BRAND.border, borderWidth: 1 }}
+            style={{ backgroundColor: BRAND.stock, borderColor: BRAND.rule, borderWidth: 1 }}
           >
             <Stat color={pnlColor(total)} label="Lifetime PnL" value={formatUsd(total, { signed: true })} />
             <Stat
@@ -111,7 +111,7 @@ export function AthleteCardView({ wallet, footer }: { wallet: string; footer?: R
             title="No trades yet"
           />
         ) : (
-          <Text className="-mt-2 text-xs" style={{ color: BRAND.muted }}>
+          <Text className="-mt-2 text-xs" style={{ color: BRAND.graphite }}>
             {`${a.tokensTraded} ${a.tokensTraded === 1 ? 'token' : 'tokens'} traded on Solana`}
           </Text>
         )}
@@ -176,7 +176,7 @@ export function AthleteCardView({ wallet, footer }: { wallet: string; footer?: R
 function Stat({
   label,
   value,
-  color = BRAND.chalk,
+  color = BRAND.ink,
   divider,
 }: {
   label: string
@@ -187,12 +187,12 @@ function Stat({
   return (
     <View
       className="flex-1 items-center gap-1 px-2"
-      style={{ borderLeftColor: BRAND.border, borderLeftWidth: divider ? 1 : 0 }}
+      style={{ borderLeftColor: BRAND.rule, borderLeftWidth: divider ? 1 : 0 }}
     >
       <Display color={color} numberOfLines={1} size={26}>
         {value}
       </Display>
-      <Text className="text-xs" style={{ color: BRAND.muted }}>
+      <Text className="text-xs" style={{ color: BRAND.graphite }}>
         {label}
       </Text>
     </View>
@@ -201,7 +201,7 @@ function Stat({
 
 function Rows({ children }: { children: ReactNode }) {
   return (
-    <View className="rounded-2xl" style={{ backgroundColor: BRAND.card, borderColor: BRAND.border, borderWidth: 1 }}>
+    <View className="rounded-2xl" style={{ backgroundColor: BRAND.stock, borderColor: BRAND.rule, borderWidth: 1 }}>
       {children}
     </View>
   )
@@ -223,14 +223,14 @@ function Row({
   return (
     <View
       className="flex-row items-center gap-3 px-4 py-3"
-      style={{ borderTopColor: BRAND.border, borderTopWidth: first ? 0 : 1 }}
+      style={{ borderTopColor: BRAND.rule, borderTopWidth: first ? 0 : 1 }}
     >
       {left}
       <View className="flex-1 gap-0.5">
         <Display numberOfLines={1} size={20}>
           {title}
         </Display>
-        <Text className="text-xs" numberOfLines={1} style={{ color: BRAND.muted }}>
+        <Text className="text-xs" numberOfLines={1} style={{ color: BRAND.graphite }}>
           {subtitle}
         </Text>
       </View>

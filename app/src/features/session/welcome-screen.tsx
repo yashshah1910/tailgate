@@ -32,7 +32,7 @@ export function WelcomeScreen() {
   const invited = parseInviteCode(Linking.useLinkingURL()) ?? peekPendingInvite()
 
   return (
-    <SafeAreaView style={{ backgroundColor: BRAND.night, flex: 1 }}>
+    <SafeAreaView style={{ backgroundColor: BRAND.ground, flex: 1 }}>
       <View className="flex-1 justify-between px-6 pb-6 pt-8">
         <View className="gap-1">
           <Image
@@ -43,7 +43,7 @@ export function WelcomeScreen() {
           <Display size={84} style={{ letterSpacing: -1, lineHeight: 100 }} weight="black">
             Tailgate
           </Display>
-          <Text className="text-lg" style={{ color: BRAND.muted }}>
+          <Text className="text-lg" style={{ color: BRAND.graphite }}>
             Strava for your wallet. Your crew&apos;s real trades, a weekly league, and one tap to follow a move.
           </Text>
         </View>
@@ -58,10 +58,10 @@ export function WelcomeScreen() {
                 <Ionicons color={BRAND.accent} name={p.icon} size={20} />
               </View>
               <View className="flex-1 gap-0.5">
-                <Text className="text-base font-semibold" style={{ color: BRAND.chalk }}>
+                <Text className="text-base font-semibold" style={{ color: BRAND.ink }}>
                   {p.title}
                 </Text>
-                <Text className="text-sm leading-5" style={{ color: BRAND.muted }}>
+                <Text className="text-sm leading-5" style={{ color: BRAND.graphite }}>
                   {p.body}
                 </Text>
               </View>
@@ -76,7 +76,7 @@ export function WelcomeScreen() {
               style={{ backgroundColor: BRAND.accentSoft }}
             >
               <Ionicons color={BRAND.accent} name="mail-open-outline" size={16} />
-              <Text className="flex-1 text-sm" style={{ color: BRAND.chalk }}>
+              <Text className="flex-1 text-sm" style={{ color: BRAND.ink }}>
                 {`You're invited to a crew (code ${invited}). Connect, and it's waiting in Crews.`}
               </Text>
             </View>
@@ -93,7 +93,7 @@ export function WelcomeScreen() {
             onPress={() => signIn.mutate()}
             size="lg"
           />
-          <Text className="text-center text-xs leading-4" style={{ color: BRAND.muted }}>
+          <Text className="text-center text-xs leading-4" style={{ color: BRAND.graphite }}>
             You sign a free message to prove the wallet is yours. No Seeker? You can still join crews as a guest.
           </Text>
         </View>

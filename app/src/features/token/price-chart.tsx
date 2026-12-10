@@ -17,7 +17,7 @@ export function PriceChart({ chart, entries }: { chart: TokenSheet['chart']; ent
   if (chart.length < 2)
     return (
       <View className="items-center justify-center" style={{ height: HEIGHT }}>
-        <Text className="text-sm" style={{ color: BRAND.muted }}>
+        <Text className="text-sm" style={{ color: BRAND.graphite }}>
           Not enough trading history to draw a chart yet.
         </Text>
       </View>
@@ -65,10 +65,10 @@ export function PriceChart({ chart, entries }: { chart: TokenSheet['chart']; ent
               <Circle
                 cx={x(Math.min(e.at, t1))}
                 cy={y(closeAt(Math.min(e.at, t1)))}
-                fill={e.side === 'buy' ? BRAND.accent : BRAND.night}
+                fill={e.side === 'buy' ? BRAND.accent : BRAND.ground}
                 key={`${e.wallet}-${e.at}-${i}`}
                 r={5}
-                stroke={e.side === 'buy' ? BRAND.night : BRAND.accent}
+                stroke={e.side === 'buy' ? BRAND.ground : BRAND.accent}
                 strokeWidth={2}
               />
             ))}

@@ -4,14 +4,14 @@ import { Pressable, Text, View } from 'react-native'
 
 import { dexName, type FeedEntry } from '@/features/feed/group'
 import { BRAND } from '@/features/ui/brand'
-import { AthleteAvatar, AthleteName, Display, Move, TokenAvatar } from '@/features/ui/components'
+import { AthleteAvatar, AthleteName, Display, jerseyOf, Move, Ticket, TokenAvatar } from '@/features/ui/components'
 import { formatAmount, formatPrice, formatUsd, shortAddress, spokenPct, timeAgo } from '@/features/ui/format'
 
-const AVATAR = 44
+const AVATAR = 40
 
 /**
- * One crewmate's move, laid out like an activity post: who, what they did and where,
- * then a ticket with the token and how the price has moved since.
+ * One crewmate's move as a ticket: who and what on the main part, in their jersey colour,
+ * and on the stub how the price has moved since. Tap the ticket to see the token and tail it.
  */
 export function FeedCard({
   item,
@@ -22,7 +22,7 @@ export function FeedCard({
   item: FeedEntry
   onPress: () => void
   onPressAthlete?: () => void
-  /** Shown at the top right of the post, e.g. the kudos chip. */
+  /** Shown along the bottom of the ticket, e.g. the kudos chip. */
   action?: ReactNode
 }) {
   const symbol = item.token.symbol ?? item.token.address.slice(0, 4)
@@ -31,15 +31,38 @@ export function FeedCard({
   const where = dexName(item.dex)
   const runs = item.count > 1 ? ` ${item.count} times` : ''
 
+  const amount =
+    item.volumeUsd != null
+      ? formatUsd(item.volumeUsd)
+      : item.tokenAmount != null
+        ? formatAmount(item.tokenAmount)
+        : null
+
   return (
-    <View className="gap-3 px-4 py-4" style={{ borderBottomColor: BRAND.border, borderBottomWidth: 1 }}>
-      <View className="flex-row items-center gap-3">
+    <View style={{ paddingBottom: 12, paddingHorizontal: 12 }}>
+      <Ticket
+        stripe={jerseyOf(item.athlete.wallet)}
+        stub={
+          <Pressable
+            accessibilityHint="Opens the chart and safety checks"
+            accessibilityLabel={`${symbol}, ${spokenPct(item.changePct)} ${sell ? 'since they sold' : 'since they bought'}`}
+            accessibilityRole="button"
+            className="items-center gap-1"
+            onPress={onPress}
+          >
+            <Move inverse={sell} size={28} value={item.changePct} />
+            <Text className="text-center text-xs leading-4" style={{ color: BRAND.graphite }}>
+              {sell ? 'since they\nsold' : 'since they\nbought'}
+            </Text>
+          </Pressable>
+        }
+      >
         <Pressable
           accessibilityHint={onPressAthlete ? 'Opens their athlete card' : undefined}
           accessibilityLabel={`${item.athlete.name ?? shortAddress(item.athlete.wallet)}${item.athlete.verified ? ', Seeker verified' : ''}. ${verb}${runs}${where ? ` on ${where}` : ''}, ${timeAgo(item.at)}`}
           accessibilityRole="button"
-          className="flex-1 flex-row items-center gap-3"
           disabled={!onPressAthlete}
+          style={{ alignItems: 'center', flexDirection: 'row', gap: 10 }}
           onPress={onPressAthlete}
         >
           <AthleteAvatar
@@ -48,67 +71,57 @@ export function FeedCard({
             verified={item.athlete.verified}
             wallet={item.athlete.wallet}
           />
-          <View className="flex-1 gap-0.5">
+          <View className="flex-1">
             <AthleteName name={item.athlete.name} verified={false} wallet={item.athlete.wallet} />
-            <Text className="text-sm" numberOfLines={1} style={{ color: BRAND.muted }}>
+            <Text className="text-xs" numberOfLines={1} style={{ color: BRAND.graphite }}>
               {`${verb}${runs}${where ? ` on ${where}` : ''}, ${timeAgo(item.at)}`}
             </Text>
           </View>
         </Pressable>
-        {action}
-      </View>
 
-      <Pressable
-        accessibilityHint="Opens the chart and safety checks"
-        accessibilityLabel={`${symbol}, ${item.volumeUsd != null ? formatUsd(item.volumeUsd) : item.tokenAmount != null ? formatAmount(item.tokenAmount) : ''} at ${formatPrice(item.priceUsd)}, ${spokenPct(item.changePct)} ${sell ? 'since they sold' : 'since they bought'}`}
-        accessibilityRole="button"
-        onPress={onPress}
-        style={({ pressed }) => ({ marginLeft: AVATAR + 12, opacity: pressed ? 0.85 : 1 })}
-      >
-        <View
-          className="flex-row items-center gap-3 rounded-2xl px-3 py-3"
-          style={{ backgroundColor: BRAND.card, borderColor: BRAND.border, borderWidth: 1 }}
+        <Pressable
+          accessibilityHint="Opens the chart and safety checks"
+          accessibilityLabel={`${symbol}${amount ? `, ${amount}` : ''} at ${formatPrice(item.priceUsd)}`}
+          accessibilityRole="button"
+          onPress={onPress}
+          style={({ pressed }) => ({
+            alignItems: 'center',
+            flexDirection: 'row',
+            gap: 10,
+            marginTop: 12,
+            opacity: pressed ? 0.7 : 1,
+          })}
         >
           <TokenAvatar
             address={item.token.address}
             imageUrl={item.token.imageUrl}
-            size={38}
+            size={30}
             symbol={item.token.symbol}
           />
-          <View className="flex-1 gap-0.5">
-            <Display numberOfLines={1} size={22}>
+          <View className="flex-1">
+            <Display numberOfLines={1} size={26} weight="black">
               {symbol}
             </Display>
-            <Text className="text-xs" numberOfLines={1} style={{ color: BRAND.muted }}>
-              {[
-                item.volumeUsd != null
-                  ? formatUsd(item.volumeUsd)
-                  : item.tokenAmount != null
-                    ? formatAmount(item.tokenAmount)
-                    : null,
-                `at ${formatPrice(item.priceUsd)}`,
-              ]
-                .filter(Boolean)
-                .join(' ')}
+            <Text className="text-xs" numberOfLines={1} style={{ color: BRAND.graphite }}>
+              {[amount, `at ${formatPrice(item.priceUsd)}`].filter(Boolean).join(' ')}
             </Text>
           </View>
-          <View className="items-end gap-0.5">
-            <Move inverse={sell} size={26} value={item.changePct} />
-            <Text className="text-xs" style={{ color: BRAND.muted }}>
-              {sell ? 'since they sold' : 'since they bought'}
-            </Text>
-          </View>
-        </View>
-      </Pressable>
+        </Pressable>
 
-      {item.isAnomalous ? (
-        <View className="flex-row items-center gap-1" style={{ marginLeft: AVATAR + 12 }}>
-          <Ionicons color={BRAND.muted} name="alert-circle-outline" size={14} />
-          <Text className="flex-1 text-xs" style={{ color: BRAND.muted }}>
-            CoinGecko flagged this trade as unusual, so it does not count for the league.
-          </Text>
-        </View>
-      ) : null}
+        {action || item.isAnomalous ? (
+          <View style={{ alignItems: 'center', flexDirection: 'row', gap: 8, marginTop: 12 }}>
+            {action}
+            {item.isAnomalous ? (
+              <View className="flex-1 flex-row items-center gap-1">
+                <Ionicons color={BRAND.graphite} name="alert-circle-outline" size={14} />
+                <Text className="flex-1 text-xs" style={{ color: BRAND.graphite }}>
+                  Flagged as unusual by CoinGecko, so it doesn&apos;t count for the league.
+                </Text>
+              </View>
+            ) : null}
+          </View>
+        ) : null}
+      </Ticket>
     </View>
   )
 }

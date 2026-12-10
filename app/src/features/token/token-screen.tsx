@@ -58,7 +58,7 @@ export function TokenScreen({
             <Display numberOfLines={1} size={32}>
               {s.symbol ?? shortAddress(mint)}
             </Display>
-            <Text className="text-sm" numberOfLines={1} style={{ color: BRAND.muted }}>
+            <Text className="text-sm" numberOfLines={1} style={{ color: BRAND.graphite }}>
               {s.name ?? 'Unknown token'}
             </Text>
           </View>
@@ -69,7 +69,7 @@ export function TokenScreen({
           </Display>
           <View className="items-end">
             <Move size={24} value={weekChange} />
-            <Text className="text-xs" style={{ color: BRAND.muted }}>
+            <Text className="text-xs" style={{ color: BRAND.graphite }}>
               {chartLabel(s)}
             </Text>
           </View>
@@ -86,7 +86,7 @@ export function TokenScreen({
         <SectionTitle>Before you tail</SectionTitle>
         <View
           className="overflow-hidden rounded-2xl"
-          style={{ backgroundColor: BRAND.card, borderColor: BRAND.border, borderWidth: 1 }}
+          style={{ backgroundColor: BRAND.stock, borderColor: BRAND.rule, borderWidth: 1 }}
         >
           {lastBuy ? (
             <Row
@@ -156,7 +156,7 @@ function Legend({ color, label, filled }: { color: string; label: string; filled
           width: 12,
         }}
       />
-      <Text className="text-xs" style={{ color: BRAND.muted }}>
+      <Text className="text-xs" style={{ color: BRAND.graphite }}>
         {label}
       </Text>
     </View>
@@ -176,20 +176,20 @@ function Row({
   warn?: boolean
 }) {
   // No reading at all is neither a pass nor a warning.
-  const tone = value === '—' ? BRAND.muted : warn ? BRAND.warn : BRAND.up
-  const wash = value === '—' ? BRAND.border : warn ? 'rgba(255, 159, 67, 0.14)' : 'rgba(43, 217, 139, 0.12)'
+  const tone = value === '—' ? BRAND.graphite : warn ? BRAND.warn : BRAND.up
+  const wash = value === '—' ? BRAND.rule : warn ? 'rgba(255, 159, 67, 0.14)' : 'rgba(43, 217, 139, 0.12)'
   return (
     <View
       className="flex-row items-center gap-3 px-4 py-3"
-      style={{ borderTopColor: BRAND.border, borderTopWidth: 1, marginTop: -1 }}
+      style={{ borderTopColor: BRAND.rule, borderTopWidth: 1, marginTop: -1 }}
     >
       <View className="h-8 w-8 items-center justify-center rounded-full" style={{ backgroundColor: wash }}>
         <Ionicons color={tone} name={icon} size={16} />
       </View>
-      <Text className="flex-1 text-sm leading-5" style={{ color: BRAND.chalk }}>
+      <Text className="flex-1 text-sm leading-5" style={{ color: BRAND.ink }}>
         {label}
       </Text>
-      <Text className="text-sm font-semibold" style={{ color: warn && value !== '—' ? BRAND.warn : BRAND.chalk }}>
+      <Text className="text-sm font-semibold" style={{ color: warn && value !== '—' ? BRAND.warn : BRAND.ink }}>
         {value}
       </Text>
     </View>

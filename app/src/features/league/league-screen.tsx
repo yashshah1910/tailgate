@@ -54,7 +54,7 @@ function weekLabel(start: number, end: number) {
 }
 
 function roiColor(v: number | null) {
-  return v == null ? BRAND.muted : v >= 0 ? BRAND.up : BRAND.down
+  return v == null ? BRAND.graphite : v >= 0 ? BRAND.up : BRAND.down
 }
 
 function useOpenAthlete() {
@@ -66,7 +66,7 @@ function Table({ children }: { children: ReactNode }) {
   return (
     <View
       className="mx-4 rounded-2xl"
-      style={{ backgroundColor: BRAND.card, borderColor: BRAND.border, borderWidth: 1 }}
+      style={{ backgroundColor: BRAND.stock, borderColor: BRAND.rule, borderWidth: 1 }}
     >
       {children}
     </View>
@@ -103,7 +103,7 @@ function CrewTable() {
       <CrewPicker activeId={active.id} crews={crews.data ?? []} onChange={setActive} />
       <View className="gap-1 px-4">
         <Display size={26}>{`Week of ${weekLabel(q.data.weekStart, q.data.weekEnd)}`}</Display>
-        <Text className="text-sm leading-5" style={{ color: BRAND.muted }}>
+        <Text className="text-sm leading-5" style={{ color: BRAND.graphite }}>
           Ranked by return on what each athlete put in this week. Put $50 or more into two or more tokens to rank; thin
           coins count at cost. Resets Monday, UTC.
         </Text>
@@ -144,7 +144,7 @@ function CrewTable() {
                   <Display color={roiColor(r.ranked ? r.roiPct : null)} size={24}>
                     {r.ranked ? formatPct(r.roiPct) : '—'}
                   </Display>
-                  <Text className="text-xs" style={{ color: BRAND.muted }}>
+                  <Text className="text-xs" style={{ color: BRAND.graphite }}>
                     {!r.ranked
                       ? 'not ranked'
                       : r.pnlUsd != null
@@ -192,7 +192,7 @@ function PodiumStep({
   return (
     <Pressable accessibilityRole="button" className="flex-1 items-center gap-2" onPress={onPress}>
       <AthleteAvatar name={name} size={first ? 64 : 52} verified={verified} wallet={wallet} />
-      <Text className="text-sm font-semibold" numberOfLines={1} style={{ color: BRAND.chalk }}>
+      <Text className="text-sm font-semibold" numberOfLines={1} style={{ color: BRAND.ink }}>
         {name ?? `${wallet.slice(0, 4)}…`}
       </Text>
       <Display color={roiColor(roi)} size={first ? 26 : 22}>
@@ -201,15 +201,15 @@ function PodiumStep({
       <View
         className="w-full items-center pt-2"
         style={{
-          backgroundColor: first ? BRAND.accent : BRAND.card,
+          backgroundColor: first ? BRAND.accent : BRAND.stock,
           borderTopLeftRadius: 16,
           borderTopRightRadius: 16,
-          borderColor: first ? BRAND.accent : BRAND.border,
+          borderColor: first ? BRAND.accent : BRAND.rule,
           borderWidth: 1,
           height,
         }}
       >
-        <Display color={first ? BRAND.night : BRAND.muted} size={first ? 44 : 36} weight="black">
+        <Display color={first ? BRAND.onAccent : BRAND.graphite} size={first ? 44 : 36} weight="black">
           {place}
         </Display>
       </View>
@@ -246,15 +246,15 @@ function TableRow({
       className="flex-row items-center gap-3 px-4 py-3"
       disabled={!onPress}
       onPress={onPress}
-      style={{ borderTopColor: BRAND.border, borderTopWidth: first ? 0 : 1 }}
+      style={{ borderTopColor: BRAND.rule, borderTopWidth: first ? 0 : 1 }}
     >
-      <Display color={rank === 1 ? BRAND.accent : BRAND.muted} size={26} style={{ textAlign: 'center', width: 28 }}>
+      <Display color={rank === 1 ? BRAND.accent : BRAND.graphite} size={26} style={{ textAlign: 'center', width: 28 }}>
         {rank ?? '–'}
       </Display>
       <AthleteAvatar name={name} size={36} wallet={wallet} />
       <View className="flex-1 gap-0.5">
         <AthleteName name={name} verified={verified} wallet={wallet} />
-        <Text className="text-xs" numberOfLines={1} style={{ color: BRAND.muted }}>
+        <Text className="text-xs" numberOfLines={1} style={{ color: BRAND.graphite }}>
           {subtitle}
         </Text>
       </View>
@@ -284,7 +284,7 @@ function SeekerLeague() {
     >
       <View className="gap-1 px-4">
         <Display size={26}>One Seeker, one athlete</Display>
-        <Text className="text-sm leading-5" style={{ color: BRAND.muted }}>
+        <Text className="text-sm leading-5" style={{ color: BRAND.graphite }}>
           {`Only wallets holding a Seeker Genesis Token can rank, so nobody enters twice. ${q.data.athletes} verified ${q.data.athletes === 1 ? 'athlete' : 'athletes'} so far.`}
         </Text>
         {!athlete.verified ? (
@@ -344,7 +344,7 @@ function Pulse() {
     >
       <View className="gap-1 px-4">
         <Display size={26}>What Seekers are trading</Display>
-        <Text className="text-sm leading-5" style={{ color: BRAND.muted }}>
+        <Text className="text-sm leading-5" style={{ color: BRAND.graphite }}>
           Tokens verified Seeker owners bought and sold in the last 24 hours. Counts of people, never amounts.
         </Text>
       </View>
@@ -361,20 +361,20 @@ function Pulse() {
                 className="gap-2 px-4 py-3"
                 key={t.address}
                 onPress={() => router.push({ params: { mint: t.address }, pathname: '/league/token/[mint]' })}
-                style={{ borderTopColor: BRAND.border, borderTopWidth: i === 0 ? 0 : 1 }}
+                style={{ borderTopColor: BRAND.rule, borderTopWidth: i === 0 ? 0 : 1 }}
               >
                 <View className="flex-row items-center gap-3">
                   <TokenAvatar address={t.address} imageUrl={t.imageUrl} size={36} symbol={t.symbol} />
                   <View className="flex-1">
                     <Display size={20}>{t.symbol ?? t.address.slice(0, 4)}</Display>
-                    <Text className="text-xs" style={{ color: BRAND.muted }}>
+                    <Text className="text-xs" style={{ color: BRAND.graphite }}>
                       {formatPrice(t.priceUsd)}
                     </Text>
                   </View>
                   <Text className="text-sm" style={{ color: BRAND.up }}>{`${t.buyers} bought`}</Text>
                   <Text className="text-sm" style={{ color: BRAND.down }}>{`${t.sellers} sold`}</Text>
                 </View>
-                <View className="h-1.5 flex-row overflow-hidden rounded-full" style={{ backgroundColor: BRAND.border }}>
+                <View className="h-1.5 flex-row overflow-hidden rounded-full" style={{ backgroundColor: BRAND.rule }}>
                   <View style={{ backgroundColor: BRAND.up, flex: t.buyers / total }} />
                   <View style={{ backgroundColor: BRAND.down, flex: t.sellers / total }} />
                 </View>
