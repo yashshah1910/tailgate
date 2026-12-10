@@ -143,7 +143,18 @@ export function TokenScreen({
               </Text>
             </View>
           </View>
-          <PriceChart chart={chart} entries={s.entries} />
+          <PriceChart
+            chart={chart}
+            entries={s.entries}
+            reference={
+              lastBuy
+                ? {
+                    label: `${lastBuy.name ?? 'Their'}${lastBuy.name ? "'s" : ''} buy, ${formatPrice(lastBuy.priceUsd)}`,
+                    price: lastBuy.priceUsd,
+                  }
+                : null
+            }
+          />
           {chart.length > 1 ? (
             <View className="flex-row justify-between">
               <Text className="text-xs" style={{ color: BRAND.graphite }}>

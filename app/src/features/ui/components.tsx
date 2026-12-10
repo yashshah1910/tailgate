@@ -566,7 +566,7 @@ export function ErrorState({ error, onRetry }: { error: unknown; onRetry?: () =>
     <View className="items-center gap-3 px-8 py-16">
       <Ionicons color={BRAND.down} name="cloud-offline-outline" size={32} />
       <Text className="text-center" style={{ color: BRAND.ink }}>
-        {error instanceof Error ? error.message : 'Something went wrong.'}
+        {error instanceof Error ? error.message : "Tailgate couldn't load this. Try again in a minute."}
       </Text>
       {onRetry ? <ActionButton label="Try again" onPress={onRetry} size="sm" variant="secondary" /> : null}
     </View>

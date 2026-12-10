@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { Text, View } from 'react-native'
-import Svg, { Circle, Defs, LinearGradient, Path, Stop } from 'react-native-svg'
+import Svg, { Circle, Defs, Line, LinearGradient, Path, Stop, Text as SvgText } from 'react-native-svg'
 
 import type { TokenSheet } from '@/features/api/api-types'
 import { BRAND } from '@/features/ui/brand'
@@ -12,7 +12,16 @@ const PAD = 8
  * A 7-day close-price line (CoinGecko OHLCV) with the crew's entries and exits on it:
  * the "segment map" of who got in where.
  */
-export function PriceChart({ chart, entries }: { chart: TokenSheet['chart']; entries: TokenSheet['entries'] }) {
+export function PriceChart({
+  chart,
+  entries,
+  reference,
+}: {
+  chart: TokenSheet['chart']
+  entries: TokenSheet['entries']
+  /** A price to hold the line against, such as the buy you'd be tailing: drawn as a dashed level. */
+  reference?: { price: number; label: string } | null
+}) {
   const [width, setWidth] = useState(0)
   if (chart.length < 2)
     return (
@@ -25,7 +34,9 @@ export function PriceChart({ chart, entries }: { chart: TokenSheet['chart']; ent
 
   const t0 = chart[0]!.t
   const t1 = chart[chart.length - 1]!.t
-  const prices = chart.map((p) => p.close)
+  const ref = reference && reference.price > 0 ? reference : null
+  // The level is always in view: the scale stretches to take it in.
+  const prices = [...chart.map((p) => p.close), ...(ref ? [ref.price] : [])]
   // Log scale keeps small caps readable when the range is wide.
   const lo = Math.log(Math.min(...prices))
   const hi = Math.log(Math.max(...prices))
@@ -59,6 +70,30 @@ export function PriceChart({ chart, entries }: { chart: TokenSheet['chart']; ent
           </Defs>
           <Path d={area} fill="url(#fill)" />
           <Path d={line} fill="none" stroke={up ? BRAND.up : BRAND.down} strokeWidth={2} />
+          {ref ? (
+            <>
+              <Line
+                stroke={BRAND.ink}
+                strokeDasharray="4 4"
+                strokeOpacity={0.55}
+                strokeWidth={1.5}
+                x1={PAD}
+                x2={width - PAD}
+                y1={y(ref.price)}
+                y2={y(ref.price)}
+              />
+              <SvgText
+                fill={BRAND.ink}
+                fillOpacity={0.75}
+                fontSize={11}
+                fontWeight="600"
+                x={PAD}
+                y={y(ref.price) < 22 ? y(ref.price) + 14 : y(ref.price) - 6}
+              >
+                {ref.label}
+              </SvgText>
+            </>
+          ) : null}
           {entries
             .filter((e) => e.at >= t0 && e.at <= t1 + 4 * 3600_000)
             .map((e, i) => (
