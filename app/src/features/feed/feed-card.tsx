@@ -61,7 +61,7 @@ export function FeedCard({
   // A buy they've got out of shows what they made on it, not a move on a position they no longer hold.
   const out = item.side === 'buy' && item.soldPct != null
   const stubPct = out ? item.soldPct! : item.changePct
-  const stubCaption = out ? 'their round\ntrip' : moveCaption(item.side, item.changePct)
+  const stubCaption = out ? 'round trip' : moveCaption(item.side, item.changePct)
   return (
     <View style={{ paddingBottom: 12, paddingHorizontal: 12 }}>
       <Ticket
@@ -123,9 +123,26 @@ export function FeedCard({
             symbol={item.token.symbol}
           />
           <View className="flex-1">
-            <Display numberOfLines={1} size={26} weight="black">
-              {symbol}
-            </Display>
+            <View style={{ alignItems: 'center', flexDirection: 'row', gap: 8 }}>
+              <Display numberOfLines={1} size={26} style={{ flexShrink: 1 }} weight="black">
+                {symbol}
+              </Display>
+              {/* Stamped like a ticket: a buy in solid ink, a sell in a dashed outline. */}
+              <View
+                style={{
+                  borderColor: sell ? BRAND.down : BRAND.ink,
+                  borderRadius: 4,
+                  borderStyle: sell ? 'dashed' : 'solid',
+                  borderWidth: 1.5,
+                  paddingHorizontal: 5,
+                  transform: [{ rotate: '-4deg' }],
+                }}
+              >
+                <Display color={sell ? BRAND.down : BRAND.ink} size={13} weight="bold">
+                  {sell ? 'Sold' : 'Bought'}
+                </Display>
+              </View>
+            </View>
             <Text className="text-xs" numberOfLines={1} style={{ color: BRAND.graphite }}>
               {[amount, `at ${formatPrice(item.priceUsd)}`].filter(Boolean).join(' ')}
             </Text>

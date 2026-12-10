@@ -1,8 +1,8 @@
 import Ionicons from '@/features/ui/ionicons'
 import { type InfiniteData, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Stack } from 'expo-router'
-import { type ReactNode, useEffect } from 'react'
-import { Pressable, ScrollView, Text, View } from 'react-native'
+import { type ReactNode, useEffect, useRef, useState } from 'react'
+import { Pressable, ScrollView, type ScrollViewInstance, Text, View } from 'react-native'
 
 import { apiFetch } from '@/features/api/api-client'
 import type { FeedItem, TokenSheet } from '@/features/api/api-types'
@@ -62,6 +62,14 @@ export function TokenScreen({
     queryClient.setQueriesData<FeedPages>({ queryKey: ['feed'] }, (d) => repriceFeed(d, mint, priceNow))
   }, [priceNow, mint, queryClient])
 
+  // The checks fold into one line when none raised a flag; a flag always shows them all.
+  const [showChecks, setShowChecks] = useState(false)
+  // Where the action panel starts, and whether it's on screen: if not, a button jumps to it.
+  const scroll = useRef<ScrollViewInstance>(null)
+  const [panelY, setPanelY] = useState<number | null>(null)
+  const [panelSeen, setPanelSeen] = useState(false)
+  const [viewport, setViewport] = useState(0)
+
   if (q.isLoading) return <Loading />
   // Only a sheet that never loaded is an error page. A failed 30-second refresh keeps what's on
   // screen, the panel and any swap in progress included, and says the numbers may be stale.
@@ -75,11 +83,25 @@ export function TokenScreen({
   const premium = premiumVsEntryPct(s.priceUsd, lastBuy?.priceUsd)
   // The checks with a reading, and how many of those raised a flag; shown beside the heading.
   const checks = safetyTally(s)
+  const title = typeof heading === 'function' ? heading(s) : heading
+  // "Before you tail this sell" → "Tail this sell": the jump button says what the panel does.
+  const action = title.replace(/^Before you /, '')
+  const actionLabel = action === 'tail' ? 'Tail this move' : action.charAt(0).toUpperCase() + action.slice(1)
+  const checksOpen = showChecks || checks.flagged > 0
 
   return (
     <>
       <Stack.Screen options={{ title: '' }} />
-      <ScrollView contentContainerClassName="gap-4 px-4 pb-10">
+      <ScrollView
+        contentContainerClassName="gap-4 px-4 pb-24"
+        onLayout={(e) => setViewport(e.nativeEvent.layout.height)}
+        onScroll={(e) => {
+          const seen = panelY != null && e.nativeEvent.contentOffset.y + viewport > panelY + 120
+          if (seen !== panelSeen) setPanelSeen(seen)
+        }}
+        ref={scroll}
+        scrollEventThrottle={64}
+      >
         {q.error ? (
           <Pressable
             accessibilityHint="Tries to refresh the sheet"
@@ -147,7 +169,7 @@ export function TokenScreen({
             ) : null
           }
         >
-          {typeof heading === 'function' ? heading(s) : heading}
+          {title}
         </SectionTitle>
         <View style={{ backgroundColor: BRAND.stock, borderRadius: 14, overflow: 'hidden' }}>
           {lastBuy ? (
@@ -164,50 +186,80 @@ export function TokenScreen({
               }
             />
           ) : null}
-          <Row
-            icon="water-outline"
-            label={s.pool ? `Liquidity in the deepest pool, ${s.pool.name}` : 'No active pool found'}
-            value={s.pool ? formatUsd(s.pool.reserveUsd) : '—'}
-            warn={!s.pool || s.pool.reserveUsd < THIN_POOL_USD}
-          />
-          <Row
-            icon="bug-outline"
-            label="Honeypot check (can you sell it back?)"
-            value={s.safety.honeypot === 'yes' ? 'Flagged' : s.safety.honeypot === 'no' ? 'Passed' : '—'}
-            warn={s.safety.honeypot === 'yes'}
-          />
-          <Row
-            icon="ribbon-outline"
-            label="GeckoTerminal trust score"
-            value={s.safety.gtScore != null ? `${Math.round(s.safety.gtScore)}/100` : '—'}
-            warn={(s.safety.gtScore ?? 0) < 50}
-          />
-          <Row
-            icon="key-outline"
-            label="Mint authority"
-            value={authorityLabel(s.safety.mintAuthorityRevoked, s.safety.issuer)}
-            warn={s.safety.mintAuthorityRevoked === false && !s.safety.issuer}
-          />
-          <Row
-            icon="snow-outline"
-            label="Freeze authority"
-            value={authorityLabel(s.safety.freezeAuthorityRevoked, s.safety.issuer)}
-            warn={s.safety.freezeAuthorityRevoked === false && !s.safety.issuer}
-          />
-          <Row
-            icon="construct-outline"
-            label="Token extensions that can move, block or tax tokens"
-            value={extensionsLabel(s.safety.extensions, s.safety.issuerExtensions)}
-            warn={!!s.safety.extensions?.length}
-          />
-          {s.safety.top10HolderPct != null ? (
-            <Row
-              icon="pie-chart-outline"
-              label="Top 10 holders own, pools included"
-              value={`${s.safety.top10HolderPct.toFixed(1)}%`}
-              warn={s.safety.top10HolderPct > 50}
-            />
-          ) : null}
+          {checksOpen ? (
+            <>
+              <Row
+                icon="water-outline"
+                label={s.pool ? `Liquidity in the deepest pool, ${s.pool.name}` : 'No active pool found'}
+                value={s.pool ? formatUsd(s.pool.reserveUsd) : '—'}
+                warn={!s.pool || s.pool.reserveUsd < THIN_POOL_USD}
+              />
+              <Row
+                icon="bug-outline"
+                label="Honeypot check (can you sell it back?)"
+                value={s.safety.honeypot === 'yes' ? 'Flagged' : s.safety.honeypot === 'no' ? 'Passed' : '—'}
+                warn={s.safety.honeypot === 'yes'}
+              />
+              <Row
+                icon="ribbon-outline"
+                label="GeckoTerminal trust score"
+                value={s.safety.gtScore != null ? `${Math.round(s.safety.gtScore)}/100` : '—'}
+                warn={(s.safety.gtScore ?? 0) < 50}
+              />
+              <Row
+                icon="key-outline"
+                label="Mint authority"
+                value={authorityLabel(s.safety.mintAuthorityRevoked, s.safety.issuer)}
+                warn={s.safety.mintAuthorityRevoked === false && !s.safety.issuer}
+              />
+              <Row
+                icon="snow-outline"
+                label="Freeze authority"
+                value={authorityLabel(s.safety.freezeAuthorityRevoked, s.safety.issuer)}
+                warn={s.safety.freezeAuthorityRevoked === false && !s.safety.issuer}
+              />
+              <Row
+                icon="construct-outline"
+                label="Token extensions that can move, block or tax tokens"
+                value={extensionsLabel(s.safety.extensions, s.safety.issuerExtensions)}
+                warn={!!s.safety.extensions?.length}
+              />
+              {s.safety.top10HolderPct != null ? (
+                <Row
+                  icon="pie-chart-outline"
+                  label="Top 10 holders own, pools included"
+                  value={`${s.safety.top10HolderPct.toFixed(1)}%`}
+                  warn={s.safety.top10HolderPct > 50}
+                />
+              ) : null}
+            </>
+          ) : (
+            <Pressable
+              accessibilityHint="Shows every safety check"
+              accessibilityRole="button"
+              className="flex-row items-center gap-3 px-4 py-3"
+              onPress={() => setShowChecks(true)}
+              style={({ pressed }) => ({
+                borderTopColor: BRAND.rule,
+                borderTopWidth: lastBuy ? 1 : 0,
+                opacity: pressed ? 0.7 : 1,
+              })}
+            >
+              <Ionicons color={BRAND.up} name="shield-checkmark-outline" size={22} />
+              <View className="flex-1">
+                <Text className="text-base font-semibold" style={{ color: BRAND.ink }}>
+                  Safety checks
+                </Text>
+                <Text className="text-xs" style={{ color: BRAND.graphite }}>
+                  Liquidity, honeypot, trust score, authorities, extensions, holders
+                </Text>
+              </View>
+              <Text className="text-sm font-semibold" style={{ color: BRAND.up }}>
+                See all
+              </Text>
+              <Ionicons color={BRAND.graphite} name="chevron-down" size={16} />
+            </Pressable>
+          )}
         </View>
         {s.safety.issuer ? (
           <Text className="text-sm" style={{ color: BRAND.graphite }}>
@@ -216,9 +268,38 @@ export function TokenScreen({
           </Text>
         ) : null}
 
-        {tailButton?.(s)}
+        <View onLayout={(e) => setPanelY(e.nativeEvent.layout.y)}>{tailButton?.(s)}</View>
         <DataByCoinGecko />
       </ScrollView>
+      {tailButton && panelY != null && !panelSeen && panelY > viewport - 160 ? (
+        // The action is below the fold: one tap takes you there, so the sheet reads top-down
+        // without hiding what it's for.
+        <Pressable
+          accessibilityHint="Scrolls to the trade panel"
+          accessibilityRole="button"
+          onPress={() => scroll.current?.scrollTo({ animated: true, y: panelY - 12 })}
+          style={({ pressed }) => ({
+            alignItems: 'center',
+            backgroundColor: BRAND.accent,
+            borderRadius: 16,
+            bottom: 16,
+            elevation: 6,
+            flexDirection: 'row',
+            gap: 8,
+            justifyContent: 'center',
+            left: 16,
+            opacity: pressed ? 0.9 : 1,
+            paddingVertical: 16,
+            position: 'absolute',
+            right: 16,
+          })}
+        >
+          <Display color={BRAND.onAccent} size={22} weight="black">
+            {actionLabel}
+          </Display>
+          <Ionicons color={BRAND.onAccent} name="arrow-down" size={20} />
+        </Pressable>
+      ) : null}
     </>
   )
 }

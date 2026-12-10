@@ -232,6 +232,7 @@ export function AthleteAvatar({
   verified = false,
   size = 40,
   away = false,
+  label: lettering,
 }: {
   wallet: string
   name: string | null
@@ -239,11 +240,13 @@ export function AthleteAvatar({
   size?: number
   /** The away kit: a white jersey with numbers in the team colour, for use on the team colour. */
   away?: boolean
+  /** Lettering to print instead of initials or a number, e.g. "YOU" on your own row. */
+  label?: string
 }) {
   const h = hashOf(wallet)
   const team = useJerseys()(wallet)
   const color = away ? '#fff' : team
-  const label = name ? initialsOf(name) : String((h % 98) + 1)
+  const label = lettering ?? (name ? initialsOf(name) : String((h % 98) + 1))
   const badge = Math.max(14, size * 0.38)
   return (
     <View importantForAccessibility="no-hide-descendants" style={{ height: size, width: size }}>
@@ -259,7 +262,11 @@ export function AthleteAvatar({
         />
       </Svg>
       <View style={{ alignItems: 'center', left: 0, position: 'absolute', right: 0, top: size * 0.36 }}>
-        <Display color={away ? team : '#fff'} size={size * (label.length > 1 ? 0.42 : 0.5)} weight="black">
+        <Display
+          color={away ? team : '#fff'}
+          size={size * (label.length > 2 ? 0.32 : label.length > 1 ? 0.42 : 0.5)}
+          weight="black"
+        >
           {label}
         </Display>
       </View>

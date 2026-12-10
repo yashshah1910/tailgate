@@ -145,6 +145,8 @@ export function FeedScreen() {
               at: String(item.at),
               crew: active.id,
               mint: item.token.address,
+              // Their price, so the chase rule is checked against the live one when the sheet opens.
+              price: String(item.priceUsd),
               side: item.side,
               trade: item.id,
               ...(moved ? { moved: '1' } : {}),

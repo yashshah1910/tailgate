@@ -144,7 +144,10 @@ function CrewTable() {
       ) : null}
 
       {rest.length ? (
-        <Table caption="Resets Monday, UTC" title={`Week of ${weekLabel(q.data.weekStart, q.data.weekEnd)}`}>
+        <Table
+          caption={finalWhistleIn(q.data.weekEnd)}
+          title={`Week of ${weekLabel(q.data.weekStart, q.data.weekEnd)}`}
+        >
           {rest.map((r, i) => (
             <TableRow
               first={i === 0}
@@ -197,6 +200,15 @@ function CrewTable() {
   )
 }
 
+/** "Final whistle in 3d 8h": the week's countdown (it ends Monday 00:00 UTC). */
+function finalWhistleIn(weekEnd: number, now = Date.now()) {
+  const left = Math.max(0, weekEnd - now)
+  const d = Math.floor(left / 86_400_000)
+  const h = Math.floor((left % 86_400_000) / 3_600_000)
+  const m = Math.floor((left % 3_600_000) / 60_000)
+  return `Final whistle in ${d ? `${d}d ${h}h` : h ? `${h}h ${m}m` : `${m}m`}`
+}
+
 /** The top three stand on a podium: first in the middle and tallest. */
 function PodiumStep({
   place,
@@ -221,7 +233,11 @@ function PodiumStep({
   return (
     <Pressable accessibilityRole="button" className="flex-1 items-center gap-2" onPress={onPress}>
       <AthleteAvatar name={jerseyName} size={first ? 76 : 58} verified={verified} wallet={wallet} />
-      <Text className="text-sm font-semibold" numberOfLines={1} style={{ color: BRAND.ink }}>
+      <Text
+        className="text-center text-xs font-semibold leading-4"
+        numberOfLines={2}
+        style={{ color: BRAND.ink, minHeight: 32 }}
+      >
         {name ?? `${wallet.slice(0, 4)}…`}
       </Text>
       <Display color={roiColor(roi)} size={first ? 26 : 22}>
@@ -284,6 +300,8 @@ function TableRow({
         gap: 12,
         paddingHorizontal: 16,
         paddingVertical: 12,
+        // Your own row, lit along its edge like the lamp on the podium.
+        ...(name === 'You' ? { borderLeftColor: BRAND.boardLamp, borderLeftWidth: 4 } : null),
       })}
     >
       <Display
@@ -294,7 +312,7 @@ function TableRow({
       >
         {rank ?? '—'}
       </Display>
-      <AthleteAvatar name={jerseyName} size={38} wallet={wallet} />
+      <AthleteAvatar label={name === 'You' ? 'YOU' : undefined} name={jerseyName} size={38} wallet={wallet} />
       <View className="flex-1 gap-0.5">
         <AthleteName color={BRAND.boardText} name={name} verified={verified} wallet={wallet} />
         <Text className="text-xs" numberOfLines={2} style={{ color: BRAND.boardDim }}>

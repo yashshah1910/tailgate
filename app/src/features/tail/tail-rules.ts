@@ -131,6 +131,13 @@ export function resultWord(did: 'buy' | 'sell' | null | undefined, side: 'buy' |
   return 'Tailed.'
 }
 
+/** "Routed by Jupiter through 3 pools": the route without a list of venue names. */
+export function routeLine(labels: string[]) {
+  const pools = labels.length
+  const venues = [...new Set(labels)]
+  return `Routed by Jupiter through ${venues.length === 1 ? venues[0] : `${pools} ${pools === 1 ? 'pool' : 'pools'}`}`
+}
+
 /** Jupiter's own impact figure, plus the market-price estimate only when it says something more. */
 export function impactLine(quoted: number | null, felt: number | null, slippageBps: number) {
   const base = `Price impact ${quoted != null ? `${quoted.toFixed(2)}%` : '—'}, max slippage ${slippageBps / 100}%`

@@ -5,7 +5,7 @@ import Svg, { Circle, Defs, LinearGradient, Path, Stop } from 'react-native-svg'
 import type { TokenSheet } from '@/features/api/api-types'
 import { BRAND } from '@/features/ui/brand'
 
-const HEIGHT = 180
+const HEIGHT = 140
 const PAD = 8
 
 /**

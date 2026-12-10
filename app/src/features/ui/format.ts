@@ -104,9 +104,9 @@ export const FLAT_PCT = 0.05
  * sell, the price falling means they got out in time and rising means they sold too soon.
  */
 export function moveCaption(side: 'buy' | 'sell', changePct: number | null) {
-  if (side === 'buy') return 'since they\nbought'
-  if (changePct == null || Math.abs(changePct) < FLAT_PCT) return 'since they\nsold'
-  return changePct > 0 ? 'missed since\nthey sold' : 'dodged since\nthey sold'
+  if (side === 'buy') return 'since buy'
+  if (changePct == null || Math.abs(changePct) < FLAT_PCT) return 'since sale'
+  return changePct > 0 ? 'missed' : 'dodged'
 }
 
 /** "3 athletes", or "1 athlete, 2 scouts" when the crew follows public wallets too. */

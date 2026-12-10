@@ -73,10 +73,10 @@ describe('displaySymbol', () => {
 
 describe('moveCaption', () => {
   it('says whether a sell got out in time or too soon, so the colour reads right', () => {
-    expect(moveCaption('sell', 8)).toBe('missed since\nthey sold')
-    expect(moveCaption('sell', -8)).toBe('dodged since\nthey sold')
-    expect(moveCaption('sell', 0.01)).toBe('since they\nsold')
-    expect(moveCaption('buy', -8)).toBe('since they\nbought')
+    expect(moveCaption('sell', 8)).toBe('missed')
+    expect(moveCaption('sell', -8)).toBe('dodged')
+    expect(moveCaption('sell', 0.01)).toBe('since sale')
+    expect(moveCaption('buy', -8)).toBe('since buy')
   })
 
   it('reads a flat move as no change', () => {

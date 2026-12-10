@@ -7,7 +7,7 @@ import { useRequiredSession } from '@/features/session/session-provider'
 import { markExitDone, useExitsDone } from '@/features/tail/exits-done'
 import { EXIT_NEWS_MS, openExits, tailVerdict } from '@/features/tail/tail-rules'
 import { BRAND } from '@/features/ui/brand'
-import { Card, ErrorState, SectionTitle, TokenAvatar } from '@/features/ui/components'
+import { Card, Display, ErrorState, SectionTitle, TokenAvatar } from '@/features/ui/components'
 import { formatPct, shortAddress, timeAgo } from '@/features/ui/format'
 import Ionicons from '@/features/ui/ionicons'
 
@@ -91,34 +91,11 @@ export function TailReport() {
           </Text>
         ) : null}
         {exits.length ? (
-          <Pressable
-            accessibilityHint="Opens the token to sell what you hold"
-            accessibilityRole="button"
-            className="gap-1 rounded-lg px-3 py-2"
-            onPress={() => router.push({ params: exitParams(exits[0]!), pathname: '/me/token/[mint]' })}
-            style={({ pressed }) => ({ backgroundColor: BRAND.down, opacity: pressed ? 0.8 : 1 })}
-          >
-            <Text className="text-sm font-bold" style={{ color: '#FFFFFF' }}>
-              {exitLine(exits[0]!, nameOf(exits[0]!.leader))}
-            </Text>
-            <Text className="text-xs" style={{ color: 'rgba(255,255,255,0.85)' }}>
-              {exits.length > 1 ? `And ${exits.length - 1} more of your tails. ` : ''}You tailed their buy and
-              haven&apos;t sold. Tap to see where it stands, or sell too.
-            </Text>
-          </Pressable>
-        ) : null}
-        {exits.length ? (
-          <Pressable
-            accessibilityHint="Stops showing this exit"
-            accessibilityRole="button"
-            className="-mt-2 self-end"
-            hitSlop={8}
-            onPress={() => markExitDone(exits[0]!.token.address)}
-          >
-            <Text className="text-xs font-semibold" style={{ color: BRAND.down, textDecorationLine: 'underline' }}>
-              {`Keep holding ${exits[0]!.token.symbol ?? 'it'}`}
-            </Text>
-          </Pressable>
+          <FinalWhistle
+            exit={exits[0]!}
+            more={exits.length - 1}
+            onSell={() => router.push({ params: exitParams(exits[0]!), pathname: '/me/token/[mint]' })}
+          />
         ) : null}
         {items.slice(0, SHOWN).map((t) => {
           const who = nameOf(t.leader)
@@ -224,37 +201,101 @@ export function ExitNews() {
   const exits = openExits(q.data?.items ?? [], undefined, EXIT_NEWS_MS, done)
   const first = exits[0]
   if (!first) return null
-  const who = first.leader.name ?? shortAddress(first.leader.wallet)
   return (
-    <View className="mx-3 mb-3 overflow-hidden rounded-xl" style={{ backgroundColor: BRAND.down }}>
-      <Pressable
-        accessibilityHint="Opens the token to sell what you hold"
-        accessibilityRole="button"
-        className="flex-row items-center gap-3 px-4 pb-2 pt-3"
-        onPress={() => router.push({ params: exitParams(first), pathname: '/token/[mint]' })}
-        style={({ pressed }) => ({ opacity: pressed ? 0.85 : 1 })}
-      >
-        <Ionicons color="#FFFFFF" name="exit-outline" size={22} />
-        <View className="flex-1">
-          <Text className="text-sm font-bold" style={{ color: '#FFFFFF' }}>
-            {exitLine(first, who)}
+    <View className="mx-3 mb-3">
+      <FinalWhistle
+        exit={first}
+        more={exits.length - 1}
+        onSell={() => router.push({ params: exitParams(first), pathname: '/token/[mint]' })}
+      />
+    </View>
+  )
+}
+
+/**
+ * A trader you tailed is out: the final whistle on that ticket. Their result at the exit against
+ * yours so far, then the two answers: sell too, or keep holding. Dark like the scoreboard, since
+ * their leaving isn't a loss; red stays for calls that lost.
+ */
+export function FinalWhistle({ exit, more, onSell }: { exit: MyTail; more: number; onSell: () => void }) {
+  const who = exit.leader.name ?? shortAddress(exit.leader.wallet)
+  const symbol = exit.token.symbol ?? 'it'
+  const lit = (pct: number | null) => (pct == null ? BRAND.boardDim : pct >= 0 ? BRAND.boardUp : BRAND.boardDown)
+  return (
+    <View
+      accessibilityLabel={`Final whistle. ${who} is out of ${symbol}${exit.leaderSoldAt ? `, ${timeAgo(exit.leaderSoldAt)}` : ''}. They made ${formatPct(exit.theirResultPct)}, you're at ${formatPct(exit.resultPct)}.`}
+      className="gap-3 rounded-2xl p-4"
+      style={{ backgroundColor: BRAND.board }}
+    >
+      <View className="flex-row items-center gap-2">
+        <View style={{ backgroundColor: BRAND.boardLamp, borderRadius: 4, height: 8, width: 8 }} />
+        <Display color={BRAND.boardLamp} size={15} weight="bold">
+          Final whistle
+        </Display>
+        <View className="flex-1" />
+        {more > 0 ? (
+          <Text className="text-xs font-semibold" style={{ color: BRAND.boardDim }}>
+            {`+${more} more`}
           </Text>
-          <Text className="text-xs" style={{ color: 'rgba(255,255,255,0.85)' }}>
-            {`You tailed their buy${first.resultPct != null ? ` and you're ${formatPct(first.resultPct)}` : ''}. Sell too?`}
-          </Text>
-        </View>
-        <Ionicons color="#FFFFFF" name="chevron-forward" size={18} />
-      </Pressable>
-      <Pressable
-        accessibilityRole="button"
-        className="self-end px-4 pb-3 pt-1"
-        hitSlop={8}
-        onPress={() => markExitDone(first.token.address)}
-      >
-        <Text className="text-xs font-semibold" style={{ color: '#FFFFFF', textDecorationLine: 'underline' }}>
-          {`Keep holding ${first.token.symbol ?? 'it'}${exits.length > 1 ? `  ·  +${exits.length - 1} more` : ''}`}
+        ) : null}
+      </View>
+      <View>
+        <Display color={BRAND.boardText} numberOfLines={2} size={26} weight="black">
+          {`${who} is out of ${symbol}`}
+        </Display>
+        <Text className="text-xs" style={{ color: BRAND.boardDim }}>
+          {`You tailed their buy${exit.leaderSoldAt ? `. They sold ${timeAgo(exit.leaderSoldAt)}` : ''}.`}
         </Text>
-      </Pressable>
+      </View>
+      <View className="flex-row" style={{ borderColor: BRAND.boardRule, borderTopWidth: 1, paddingTop: 10 }}>
+        {(
+          [
+            ['Them, at the exit', exit.theirResultPct],
+            ['You, so far', exit.resultPct],
+          ] as const
+        ).map(([label, pct], i) => (
+          <View
+            className="flex-1"
+            key={label}
+            style={i ? { borderColor: BRAND.boardRule, borderLeftWidth: 1, paddingLeft: 14 } : undefined}
+          >
+            <Text className="text-xs" style={{ color: BRAND.boardDim }}>
+              {label}
+            </Text>
+            <Display color={lit(pct)} size={34} weight="black">
+              {formatPct(pct)}
+            </Display>
+          </View>
+        ))}
+      </View>
+      <View className="flex-row gap-3">
+        <Pressable
+          accessibilityHint="Opens the token with a sell ready, scored as a tail of their sell"
+          accessibilityRole="button"
+          className="flex-1 items-center rounded-xl py-3"
+          onPress={onSell}
+          style={({ pressed }) => ({ backgroundColor: BRAND.accent, opacity: pressed ? 0.85 : 1 })}
+        >
+          <Display color={BRAND.onAccent} size={18} weight="bold">
+            Sell too
+          </Display>
+        </Pressable>
+        <Pressable
+          accessibilityHint="Stops showing this exit"
+          accessibilityRole="button"
+          className="flex-1 items-center rounded-xl py-3"
+          onPress={() => markExitDone(exit.token.address)}
+          style={({ pressed }) => ({
+            borderColor: BRAND.boardRule,
+            borderWidth: 1.5,
+            opacity: pressed ? 0.7 : 1,
+          })}
+        >
+          <Display color={BRAND.boardText} size={18} weight="bold">
+            {`Keep holding`}
+          </Display>
+        </Pressable>
+      </View>
     </View>
   )
 }

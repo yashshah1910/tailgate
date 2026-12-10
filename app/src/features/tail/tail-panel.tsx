@@ -17,7 +17,7 @@ import { assertCanPay, assertCanSell, tokenBalance } from '@/features/tail/can-p
 import { buildSwap, getQuote, type JupiterQuote, SOL_MINT, toInputAmount, USDC_MINT } from '@/features/tail/jupiter'
 import { BRAND } from '@/features/ui/brand'
 import { confirmAction } from '@/features/ui/confirm-sheet'
-import { ActionButton, Card, Segmented, SectionTitle } from '@/features/ui/components'
+import { ActionButton, Card, Display, Segmented, SectionTitle } from '@/features/ui/components'
 import { displaySymbol, formatAmount, formatUsd, groupDigits, shortAddress } from '@/features/ui/format'
 import {
   claimTail,
@@ -35,6 +35,7 @@ import {
   confirmTitle,
   estimatedImpactPct,
   impactLine,
+  routeLine,
   resultWord,
   tailMode,
   walletSentNothing,
@@ -448,16 +449,18 @@ export function TailPanel({
                 </Text>
               ) : quote.data ? (
                 <>
-                  <Text className="text-sm leading-5" style={{ color: BRAND.ink }}>
-                    You get about{' '}
-                    <Text className="font-bold" style={{ color: BRAND.accent }}>
-                      {outAmount}
-                    </Text>
-                    {' via '}
-                    {[...new Set(quote.data.routePlan.map((r) => r.swapInfo.label))].join(' and ')}
+                  {/* A receipt: what you get, big; how, in one quiet line; amber only when it costs you. */}
+                  <Text className="text-xs" style={{ color: BRAND.graphite }}>
+                    You get about
+                  </Text>
+                  <Display numberOfLines={1} size={30} weight="black">
+                    {outAmount}
+                  </Display>
+                  <Text className="text-xs" style={{ color: BRAND.graphite }}>
+                    {routeLine(quote.data.routePlan.map((r) => r.swapInfo.label))}
                   </Text>
                   <Text
-                    className="text-sm"
+                    className="text-xs"
                     style={{ color: impact != null && impact > 2 ? BRAND.warn : BRAND.graphite }}
                   >
                     {impactLine(quotedImpact, feltImpact, slippage)}
