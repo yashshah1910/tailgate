@@ -6,6 +6,7 @@ export default function Layout() {
       screens={[
         { name: 'index', title: 'Crews' },
         { name: '[id]', title: '' },
+        { name: 'athlete/[wallet]', title: '' },
       ]}
     />
   )
