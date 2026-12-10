@@ -80,7 +80,8 @@ export function foldStreaks(entries: FeedEntry[], expanded: ReadonlySet<string>,
     let j = i
     while (j < entries.length && entries[j]!.athlete.wallet === wallet) j++
     const streak = entries.slice(i, j)
-    const key = `${wallet}:${streak[0]!.id}`
+    // Keyed by the streak's oldest post, so a fresh trade landing on top doesn't refold it.
+    const key = `${wallet}:${streak[streak.length - 1]!.id}`
     const shown = expanded.has(key) || streak.length <= keep + 1 ? streak : streak.slice(0, keep)
     for (const entry of shown) rows.push({ kind: 'post', entry })
     if (shown.length < streak.length)

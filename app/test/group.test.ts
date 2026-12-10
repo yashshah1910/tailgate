@@ -95,4 +95,11 @@ describe('foldStreaks', () => {
     const more = foldStreaks(entries, new Set()).find((r) => r.kind === 'more')!
     expect(foldStreaks(entries, new Set([more.kind === 'more' ? more.key : '']))).toHaveLength(6)
   })
+
+  it('keeps a streak open when a newer trade from the same athlete arrives', () => {
+    const entries = streak('alice', 6)
+    const more = foldStreaks(entries, new Set()).find((r) => r.kind === 'more')!
+    const open = new Set([more.kind === 'more' ? more.key : ''])
+    expect(foldStreaks([...streak('alice', 1), ...entries], open)).toHaveLength(7)
+  })
 })
