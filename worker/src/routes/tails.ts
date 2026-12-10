@@ -17,6 +17,9 @@ tails.use('*', requireSession)
  * Records that the caller tailed a trade, after checking the swap on chain. The feed then shows
  * how many crewmates followed each move.
  */
+/** How soon after your swap a report is, for CoinGecko's price then to stand in for yours. */
+const CHASE_CHECK_MS = 2 * 60_000
+
 tails.post('/', async (c) => {
   const body = await c.req.json<{ tradeId?: string; signature?: string; share?: number }>()
   // For a sale: the percent of your holding it sold, so a trim isn't taken for getting out.
@@ -58,16 +61,20 @@ tails.post('/', async (c) => {
   const check = checkTailTx(tx, c.var.wallet, trade)
   // Not indexed yet is worth retrying (503); anything else is final (400).
   if (!check.ok) throw new HTTPException(tx ? 400 : 503, { message: check.reason })
-  // The chase rule, held on the server too: 30% or more from their price, a copy isn't theirs to
-  // score. CoinGecko's price now stands in for yours (the report follows the swap by seconds);
-  // when it can't be read, the tail isn't refused for it.
-  if (trade.price_usd && trade.price_usd > 0) {
+  // The chase rule, held on the server too: CHASE_PCT or more from their price, a copy isn't
+  // theirs to score. CoinGecko's price now stands in for yours, so it's only checked while the
+  // report is fresh: a tail resumed after a restart, hours on, is judged by the app's check at
+  // signing instead. When the price can't be read, the tail isn't refused for it.
+  const fresh = Date.now() - Number(tx!.blockTime) * 1000 < CHASE_CHECK_MS
+  if (fresh && trade.price_usd && trade.price_usd > 0) {
     const now = await new CoinGecko(c.env)
       .tokenPrices([trade.token_address])
       .then((p) => p[trade.token_address])
       .catch(() => undefined)
     if (now != null && now > 0 && Math.abs((now / trade.price_usd - 1) * 100) >= CHASE_PCT)
-      throw new HTTPException(400, { message: "The price had moved 30% or more from theirs, so this isn't a tail of their move." })
+      throw new HTTPException(400, {
+        message: `The price had moved ${CHASE_PCT}% or more from theirs, so this isn't a tail of their move.`,
+      })
   }
   // A buy the trader had already got out of (half sold, the feed's rule) before your swap isn't a
   // tail of their move: the app opens it as a plain buy, and the server holds the same line.

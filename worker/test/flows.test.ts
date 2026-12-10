@@ -348,6 +348,23 @@ describe('tails', () => {
     expect((await call('/tails', alice, { tradeId: 't1', signature: sig(1) })).status).toBe(200)
   })
 
+  it("doesn't judge a tail reported hours after its swap by today's price", async () => {
+    const { clearCoinGeckoCache } = await import('../src/coingecko')
+    const { alice } = await setup()
+    const hoursAgo = Date.now() - 3 * 3600_000
+    await env.DB.prepare(
+      `INSERT INTO trades (id, wallet, block_ts, tx_hash, side, token_address, quote_address, token_amount, price_usd, volume_usd)
+       VALUES ('t3', 'bob', ?, 'sig3', 'buy', 'Tok', 'So11111111111111111111111111111111111111112', 1, 1, 1)`,
+    )
+      .bind(hoursAgo)
+      .run()
+    // Your swap went through minutes after theirs; the app only reports it now, after a 50% run.
+    chainTx = swapInto('Tok', 'alice', 5n, Math.ceil((hoursAgo + 5 * 60_000) / 1000))
+    clearCoinGeckoCache()
+    cgPrice = 1.5
+    expect((await call('/tails', alice, { tradeId: 't3', signature: sig(1) })).status).toBe(200)
+  })
+
   it('only counts tails from someone in a crew with the trader', async () => {
     await setup()
     await env.DB.prepare('INSERT INTO athletes (wallet, created_at) VALUES (?, ?)').bind('carol', Date.now()).run()

@@ -1134,10 +1134,22 @@ describe('one exit, scored once', () => {
       await env.DB.prepare('INSERT INTO tails (tx_signature, wallet, trade_id, created_at, share) VALUES (?, ?, ?, ?, ?)')
         .bind(sig, 'alice', id, Date.now() - ago, share)
         .run()
+    // Another trader's sell of the same token is a call of its own: scored, not folded in.
+    await env.DB.prepare("INSERT INTO crew_members (crew_id, wallet, joined_at) VALUES ('d', 'other', 0)").run()
+    await env.DB.prepare(
+      `INSERT INTO trades (id, wallet, block_ts, tx_hash, side, token_address, quote_address, token_amount, price_usd, volume_usd)
+       VALUES ('osell', 'other', ?, 'h-osell', 'sell', ?, 'q', 10, 3, 30)`,
+    )
+      .bind(Date.now() - 8_000, TOKEN)
+      .run()
+    await env.DB.prepare('INSERT INTO tails (tx_signature, wallet, trade_id, created_at, share) VALUES (?, ?, ?, ?, ?)')
+      .bind('to', 'alice', 'osell', Date.now() - 5_000, 100)
+      .run()
     const report = (await call('/tails/mine', await createSession(env.DB, 'alice'))).body
-    expect(report.items).toHaveLength(1)
+    expect(report.items.map((i: any) => i.tradeId).sort()).toEqual(['osell', 'rb'])
+    report.items = report.items.filter((i: any) => i.tradeId === 'rb')
     // Closed at the exit tail (the trim was under half), not at the trim.
     expect(report.items[0]).toMatchObject({ closed: true, tradeId: 'rb', youSold: true })
-    expect(report.summary).toMatchObject({ scored: 1 })
+    expect(report.summary.tails).toBe(2)
   })
 })
