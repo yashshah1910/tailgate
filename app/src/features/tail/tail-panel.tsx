@@ -1,13 +1,14 @@
 import { getBase58Decoder, getBase64Encoder, getTransactionDecoder } from '@solana/kit'
-import { useMutation, useQuery } from '@tanstack/react-query'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useMobileWallet } from '@wallet-ui/react-native-kit'
 import * as Linking from 'expo-linking'
 import { useState } from 'react'
-import { Text, View } from 'react-native'
+import { Alert, Text, View } from 'react-native'
 
 import type { TokenSheet } from '@/features/api/api-types'
 import { useAppCluster } from '@/features/cluster/data-access/cluster-provider'
-import { buildSwap, getQuote, SOL_MINT, toInputAmount, USDC_MINT } from '@/features/tail/jupiter'
+import { assertCanPay } from '@/features/tail/can-pay'
+import { buildSwap, getQuote, type JupiterQuote, SOL_MINT, toInputAmount, USDC_MINT } from '@/features/tail/jupiter'
 import { BRAND } from '@/features/ui/brand'
 import { ActionButton, Card, Segmented, SectionTitle } from '@/features/ui/components'
 import { formatAmount, formatUsd } from '@/features/ui/format'
@@ -16,11 +17,17 @@ import { formatError } from '@/features/wallet/util/format-error'
 
 const AMOUNTS = [5, 10, 25, 50]
 const SLIPPAGE_BPS = 100
+/** A quote older than this is refreshed before signing. */
+const MAX_QUOTE_AGE_MS = 25_000
+/** Above this price impact the user confirms; above the block level the tail is refused. */
+const CONFIRM_IMPACT_PCT = 5
+const BLOCK_IMPACT_PCT = 15
 
 /** Follow a crewmate's move: Jupiter quote, then sign and send in the wallet. Never automatic. */
 export function TailPanel({ sheet }: { sheet: TokenSheet }) {
   const wallet = useMobileWallet()
   const { client, cluster } = useAppCluster()
+  const queryClient = useQueryClient()
   const [usd, setUsd] = useState(10)
   const [payWith, setPayWith] = useState<'USDC' | 'SOL'>('USDC')
   const amount = toInputAmount(usd, payWith, sheet.solPriceUsd)
@@ -40,15 +47,26 @@ export function TailPanel({ sheet }: { sheet: TokenSheet }) {
     retry: false,
   })
 
+  const quoteKey = ['jup-quote', sheet.address, payWith, usd]
   const tail = useMutation({
-    mutationFn: async () => {
+    // Signs the quote on screen. A stale one is refreshed first, and if the new one gives
+    // noticeably less, the user sees it before anything is signed.
+    mutationFn: async (shown: JupiterQuote) => {
       const account = wallet.account ?? (await wallet.connect())
-      const q = await getQuote({
-        amount: amount!,
-        inputMint: payWith === 'USDC' ? USDC_MINT : SOL_MINT,
-        outputMint: sheet.address,
-        slippageBps: SLIPPAGE_BPS,
-      })
+      await assertCanPay(client, account.address.toString(), payWith, BigInt(shown.inAmount))
+      let q = shown
+      if (Date.now() - quote.dataUpdatedAt > MAX_QUOTE_AGE_MS) {
+        q = await getQuote({
+          amount: amount!,
+          inputMint: payWith === 'USDC' ? USDC_MINT : SOL_MINT,
+          outputMint: sheet.address,
+          slippageBps: SLIPPAGE_BPS,
+        })
+        if (BigInt(q.outAmount) * 100n < BigInt(shown.outAmount) * 99n) {
+          queryClient.setQueryData(quoteKey, q)
+          throw new Error('The price moved since this quote. Check the new amount and tap again.')
+        }
+      }
       const { swapTransaction } = await buildSwap(q, account.address.toString())
       const tx = getTransactionDecoder().decode(getBase64Encoder().encode(swapTransaction))
       const slot = await client.rpc.getSlot({ commitment: 'confirmed' }).send()
@@ -61,12 +79,13 @@ export function TailPanel({ sheet }: { sheet: TokenSheet }) {
   const decimals = sheet.decimals ?? guessDecimals(quote.data, sheet)
   const outTokens = quote.data && decimals != null ? Number(quote.data.outAmount) / 10 ** decimals : null
   const impact = quote.data ? Number(quote.data.priceImpactPct) * 100 : null
+  const blocked = impact != null && impact > BLOCK_IMPACT_PCT
 
   if (!isMainnet) {
     return (
       <Card>
         <Text className="text-sm" style={{ color: BRAND.muted }}>
-          Tailing swaps on Solana mainnet. Switch the network to Mainnet in Me, Settings, Network.
+          Tailing swaps on Solana mainnet. Switch the network to Mainnet in Me, Network.
         </Text>
       </Card>
     )
@@ -141,10 +160,29 @@ export function TailPanel({ sheet }: { sheet: TokenSheet }) {
           </View>
         ) : (
           <ActionButton
-            disabled={!quote.data}
-            label={tail.isPending ? 'Waiting for your wallet…' : `Tail ${formatUsd(usd)}`}
+            disabled={!quote.data || blocked}
+            label={
+              tail.isPending
+                ? 'Waiting for your wallet…'
+                : blocked
+                  ? `Price impact ${impact!.toFixed(1)}% is too high`
+                  : `Tail ${formatUsd(usd)}`
+            }
             loading={tail.isPending}
-            onPress={() => tail.mutate()}
+            onPress={() => {
+              const shown = quote.data
+              if (!shown) return
+              if (impact != null && impact > CONFIRM_IMPACT_PCT)
+                Alert.alert(
+                  `This moves the price ${impact.toFixed(1)}%`,
+                  'The pool is thin for this amount, so you pay noticeably more than the chart shows. Try a smaller amount, or go ahead.',
+                  [
+                    { style: 'cancel', text: 'Cancel' },
+                    { onPress: () => tail.mutate(shown), text: 'Tail anyway' },
+                  ],
+                )
+              else tail.mutate(shown)
+            }}
             size="lg"
           />
         )}
