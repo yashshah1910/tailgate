@@ -12,6 +12,8 @@ export interface PendingTail {
   minSlot?: string
   /** The crewmate's trade this follows, when it goes the same way, so it can be reported once it lands. */
   tradeId?: string
+  /** Whether it buys or sells the token, so the result is worded right even after a restart. */
+  mode?: 'buy' | 'sell'
 }
 
 export function newPendingTail(
@@ -36,7 +38,7 @@ export function quoteWorsened(shownOut: string, freshOut: string) {
 export function signingTail(
   lastValidBlockHeight: number | bigint,
   owner: string,
-  extra: { minSlot?: bigint; tradeId?: string } = {},
+  extra: { minSlot?: bigint; tradeId?: string; mode?: 'buy' | 'sell' } = {},
   now = Date.now(),
 ): PendingTail {
   return {
@@ -44,6 +46,7 @@ export function signingTail(
     owner,
     ...(extra.minSlot != null ? { minSlot: String(extra.minSlot) } : {}),
     ...(extra.tradeId ? { tradeId: extra.tradeId } : {}),
+    ...(extra.mode ? { mode: extra.mode } : {}),
   }
 }
 

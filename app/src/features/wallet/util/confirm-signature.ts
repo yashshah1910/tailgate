@@ -138,9 +138,12 @@ export async function findTokenTxSince(
       })
       .send()) as unknown as {
       meta: { preTokenBalances?: TokenBalanceRow[]; postTokenBalances?: TokenBalanceRow[] } | null
+      transaction?: { message?: { accountKeys?: { pubkey: string; signer: boolean }[] } }
     } | null
+    // Signed by the owner: a token someone else sent them (airdrop spam) is not their tail.
+    const signed = tx?.transaction?.message?.accountKeys?.some((k) => k.signer && String(k.pubkey) === owner)
     const rows = [...(tx?.meta?.preTokenBalances ?? []), ...(tx?.meta?.postTokenBalances ?? [])]
-    if (rows.some((b) => b.mint === mint && b.owner === owner)) return String(s.signature)
+    if (signed && rows.some((b) => b.mint === mint && b.owner === owner)) return String(s.signature)
   }
   return reachedOlder ? null : undefined
 }

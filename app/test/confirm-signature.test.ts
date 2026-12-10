@@ -90,10 +90,26 @@ describe('findTokenTxSince', () => {
             sigs.slice(from, from + opts.limit).map((s) => ({ ...s, err: s.err ?? null, slot: BigInt(s.slot) })),
           )
         },
-        getTransaction: (sig: string) => send({ meta: { postTokenBalances: txs[sig] ?? [], preTokenBalances: [] } }),
+        getTransaction: (sig: string) =>
+          send({
+            meta: { postTokenBalances: txs[sig] ?? [], preTokenBalances: [] },
+            transaction: { message: { accountKeys: [{ pubkey: signers[sig] ?? ME, signer: true }] } },
+          }),
       },
     } as unknown as SolanaClient
   }
+  const signers: Record<string, string> = { airdrop: 'SomeoneElse111111111111111111111111111111111' }
+
+  it('skips a token someone else sent the owner, since they never signed it', async () => {
+    const client = history(
+      [
+        { signature: 'airdrop', slot: 106 },
+        { signature: 'old', slot: 90 },
+      ],
+      { airdrop: [{ mint: 'TOK', owner: ME }] },
+    )
+    expect(await findTokenTxSince(client, ME, 'TOK', 100n)).toBeNull()
+  })
 
   it('finds the swap of that token the owner signed from the recorded slot on', async () => {
     const client = history(

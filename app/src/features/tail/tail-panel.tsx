@@ -109,6 +109,8 @@ export function TailPanel({
     // Signs the quote on screen. A stale one is refreshed first, and if the new one gives
     // noticeably less, the user sees it before anything is signed.
     mutationFn: async (shown: JupiterQuote) => {
+      // One tail at a time: a double tap, or a second panel, must not open the wallet twice.
+      if (getPendingTail(sheet.address)) throw new Error('Your last tail of this token is still going through.')
       const account = wallet.account ?? (await wallet.connect())
       const me = account.address.toString()
       if (tradeMode === 'buy') await assertCanPay(client, me, coin, BigInt(shown.inAmount))
@@ -128,6 +130,7 @@ export function TailPanel({
       // swap may be out, and blocks another until its blockhash has expired.
       const signing = signingTail(lastValidBlockHeight, me, {
         minSlot: slot,
+        mode: tradeMode ?? undefined,
         // Only a move in the trade's own direction counts as tailing it: buying after their sell doesn't.
         tradeId: tradeMode === side ? tradeId : undefined,
       })
@@ -150,8 +153,11 @@ export function TailPanel({
       setInFlight(sent)
       return settle(sent)
     },
-    // Unlocked again on any failure, so the panel follows the balance once more.
-    onError: () => setLocked(null),
+    // Unlocked again on a failure, so the panel follows the balance once more; a swap still going
+    // through keeps the lock until it settles.
+    onError: (err) => {
+      if (!(err instanceof TxPendingError)) setLocked(null)
+    },
     onMutate: () => setLocked(tradeMode),
     onSuccess: ({ signature, tradeId: followed }) => landed(signature, followed),
   })
@@ -187,7 +193,7 @@ export function TailPanel({
             : undefined
         clearPendingTail(sheet.address)
         setInFlight(null)
-        if (found) return { signature: found, tradeId: sent.tradeId }
+        if (found) return { mode: sent.mode, signature: found, tradeId: sent.tradeId }
         throw found === null ? new TxNotSentError() : new TxUnknownError()
       }
       await confirmSignature(client, sent.signature, BigInt(sent.lastValidBlockHeight))
@@ -205,7 +211,7 @@ export function TailPanel({
     }
     clearPendingTail(sheet.address)
     setInFlight(null)
-    return { signature: sent.signature, tradeId: sent.tradeId }
+    return { mode: sent.mode, signature: sent.signature, tradeId: sent.tradeId }
   }
   const done = tail.data ?? resume.data
   const settleError = [tail.error, resume.error].find((e) => e instanceof TxPendingError)
@@ -263,7 +269,7 @@ export function TailPanel({
           : block === 'unvetted'
             ? 'Too risky to tail'
             : block === 'impact'
-              ? `Price impact ${impact!.toFixed(1)}% is too high`
+              ? `Price impact ${quotedImpact!.toFixed(1)}% is too high`
               : mode === 'sell'
                 ? share === 100
                   ? `Sell all your ${symbol}`
@@ -275,10 +281,15 @@ export function TailPanel({
   const confirmAndGo = (shown: JupiterQuote) => {
     // What the sheet flagged is what the user is asked about, all at once, before the wallet opens.
     const flags = mode === 'buy' ? safetyFlags(sheet) : []
-    if (impact != null && impact > CONFIRM_IMPACT_PCT)
+    if (quotedImpact != null && quotedImpact > CONFIRM_IMPACT_PCT)
       flags.push({
         body: 'The pool is thin for this amount, so the price you get is noticeably worse than the chart. Try a smaller amount, or go ahead.',
-        title: `This moves the price ${impact.toFixed(1)}%`,
+        title: `This moves the price ${quotedImpact.toFixed(1)}%`,
+      })
+    else if (feltImpact != null && feltImpact > CONFIRM_IMPACT_PCT)
+      flags.push({
+        body: "Jupiter's route reports little price impact, but at CoinGecko's price these tokens are worth noticeably less than you pay. Prices can lag on new tokens, so check the chart.",
+        title: `About ${feltImpact.toFixed(0)}% above the market price`,
       })
     if (!flags.length) return tail.mutate(shown)
     confirmAction({
@@ -388,7 +399,7 @@ export function TailPanel({
                     className="text-sm"
                     style={{ color: impact != null && impact > 2 ? BRAND.warn : BRAND.graphite }}
                   >
-                    {`Price impact ${impact != null ? `${impact.toFixed(2)}%` : '—'}, max slippage ${slippage / 100}%`}
+                    {impactLine(quotedImpact, feltImpact, slippage)}
                   </Text>
                 </>
               ) : null}
@@ -429,13 +440,12 @@ export function TailPanel({
         ) : done ? (
           <View className="gap-2">
             <Text accessibilityLiveRegion="polite" className="font-semibold" style={{ color: BRAND.up }}>
-              {locked === 'sell' ? 'Sold.' : side === 'sell' ? 'Bought.' : 'Tailed.'} It will show in your crew&apos;s
-              feed in a minute or two.
+              {resultWord(done.mode ?? locked, side)} It will show in your crew&apos;s feed in a minute or two.
             </Text>
             <ActionButton
               icon="open-outline"
               label="View on Solscan"
-              onPress={() => void Linking.openURL(`https://solscan.io/tx/${done}`)}
+              onPress={() => void Linking.openURL(`https://solscan.io/tx/${done.signature}`)}
               size="sm"
               variant="secondary"
             />
@@ -486,4 +496,17 @@ function guessDecimals(
   const tokens = inUsd / sheet.priceUsd
   if (!(tokens > 0)) return null
   return Math.round(Math.log10(Number(quote.outAmount) / tokens))
+}
+
+/** The result line's first word, from what the swap did rather than what the panel shows now. */
+function resultWord(did: 'buy' | 'sell' | null | undefined, side: 'buy' | 'sell') {
+  if (did === 'sell') return 'Sold.'
+  if (did === 'buy' && side === 'sell') return 'Bought.'
+  return 'Tailed.'
+}
+
+/** Jupiter's own impact figure, plus the market-price estimate only when it says something more. */
+function impactLine(quoted: number | null, felt: number | null, slippageBps: number) {
+  const base = `Price impact ${quoted != null ? `${quoted.toFixed(2)}%` : '—'}, max slippage ${slippageBps / 100}%`
+  return felt != null && felt > (quoted ?? 0) + 2 ? `${base}. About ${felt.toFixed(0)}% above CoinGecko's price.` : base
 }
