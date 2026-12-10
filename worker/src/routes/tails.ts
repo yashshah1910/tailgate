@@ -8,7 +8,7 @@ import { liveRow } from '../live-rows'
 import { CLOSES_SQL, exitAvgPriceSql, exitSellSql } from '../exits'
 import { yourExitSql } from '../push'
 import { syncMembers } from './crews'
-import { checkTailTx, type TailTx } from '../tails'
+import { CHASE_PCT, checkTailTx, type TailTx } from '../tails'
 
 export const tails = new Hono<AppEnv>()
 tails.use('*', requireSession)
@@ -22,9 +22,9 @@ tails.post('/', async (c) => {
   // For a sale: the percent of your holding it sold, so a trim isn't taken for getting out.
   const share = typeof body.share === 'number' && body.share > 0 && body.share <= 100 ? Math.round(body.share) : null
   if (!body.tradeId || !body.signature) throw new HTTPException(400, { message: 'tradeId and signature are required.' })
-  const trade = await c.env.DB.prepare('SELECT wallet, token_address, side, block_ts FROM trades WHERE id = ?')
+  const trade = await c.env.DB.prepare('SELECT wallet, token_address, side, block_ts, price_usd FROM trades WHERE id = ?')
     .bind(body.tradeId)
-    .first<{ wallet: string; token_address: string; side: string; block_ts: number }>()
+    .first<{ wallet: string; token_address: string; side: string; block_ts: number; price_usd: number | null }>()
   // Same answer as a trade outside your crews: a 404 would confirm Tailgate holds a wallet's trades.
   if (!trade) throw new HTTPException(403, { message: 'You can only tail trades from your crews.' })
   if (trade.wallet === c.var.wallet) throw new HTTPException(400, { message: "You can't tail your own trade." })
@@ -58,6 +58,17 @@ tails.post('/', async (c) => {
   const check = checkTailTx(tx, c.var.wallet, trade)
   // Not indexed yet is worth retrying (503); anything else is final (400).
   if (!check.ok) throw new HTTPException(tx ? 400 : 503, { message: check.reason })
+  // The chase rule, held on the server too: 30% or more from their price, a copy isn't theirs to
+  // score. CoinGecko's price now stands in for yours (the report follows the swap by seconds);
+  // when it can't be read, the tail isn't refused for it.
+  if (trade.price_usd && trade.price_usd > 0) {
+    const now = await new CoinGecko(c.env)
+      .tokenPrices([trade.token_address])
+      .then((p) => p[trade.token_address])
+      .catch(() => undefined)
+    if (now != null && now > 0 && Math.abs((now / trade.price_usd - 1) * 100) >= CHASE_PCT)
+      throw new HTTPException(400, { message: "The price had moved 30% or more from theirs, so this isn't a tail of their move." })
+  }
   // A buy the trader had already got out of (half sold, the feed's rule) before your swap isn't a
   // tail of their move: the app opens it as a plain buy, and the server holds the same line.
   if (trade.side === 'buy') {

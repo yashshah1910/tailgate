@@ -3,6 +3,9 @@ import type { ParsedTx } from './kudos'
 /** How long after a trade a matching swap still counts as tailing it. */
 export const TAIL_WINDOW_MS = 24 * 60 * 60 * 1000
 
+/** Past this move from the trader's price, copying is chasing: the app's rule too. */
+export const CHASE_PCT = 30
+
 interface TokenBalance {
   accountIndex: number
   mint: string

@@ -25,11 +25,14 @@ const ctx = { waitUntil: () => undefined, passThroughOnException: () => undefine
 const sig = (n: number) => getBase58Decoder().decode(new Uint8Array(64).fill(n))
 /** What getTransaction answers for the kudos tests. */
 let chainTx: ParsedTx | null = null
+/** What CoinGecko quotes for token "Tok" right now, when a test sets it. */
+let cgPrice: number | null = null
 
 beforeEach(() => {
   seeker.mints = []
   seeker.fail = false
   chainTx = null
+  cgPrice = null
   env = {
     DB: createTestD1(),
     COINGECKO_API_KEY: 'test',
@@ -46,6 +49,11 @@ beforeEach(() => {
         const { id } = JSON.parse(body)
         return Response.json({ jsonrpc: '2.0', id, result: chainTx })
       }
+      const url = String(input instanceof Request ? input.url : input)
+      if (cgPrice != null && url.includes('/token_price/'))
+        return Response.json({
+          data: { attributes: { token_prices: { Tok: String(cgPrice) }, total_reserve_in_usd: { Tok: '1000000' } } },
+        })
       return Response.json({ data: [], meta: { next_cursor: null } })
     }),
   )
@@ -326,6 +334,18 @@ describe('tails', () => {
       .run()
     chainTx = swapInto('Tok')
     expect((await call('/tails', alice, { tradeId: 't1', signature: sig(1) })).status).toBe(400)
+  })
+
+  it('refuses a tail once the price had run 30% or more from theirs, and allows one near it', async () => {
+    const { clearCoinGeckoCache } = await import('../src/coingecko')
+    const { alice } = await setup()
+    chainTx = swapInto('Tok')
+    clearCoinGeckoCache()
+    cgPrice = 1.5 // their buy was at $1
+    expect((await call('/tails', alice, { tradeId: 't1', signature: sig(1) })).status).toBe(400)
+    clearCoinGeckoCache()
+    cgPrice = 1.1
+    expect((await call('/tails', alice, { tradeId: 't1', signature: sig(1) })).status).toBe(200)
   })
 
   it('only counts tails from someone in a crew with the trader', async () => {

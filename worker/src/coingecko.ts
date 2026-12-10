@@ -8,6 +8,7 @@ const responses = new TtlCache<Promise<unknown>>(400)
 /** For tests: forget cached CoinGecko responses. */
 export function clearCoinGeckoCache() {
   responses.clear()
+  prices.clear()
 }
 const prices = new TtlCache<{ priceUsd: number | null; reserveUsd: number | null }>(5000)
 const PRICE_TTL_MS = 30_000
