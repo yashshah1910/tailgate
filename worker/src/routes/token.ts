@@ -1,0 +1,81 @@
+import { Hono } from 'hono'
+import { HTTPException } from 'hono/http-exception'
+import { CoinGecko } from '../coingecko'
+import { requireSession, type AppEnv } from '../session'
+import { SOL } from '../trades'
+
+export const token = new Hono<AppEnv>()
+token.use('*', requireSession)
+
+const BASE58 = /^[1-9A-HJ-NP-Za-km-z]{32,44}$/
+
+/**
+ * Everything the token sheet needs before someone tails a trade:
+ * a 7-day chart, the crew's entries on it, a safety strip and the deepest pool.
+ */
+token.get('/:mint', async (c) => {
+  const mint = c.req.param('mint')
+  if (!BASE58.test(mint)) throw new HTTPException(400, { message: 'Not a Solana token address.' })
+  const crewId = c.req.query('crew')
+  const cg = new CoinGecko(c.env)
+
+  const [info, pools, ohlcv, prices] = await Promise.all([
+    cg.tokenInfo(mint),
+    cg.tokenPools(mint),
+    cg.tokenOhlcv(mint, 'hour', 4, 42),
+    cg.tokenPrices([mint, SOL]),
+  ])
+  const a = info.data.attributes as {
+    name?: string
+    symbol?: string
+    image_url?: string | null
+    gt_score?: number | null
+    mint_authority?: string | null
+    freeze_authority?: string | null
+    is_honeypot?: string | null
+    holders?: { count?: number; distribution_percentage?: { top_10?: string } } | null
+  }
+
+  let entries: { wallet: string; side: string; priceUsd: number; at: number; name: string | null }[] = []
+  if (crewId) {
+    const member = await c.env.DB.prepare(
+      'SELECT 1 FROM crews c WHERE c.id = ? AND (c.is_demo = 1 OR EXISTS (SELECT 1 FROM crew_members WHERE crew_id = c.id AND wallet = ?))',
+    )
+      .bind(crewId, c.var.wallet)
+      .first()
+    if (member) {
+      const rows = await c.env.DB.prepare(
+        `SELECT t.wallet, t.side, t.price_usd, t.block_ts, COALESCE(a.skr_name, m.label) AS name
+         FROM trades t JOIN crew_members m ON m.wallet = t.wallet AND m.crew_id = ?
+         LEFT JOIN athletes a ON a.wallet = t.wallet
+         WHERE t.token_address = ? AND t.is_anomalous = 0 ORDER BY t.block_ts DESC LIMIT 50`,
+      )
+        .bind(crewId, mint)
+        .all<{ wallet: string; side: string; price_usd: number; block_ts: number; name: string | null }>()
+      entries = rows.results.map((r) => ({ wallet: r.wallet, side: r.side, priceUsd: r.price_usd, at: r.block_ts, name: r.name }))
+    }
+  }
+
+  const top = pools.data[0]?.attributes
+  return c.json({
+    address: mint,
+    name: a.name ?? null,
+    symbol: a.symbol ?? null,
+    imageUrl: a.image_url && a.image_url !== 'missing.png' ? a.image_url : null,
+    priceUsd: prices[mint] ?? null,
+    solPriceUsd: prices[SOL] ?? null,
+    chart: ohlcv.map(([t, , , , close]) => ({ t: t * 1000, close })),
+    entries,
+    safety: {
+      gtScore: a.gt_score ?? null,
+      mintAuthorityRevoked: a.mint_authority === 'no',
+      freezeAuthorityRevoked: a.freeze_authority === 'no',
+      honeypot: a.is_honeypot ?? 'unknown',
+      holders: a.holders?.count ?? null,
+      top10HolderPct: a.holders?.distribution_percentage?.top_10 != null ? Number(a.holders.distribution_percentage.top_10) : null,
+    },
+    pool: top
+      ? { address: top.address, name: top.name, reserveUsd: Number(top.reserve_in_usd), volume24hUsd: Number(top.volume_usd.h24) }
+      : null,
+  })
+})
