@@ -2,7 +2,7 @@ import Ionicons from '@/features/ui/ionicons'
 import { type InfiniteData, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Stack } from 'expo-router'
 import { type ReactNode, useEffect } from 'react'
-import { ScrollView, Text, View } from 'react-native'
+import { Pressable, ScrollView, Text, View } from 'react-native'
 
 import { apiFetch } from '@/features/api/api-client'
 import type { FeedItem, TokenSheet } from '@/features/api/api-types'
@@ -53,7 +53,9 @@ export function TokenScreen({
   }, [priceNow, mint, queryClient])
 
   if (q.isLoading) return <Loading />
-  if (q.error || !q.data) return <ErrorState error={q.error} onRetry={() => q.refetch()} />
+  // Only a sheet that never loaded is an error page. A failed 30-second refresh keeps what's on
+  // screen, the panel and any swap in progress included, and says the numbers may be stale.
+  if (!q.data) return <ErrorState error={q.error} onRetry={() => q.refetch()} />
   const s = q.data
   // One "now" for the headline price, its move and the end of the line.
   const chart = chartToNow(s.chart, s.priceUsd, q.dataUpdatedAt)
@@ -68,6 +70,21 @@ export function TokenScreen({
     <>
       <Stack.Screen options={{ title: '' }} />
       <ScrollView contentContainerClassName="gap-4 px-4 pb-10">
+        {q.error ? (
+          <Pressable
+            accessibilityHint="Tries to refresh the sheet"
+            accessibilityLiveRegion="polite"
+            accessibilityRole="button"
+            className="flex-row items-center gap-2 rounded-xl px-3 py-2"
+            onPress={() => q.refetch()}
+            style={{ backgroundColor: BRAND.warnSoft }}
+          >
+            <Ionicons color={BRAND.warn} name="cloud-offline-outline" size={16} />
+            <Text className="flex-1 text-sm" style={{ color: BRAND.ink }}>
+              {`Couldn't refresh. Prices are from ${timeAgo(q.dataUpdatedAt)}. Tap to retry.`}
+            </Text>
+          </Pressable>
+        ) : null}
         <View className="flex-row items-center gap-3">
           <TokenAvatar address={s.address} imageUrl={s.imageUrl} size={48} symbol={s.symbol} />
           <View className="flex-1">
@@ -170,16 +187,8 @@ export function TokenScreen({
           <Row
             icon="construct-outline"
             label="Token extensions that can move, block or tax tokens"
-            value={
-              s.safety.extensions == null
-                ? '—'
-                : !s.safety.extensions.length
-                  ? 'None'
-                  : s.safety.issuer
-                    ? `${s.safety.extensions.length}, issuer`
-                    : `${s.safety.extensions.length} found`
-            }
-            warn={!!s.safety.extensions?.length && !s.safety.issuer}
+            value={extensionsLabel(s.safety.extensions, s.safety.issuerExtensions)}
+            warn={!!s.safety.extensions?.length}
           />
           {s.safety.top10HolderPct != null ? (
             <Row
@@ -270,6 +279,14 @@ function Row({
       </View>
     </View>
   )
+}
+
+/** "None", "2 found", "4, the issuer's controls", or both counts when an issuer's token has extras. */
+function extensionsLabel(found: string[] | null | undefined, issuers: string[] | undefined) {
+  if (found == null) return '—'
+  const own = issuers?.length ?? 0
+  if (!found.length) return own ? `${own}, the issuer's controls` : 'None'
+  return own ? `${found.length} found, plus ${own} of the issuer's` : `${found.length} found`
 }
 
 function authorityLabel(revoked: boolean | null, issuer?: string | null) {

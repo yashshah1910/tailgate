@@ -31,6 +31,13 @@ describe('issuerOf', () => {
 
 describe('riskyExtensions', () => {
   it('keeps only the ones that let someone move, block, tax or freeze tokens', () => {
-    expect(riskyExtensions(mint())).toEqual(['permanentDelegate', 'transferHook'])
+    const stranger = mint({ freezeAuthority: 'Attacker1111111111111111111111111111111111' })
+    expect(riskyExtensions(stranger)).toEqual({ expected: [], unexpected: ['permanentDelegate', 'transferHook'] })
+  })
+
+  it("excuses only the issuer's own compliance controls, and still flags anything else", () => {
+    expect(riskyExtensions(mint())).toEqual({ expected: ['permanentDelegate', 'transferHook'], unexpected: [] })
+    const taxed = mint({ extensions: ['permanentDelegate', 'transferFeeConfig'] })
+    expect(riskyExtensions(taxed)).toEqual({ expected: ['permanentDelegate'], unexpected: ['transferFeeConfig'] })
   })
 })

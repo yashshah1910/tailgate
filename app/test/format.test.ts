@@ -49,7 +49,7 @@ describe('formatPrice and formatAmount', () => {
     expect(formatAmount(1500)).toBe('1.5k')
     expect(formatAmount(999_960)).toBe('1.00M')
     expect(formatPrice(1.2e-7)).toBe('$0.00000012')
-    expect(formatPrice(0.5)).toBe('$0.5')
+    expect(formatPrice(0.5)).toBe('$0.50')
     expect(formatAmount(0.12345)).toBe('0.1235')
   })
 })
@@ -106,5 +106,14 @@ describe('rosterCount', () => {
     expect(rosterCount(3, 0)).toBe('3 athletes')
     expect(rosterCount(1, 2)).toBe('1 athlete, 2 scouts')
     expect(rosterCount(2, 1)).toBe('2 athletes, 1 scout')
+  })
+})
+
+describe('formatPrice under a dollar', () => {
+  it('keeps cents and never leaves a bare decimal point', () => {
+    expect(formatPrice(0.5)).toBe('$0.50')
+    expect(formatPrice(0.12)).toBe('$0.12')
+    expect(formatPrice(0.99999)).toBe('$1.00')
+    expect(formatPrice(0.0001062)).toBe('$0.0001062')
   })
 })

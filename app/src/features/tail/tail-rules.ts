@@ -125,9 +125,9 @@ export function confirmTitle(tokenFlags: number, priceFlags: number) {
 }
 
 /** The result line's first word, from what the swap did rather than what the panel shows now. */
-export function resultWord(did: 'buy' | 'sell' | null | undefined, side: 'buy' | 'sell') {
+export function resultWord(did: 'buy' | 'sell' | null | undefined, side: 'buy' | 'sell', following = true) {
   if (did === 'sell') return 'Sold.'
-  if (did === 'buy' && side === 'sell') return 'Bought.'
+  if ((did === 'buy' && side === 'sell') || !following) return 'Bought.'
   return 'Tailed.'
 }
 

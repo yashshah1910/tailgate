@@ -49,7 +49,11 @@ describe('safety', () => {
         title: '2 risky token extensions',
       },
     ])
-    expect(safetyFlags(sheet({ extensions: ['permanentDelegate'], issuer: 'xStocks' }))).toEqual([])
+    expect(safetyFlags(sheet({ extensions: [], issuer: 'xStocks', issuerExtensions: ['permanentDelegate'] }))).toEqual(
+      [],
+    )
+    // An extension the issuer isn't known to use is flagged even on an issuer's token.
+    expect(safetyFlags(sheet({ extensions: ['transferFeeConfig'], issuer: 'xStocks' }))).toHaveLength(1)
   })
 
   it('raises nothing for a deep, clean token', () => {

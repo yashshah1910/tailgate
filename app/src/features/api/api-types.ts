@@ -125,6 +125,8 @@ export interface TokenSheet {
     issuer?: string | null
     /** Token-2022 extensions that let someone else move, block, tax or freeze tokens; null if unread. */
     extensions?: string[] | null
+    /** Risky extensions the recognised issuer is known to use, so not flagged. */
+    issuerExtensions?: string[]
     holders: number | null
     top10HolderPct: number | null
   }

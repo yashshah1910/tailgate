@@ -1,3 +1,4 @@
+import { rememberTrending, trendedRecently } from '../trending'
 import { address, createSolanaRpc } from '@solana/kit'
 import { Hono } from 'hono'
 import { HTTPException } from 'hono/http-exception'
@@ -18,12 +19,14 @@ const TOKEN_2022 = 'TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb'
  * another wallet as their mint authority, so a token counts only when it is a Token-2022 mint whose
  * mint AND freeze authorities are both the issuer's: freeze can't be pointed elsewhere to fake it.
  */
-export const KNOWN_ISSUERS: { name: string; mintAuthority: string; freezeAuthority: string }[] = [
+export const KNOWN_ISSUERS: { name: string; mintAuthority: string; freezeAuthority: string; extensions: string[] }[] = [
   // xStocks (Backed): shared by NVDAx, SPCXx, GLDx and the rest.
   {
     freezeAuthority: 'JDq14BWvqCRFNu1krb12bcRpbGtJZ1FLEakMw6FdxJNs',
     mintAuthority: '7pt9tkctJPK7PPNQJ77GKg8ZffSF6QxoMiCFYHxrtaCj',
     name: 'xStocks',
+    // The compliance controls every xStocks mint carries. Any other risky extension is still flagged.
+    extensions: ['permanentDelegate', 'defaultAccountState', 'pausableConfig', 'transferHook'],
   },
 ]
 
@@ -48,15 +51,32 @@ export interface MintInfo {
   extensions: string[]
 }
 
-/** The issuer behind a mint, only when the program and both authorities all match it. */
-export function issuerOf(m: MintInfo | null) {
-  if (!m || m.program !== TOKEN_2022) return null
-  return KNOWN_ISSUERS.find((i) => i.mintAuthority === m.mintAuthority && i.freezeAuthority === m.freezeAuthority)?.name ?? null
+/** Listed by Pulse in the last day, or trending right now (and noted, for the next request). */
+async function trendingNowOrLately(env: AppEnv['Bindings'], cg: CoinGecko, mint: string) {
+  if (await trendedRecently(env, mint)) return true
+  const now = await cg.trendingTokens(20).catch(() => [])
+  await rememberTrending(env, now).catch(() => undefined)
+  return now.some((t) => t.address === mint)
 }
 
-/** The risky extensions a mint has, in a stable order. */
+/** The issuer behind a mint, only when the program and both authorities all match it. */
+function knownIssuer(m: MintInfo | null) {
+  if (!m || m.program !== TOKEN_2022) return null
+  return KNOWN_ISSUERS.find((i) => i.mintAuthority === m.mintAuthority && i.freezeAuthority === m.freezeAuthority) ?? null
+}
+
+export function issuerOf(m: MintInfo | null) {
+  return knownIssuer(m)?.name ?? null
+}
+
+/**
+ * The risky extensions a mint has, in a stable order, split into the ones its recognised issuer
+ * is known to use (`expected`) and the rest, which are always flagged.
+ */
 export function riskyExtensions(m: MintInfo) {
-  return RISKY_EXTENSIONS.filter((e) => m.extensions.includes(e))
+  const allowed = knownIssuer(m)?.extensions ?? []
+  const all = RISKY_EXTENSIONS.filter((e) => m.extensions.includes(e))
+  return { expected: all.filter((e) => allowed.includes(e)), unexpected: all.filter((e) => !allowed.includes(e)) }
 }
 
 /** The mint account itself: exact decimals and whether the mint and freeze authorities are gone. */
@@ -110,7 +130,7 @@ token.get('/:mint', async (c) => {
   const crewId = c.req.query('crew')
   const cg = new CoinGecko(c.env)
   const known = await c.env.DB.prepare('SELECT 1 FROM trades WHERE token_address = ? LIMIT 1').bind(mint).first()
-  if (!known && !(await cg.trendingTokens(20).catch(() => [])).some((t) => t.address === mint))
+  if (!known && !(await trendingNowOrLately(c.env, cg, mint)))
     throw new HTTPException(404, { message: 'Tailgate only shows tokens traded by athletes it follows.' })
 
   const [info, pools, weekly, prices, onChain] = await Promise.all([
@@ -159,7 +179,8 @@ token.get('/:mint', async (c) => {
     address: mint,
     name: a.name ?? null,
     symbol: a.symbol ?? null,
-    imageUrl: a.image_url && a.image_url !== 'missing.png' ? a.image_url : null,
+    // Only tokens someone Tailgate follows traded show their logo: a trending stranger's isn't vetted.
+    imageUrl: known && a.image_url && a.image_url !== 'missing.png' ? a.image_url : null,
     decimals: onChain?.decimals ?? null,
     priceUsd: prices[mint] ?? null,
     solPriceUsd: prices[SOL] ?? null,
@@ -173,7 +194,8 @@ token.get('/:mint', async (c) => {
       honeypot: a.is_honeypot ?? 'unknown',
       issuer: issuerOf(onChain),
       // Null when the mint couldn't be read; an empty list means none of the risky ones.
-      extensions: onChain ? riskyExtensions(onChain) : null,
+      extensions: onChain ? riskyExtensions(onChain).unexpected : null,
+      issuerExtensions: onChain ? riskyExtensions(onChain).expected : [],
       holders: a.holders?.count ?? null,
       top10HolderPct: a.holders?.distribution_percentage?.top_10 != null ? Number(a.holders.distribution_percentage.top_10) : null,
     },

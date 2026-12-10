@@ -54,7 +54,8 @@ export function safetyFlags(s: TokenSheet): SafetyFlag[] {
       body: "Its creator can still freeze anyone's tokens, so you might not be able to sell.",
       title: 'Freeze authority active',
     })
-  const risky = issued ? [] : (s.safety.extensions ?? [])
+  // The server has already set aside the issuer's own compliance controls: anything left is flagged.
+  const risky = s.safety.extensions ?? []
   if (risky.length)
     flags.push({
       body: risky.map((e) => EXTENSION_RISK[e] ?? e).join(' '),

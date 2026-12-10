@@ -1,3 +1,4 @@
+import { isOffensive } from './moderation'
 import type { Env } from './env'
 import { TtlCache } from './ttl-cache'
 
@@ -215,12 +216,15 @@ export class CoinGecko {
     for (const p of res.data) {
       const t = tokens.get(p.relationships?.base_token?.data?.id ?? '')
       if (!t || seen.has(t.address) || NOT_A_PICK.has(t.address)) continue
+      // Anyone can launch a token: names carrying slurs never reach the screen.
+      if (isOffensive(t.name, t.symbol, p.attributes.name)) continue
       seen.add(t.address)
       out.push({
         address: t.address,
         symbol: t.symbol,
         name: t.name,
-        imageUrl: t.image_url && t.image_url !== 'missing.png' ? t.image_url : null,
+        // A logo can't be vetted here, and any token can upload one: initials stand in.
+        imageUrl: null,
         priceUsd: num(p.attributes.base_token_price_usd),
         change24hPct: num(p.attributes.price_change_percentage?.h24),
         volume24hUsd: num(p.attributes.volume_usd?.h24),

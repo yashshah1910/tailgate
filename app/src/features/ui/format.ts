@@ -49,7 +49,12 @@ export function formatPrice(v: number | null | undefined) {
   // Four significant digits written out in full: memecoins under a millionth of a dollar would
   // otherwise come out in exponent form ("1.200e-7").
   const decimals = Math.min(20, Math.ceil(-Math.log10(v)) + 3)
-  return `$${v.toFixed(decimals).replace(/0+$/, '')}`
+  const text = v.toFixed(decimals)
+  // Rounded up to a dollar ("1.0000"): write it as one.
+  if (Number(text) >= 1) return '$1.00'
+  // Trailing zeros go, but never below cents: "$0.50", not "$0.5".
+  const frac = text.split('.')[1] ?? ''
+  return `$0.${frac.replace(/0+$/, '').padEnd(2, '0')}`
 }
 
 export function formatPct(v: number | null | undefined, digits = 1) {

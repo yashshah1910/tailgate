@@ -398,8 +398,9 @@ export function Move({
         </Display>
       </View>
     )
-  const good = inverse ? value <= 0 : value >= 0
-  const color = good ? BRAND.up : BRAND.down
+  // After a sell, the price moving either way isn't a win or a loss of theirs: shown in ink, with the
+  // caption ("missed" / "dodged") saying what it meant. Never a red up-arrow.
+  const color = inverse ? BRAND.ink : value >= 0 ? BRAND.up : BRAND.down
   // One decimal, like the podium and tables, so the same week reads the same everywhere.
   const pct = Math.abs(value).toFixed(Math.abs(value) >= 1000 ? 0 : 1)
   return (

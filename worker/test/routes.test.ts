@@ -293,6 +293,18 @@ describe('token sheet', () => {
       expect(String(url)).not.toContain('Unknwn')
     }
   })
+  it('keeps opening a token Pulse listed in the last day, and forgets it after', async () => {
+    const t = await athlete('alice')
+    const mint = 'Trendd1111111111111111111111111111111111'
+    await env.DB.prepare('INSERT INTO trending_seen (address, seen_at) VALUES (?, ?)')
+      .bind(mint, Date.now() - 3600_000)
+      .run()
+    expect((await call(`/token/${mint}`, t)).status).not.toBe(404)
+    await env.DB.prepare('UPDATE trending_seen SET seen_at = ?')
+      .bind(Date.now() - 25 * 3600_000)
+      .run()
+    expect((await call(`/token/${mint}`, t)).status).toBe(404)
+  })
 })
 
 describe('invites', () => {

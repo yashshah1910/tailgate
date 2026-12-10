@@ -1,3 +1,4 @@
+import { rememberTrending } from '../trending'
 import { Hono } from 'hono'
 import { CoinGecko } from '../coingecko'
 import { RANK_RULES, rankScores, scoreWeek, tradesByWallet, weekRange } from '../scoring'
@@ -99,6 +100,8 @@ async function pulse(env: AppEnv['Bindings']) {
   const prices = rows.length ? await cg.tokenPrices(rows.map((r) => r.token_address)) : {}
   // What the whole chain is trading, so Pulse has something to show before many Seekers have traded.
   const trending = await cg.trendingTokens().catch(() => [])
+  // A sheet opened from this list keeps working after the token falls out of it.
+  await rememberTrending(env, trending).catch(() => undefined)
   return {
     since,
     trending,

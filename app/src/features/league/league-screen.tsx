@@ -345,9 +345,12 @@ function SeekerLeague() {
               key={title}
               style={{ borderTopColor: BRAND.boardRule, borderTopWidth: i === 0 ? 0 : 1 }}
             >
-              <Display color={BRAND.boardLamp} size={30}>
-                {String(i + 1)}
-              </Display>
+              {/* A fixed column, so a narrow "1" doesn't pull its step out of line. */}
+              <View className="w-7 items-center">
+                <Display color={BRAND.boardLamp} size={30}>
+                  {String(i + 1)}
+                </Display>
+              </View>
               <View className="flex-1 gap-1">
                 <Text className="font-semibold" style={{ color: BRAND.boardText }}>
                   {title}
@@ -396,7 +399,7 @@ function TrendingTable({ tokens }: { tokens: TrendingToken[] }) {
   const router = useRouter()
   if (!tokens.length) return null
   return (
-    <Table caption="Last 24 hours" title="Trending on Solana">
+    <Table caption="Each token's top pool, last 24 hours" title="Trending on Solana">
       {tokens.map((t, i) => {
         const symbol = displaySymbol(t.symbol) ?? t.address.slice(0, 4)
         const up = (t.change24hPct ?? 0) >= 0
@@ -509,12 +512,12 @@ export type { RankRules }
 
 const COUNT_WORDS = ['no', 'one', 'two', 'three', 'four', 'five']
 
-/** The ranking rule as the server scores it, e.g. "put $50 or more into two or more tokens". */
 /** First letter upper-cased, for a rule used to start a sentence. */
 function capitalize(t: string) {
   return t.charAt(0).toUpperCase() + t.slice(1)
 }
 
+/** The ranking rule as the server scores it, e.g. "put $50 or more into two or more tokens". */
 export function rankRule(rules: RankRules = { minStakeUsd: 50, minTokens: 2 }) {
   const n = COUNT_WORDS[rules.minTokens] ?? String(rules.minTokens)
   return `put $${rules.minStakeUsd} or more into ${n} or more ${rules.minTokens === 1 ? 'token' : 'tokens'}`

@@ -23,6 +23,7 @@ export const BRAND = {
   up: '#0B8A55',
   down: '#E23B2E',
   warn: '#B45309',
+  warnSoft: 'rgba(180, 83, 9, 0.10)',
   /** The scoreboard: the league table's dark panel, and its lamps. */
   board: '#15171D',
   boardRule: '#2A2E38',

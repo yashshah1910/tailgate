@@ -112,6 +112,9 @@ describe('resultWord', () => {
     expect(resultWord('buy', 'sell')).toBe('Bought.')
     expect(resultWord('buy', 'buy')).toBe('Tailed.')
     expect(resultWord(undefined, 'sell')).toBe('Tailed.')
+    // A plain buy, with no crewmate's trade to follow, is never called a tail.
+    expect(resultWord('buy', 'buy', false)).toBe('Bought.')
+    expect(resultWord(undefined, 'buy', false)).toBe('Bought.')
   })
 })
 

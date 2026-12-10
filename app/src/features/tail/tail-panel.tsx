@@ -69,6 +69,8 @@ export function TailPanel({
   // A tail in flight belongs to one wallet and one token: signing in as someone else on this phone
   // neither inherits nor clears it.
   const pendingKey = `${athlete.wallet}:${sheet.address}`
+  // Following a crewmate's trade is a tail; opened from Pulse or the sheet alone, it's a plain buy.
+  const verb = tradeId ? 'tail' : 'buy'
   const wallet = useMobileWallet()
   const { client, cluster } = useAppCluster()
   const queryClient = useQueryClient()
@@ -294,7 +296,7 @@ export function TailPanel({
         : block === 'honeypot'
           ? 'Flagged as a honeypot'
           : block === 'unvetted'
-            ? 'Too risky to tail'
+            ? `Too risky to ${verb}`
             : block === 'impact'
               ? `Price impact ${quotedImpact!.toFixed(1)}% is too high`
               : mode === 'sell'
@@ -321,7 +323,7 @@ export function TailPanel({
       })
     if (!flags.length) return start(shown)
     confirmAction({
-      cancel: 'Don’t tail it',
+      cancel: `Don’t ${verb} it`,
       confirm: mode === 'sell' ? 'Sell anyway' : 'Go ahead anyway',
       danger: true,
       safeFirst: true,
@@ -357,11 +359,11 @@ export function TailPanel({
         ) : null}
         {block === 'honeypot' ? (
           <Text className="text-sm font-semibold leading-5" style={{ color: BRAND.down }}>
-            CoinGecko flags this token as a honeypot: buyers may not be able to sell it. Tailgate won&apos;t tail it.
+            CoinGecko flags this token as a honeypot: buyers may not be able to sell it. {`Tailgate won't ${verb} it.`}
           </Text>
         ) : block === 'unvetted' ? (
           <Text className="text-sm font-semibold leading-5" style={{ color: BRAND.down }}>
-            {`No honeypot reading and under $${groupDigits(UNVETTED_POOL_USD)} of liquidity: nothing vouches for this token, so Tailgate won't tail it.`}
+            {`No honeypot reading and under $${groupDigits(UNVETTED_POOL_USD)} of liquidity: nothing vouches for this token, so Tailgate won't ${verb} it.`}
           </Text>
         ) : null}
         {block === 'honeypot' || block === 'unvetted' || !tradeMode ? null : (
@@ -443,10 +445,10 @@ export function TailPanel({
               {!inFlight.signature
                 ? walletOpen
                   ? 'Finish in your wallet.'
-                  : 'Checking whether your last tail went out. This takes up to a minute and a half…'
+                  : `Checking whether your last ${verb} went out. This takes up to a minute and a half…`
                 : settleError
-                  ? 'Your tail was sent but is not confirmed yet. Check it on Solscan before trying again.'
-                  : 'Your tail is on its way. Confirming on Solana…'}
+                  ? `Your ${verb} was sent but is not confirmed yet. Check it on Solscan before trying again.`
+                  : `Your ${verb} is on its way. Confirming on Solana…`}
             </Text>
             {inFlight.signature ? (
               <ActionButton
@@ -470,7 +472,8 @@ export function TailPanel({
         ) : done ? (
           <View className="gap-2">
             <Text accessibilityLiveRegion="polite" className="font-semibold" style={{ color: BRAND.up }}>
-              {resultWord(done.mode ?? locked, side)} It will show in your crew&apos;s feed in a minute or two.
+              {resultWord(done.mode ?? locked, side, !!tradeId)} It will show in your crew&apos;s feed in a minute or
+              two.
             </Text>
             <ActionButton
               icon="open-outline"
@@ -506,7 +509,7 @@ export function TailPanel({
           </Text>
         ) : null}
         <Text className="text-xs leading-4" style={{ color: BRAND.graphite }}>
-          You review and sign every tail in your wallet. Tailgate never trades for you.
+          {`You review and sign every ${verb} in your wallet. Tailgate never trades for you.`}
         </Text>
       </Card>
     </View>
