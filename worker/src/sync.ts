@@ -1,0 +1,107 @@
+import { CoinGecko } from './coingecko'
+import type { Env } from './env'
+import { normalizeTrade, QUOTE_TOKENS, type Trade } from './trades'
+
+const FRESH_MS = 2 * 60_000
+
+/**
+ * Pulls a wallet's last 7 days of trades from CoinGecko into D1.
+ * Skips wallets synced in the last 2 minutes unless forced. Returns trades seen for the first time.
+ */
+export async function syncWallet(env: Env, wallet: string, opts: { force?: boolean } = {}): Promise<Trade[]> {
+  const now = Date.now()
+  if (!opts.force) {
+    const row = await env.DB.prepare('SELECT synced_at FROM wallet_sync WHERE wallet = ?').bind(wallet).first<{ synced_at: number }>()
+    if (row && now - row.synced_at < FRESH_MS) return []
+  }
+
+  const cg = new CoinGecko(env)
+  const trades = (await cg.walletTrades(wallet, { maxPages: 3 }))
+    .map((t) => normalizeTrade(wallet, t))
+    .filter((t): t is Trade => t != null)
+
+  const existing = new Set<string>()
+  for (const ids of chunkIds(trades.map((t) => t.id))) {
+    const res = await env.DB.prepare(`SELECT id FROM trades WHERE id IN (${ids.map(() => '?').join(',')})`)
+      .bind(...ids)
+      .all<{ id: string }>()
+    for (const r of res.results) existing.add(r.id)
+  }
+  const fresh = trades.filter((t) => !existing.has(t.id))
+
+  const stmts = fresh.map((t) =>
+    env.DB.prepare(
+      `INSERT OR IGNORE INTO trades (id, wallet, block_ts, tx_hash, side, token_address, quote_address,
+        token_amount, price_usd, volume_usd, pool_dex, is_anomalous) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    ).bind(t.id, t.wallet, t.blockTs, t.txHash, t.side, t.tokenAddress, t.quoteAddress, t.tokenAmount, t.priceUsd, t.volumeUsd, t.poolDex, t.isAnomalous ? 1 : 0),
+  )
+  stmts.push(
+    env.DB.prepare('INSERT INTO wallet_sync (wallet, synced_at) VALUES (?, ?) ON CONFLICT (wallet) DO UPDATE SET synced_at = excluded.synced_at').bind(wallet, now),
+  )
+  await env.DB.batch(stmts)
+  await ensureTokenMeta(env, fresh.map((t) => t.tokenAddress))
+  return fresh
+}
+
+/** Fetches symbol, name and logo for tokens we have not seen yet. */
+export async function ensureTokenMeta(env: Env, addresses: string[]) {
+  const wanted = [...new Set(addresses)].filter((a) => !QUOTE_TOKENS.has(a))
+  if (!wanted.length) return
+  const known = new Set<string>()
+  for (const ids of chunkIds(wanted)) {
+    const res = await env.DB.prepare(`SELECT address FROM tokens WHERE address IN (${ids.map(() => '?').join(',')})`)
+      .bind(...ids)
+      .all<{ address: string }>()
+    for (const r of res.results) known.add(r.address)
+  }
+  const missing = wanted.filter((a) => !known.has(a))
+  if (!missing.length) return
+  const meta = await new CoinGecko(env).tokensMeta(missing)
+  const now = Date.now()
+  await env.DB.batch(
+    meta.map((m) =>
+      env.DB.prepare(
+        'INSERT INTO tokens (address, symbol, name, image_url, updated_at) VALUES (?, ?, ?, ?, ?) ON CONFLICT (address) DO UPDATE SET symbol = excluded.symbol, name = excluded.name, image_url = excluded.image_url, updated_at = excluded.updated_at',
+      ).bind(m.address, m.symbol, m.name, m.imageUrl, now),
+    ),
+  )
+}
+
+/** D1 allows at most 100 bound parameters per statement. */
+function chunkIds(ids: string[], size = 90) {
+  const out: string[][] = []
+  for (let i = 0; i < ids.length; i += size) out.push(ids.slice(i, i + size))
+  return out
+}
+
+export interface TradeRow {
+  id: string
+  wallet: string
+  block_ts: number
+  tx_hash: string
+  side: 'buy' | 'sell'
+  token_address: string
+  quote_address: string
+  token_amount: number
+  price_usd: number
+  volume_usd: number
+  pool_dex: string | null
+  is_anomalous: number
+}
+
+export function rowToTrade(r: TradeRow): Trade {
+  return {
+    id: r.id,
+    wallet: r.wallet,
+    blockTs: r.block_ts,
+    txHash: r.tx_hash,
+    side: r.side,
+    tokenAddress: r.token_address,
+    quoteAddress: r.quote_address,
+    tokenAmount: r.token_amount,
+    priceUsd: r.price_usd,
+    volumeUsd: r.volume_usd,
+    poolDex: r.pool_dex,
+    isAnomalous: r.is_anomalous === 1,
+  }
+}
