@@ -1,0 +1,92 @@
+# Tailgate
+
+**Strava for your wallet.** Your crew's real trades show up on their own, read from the chain by CoinGecko. Only real Seeker owners can rank, and you can tail any move in one tap.
+
+Built for the Seeker Mobile Apps track of *Long Tail: a CoinGecko API Hackathon on Solana*.
+
+## The problem
+
+Friends who trade together live in group chats full of PnL screenshots. Screenshots get edited, losing trades disappear, side wallets fake a track record, and copying a friend's move starts with "what's the CA?" and ends with guessing the slippage.
+
+## What Tailgate does
+
+- **Automatic feed.** Every swap your crewmates make on Solana appears in the crew feed within minutes, priced by CoinGecko. Nobody posts anything, so nobody can pick only their wins.
+- **One Seeker, one athlete.** Sign-in checks the wallet for a Seeker Genesis Token on the server. The token's mint is the athlete's identity, so the Seeker League can't be farmed with side wallets. Wallets without one join crews as guests.
+- **Weekly crew table.** Return on the money each athlete put in this week, with open positions marked to CoinGecko's live price. Anomalous trades (as flagged by CoinGecko) don't count.
+- **Token sheet before you tail.** A 7-day chart with the crew's entries and exits on it, plus a safety strip: GeckoTerminal trust score, mint and freeze authority, top-10 holder share, the deepest pool and an impact estimate.
+- **Tail in one tap.** A live Jupiter quote, then you review and sign in your wallet through Mobile Wallet Adapter. Tailgate never trades for you.
+- **Kudos in SKR.** A real transaction: a memo naming the trade plus 1 SKR to the trader on mainnet. The API counts it only after checking it on chain.
+- **Seeker League and Seeker Pulse.** A global table of verified athletes, and what verified Seeker owners bought and sold in the last 24 hours (counts of people, never amounts).
+- **Privacy.** Crews are private and invite-only. A %-only mode hides your dollar amounts from crewmates.
+
+## How the CoinGecko API is used
+
+All calls go through the API worker, which holds the key; the app never sees it.
+
+| Feature | Endpoint |
+|---|---|
+| Crew feed (auto-captured trades, DEX, anomaly flag) | `GET /onchain/networks/solana/wallets/{address}/trades` |
+| Athlete card: lifetime PnL, best and worst calls | `GET /onchain/wallets/{address}/pnl` |
+| Athlete card: current holdings | `GET /onchain/wallets/{address}/balances` |
+| "Now +x%" on every trade, league mark-to-market | `GET /onchain/simple/networks/solana/token_price/{addresses}` |
+| Token names, symbols and logos | `GET /onchain/networks/solana/tokens/multi/{addresses}` |
+| Token sheet chart | `GET /onchain/networks/solana/tokens/{address}/ohlcv/hour` |
+| Safety strip | `GET /onchain/networks/solana/tokens/{address}/info` |
+| Liquidity and impact estimate | `GET /onchain/networks/solana/tokens/{address}/pools` |
+
+Measured on 10 Dec 2026: for very active wallets the newest indexed trade was 1–2 minutes old, so a 5-minute sync keeps the feed close to real time.
+
+## How Solana Mobile is used
+
+- **Mobile Wallet Adapter** (`@wallet-ui/react-native-kit`): connect and Sign-in-with-Solana in a single prompt, `signAndSendTransaction` for Jupiter tails, and kudos transactions.
+- **Seeker Genesis Token** (`@solana-mobile/skr-genesis-token`): checked on the server after the sign-in signature is verified, following Solana Mobile's anti-Sybil recipe (server-issued payload, single-use nonce, key derived from the address).
+- **SKR**: kudos are paid in SKR (`SKRbvo6Gf7GondiT3BbTfuRDPqLWei4j2Qy2NPGZhW3`).
+- **.skr names** (`@solana-mobile/skr-domain`): shown instead of addresses.
+- Started from `npx solana-mobile@latest create --template expo-kit-wallet`.
+
+## Architecture
+
+```
+app/      Expo / React Native (Android). Sign-in gate, Feed, Token sheet + Tail, League, Crews, Me.
+worker/   Cloudflare Worker (Hono) + D1. Holds the CoinGecko key, verifies sign-in and kudos,
+          syncs crew wallets every 5 minutes and sends Expo push notifications.
+```
+
+Scoring and trade parsing are pure functions with unit tests (`worker/test`).
+
+## Run it yourself
+
+### API
+
+```bash
+cd worker
+npm install
+cp .dev.vars.example .dev.vars   # add COINGECKO_API_KEY (Analyst plan) and a mainnet SOLANA_RPC_URL
+npm run db:migrate:local
+npm run dev                      # http://localhost:8787
+npm test
+npm run smoke                    # end-to-end check against the running API
+```
+
+Deploy: `npx wrangler d1 create tailgate`, put the id in `wrangler.jsonc`, then `npm run db:migrate:remote`, `npx wrangler secret bulk .dev.vars` and `npm run deploy`. `seed/demo-crew.sql` adds a labelled demo crew of public wallets.
+
+A mainnet RPC from a provider (for example Helius) is required: Solana's public RPC rejects requests from Cloudflare Workers.
+
+### App
+
+```bash
+cd app
+npm install
+cp .env.example .env             # EXPO_PUBLIC_API_URL = your API (10.0.2.2:8787 for a local one)
+npm run android                  # builds the dev client on a device or emulator
+```
+
+On an emulator, install the Mobile Wallet Adapter test wallet first: `npx solana-mobile@latest device install fakewallet`. Emulator wallets have no Genesis Token, so you sign in as a guest; the demo crew shows live data right away.
+
+## Demo crew
+
+"Open Market" is a read-only crew of six active public Solana wallets, labelled *Demo trader A–F*, so the app shows real, live trades before your friends join. Nothing in it is mocked.
+
+## License
+
+Apache-2.0
