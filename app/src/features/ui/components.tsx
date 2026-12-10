@@ -12,10 +12,14 @@ import { formatPct, shortAddress } from '@/features/ui/format'
  */
 const IMAGE_HEADERS = { 'User-Agent': 'Tailgate/1.0 (Android)' }
 
+/** FNV-1a with a final mix, so wallets that share a prefix still land on different colours. */
 function hashOf(s: string) {
-  let h = 0
-  for (let i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) | 0
-  return Math.abs(h)
+  let h = 0x811c9dc5
+  for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 0x01000193)
+  h ^= h >>> 16
+  h = Math.imul(h, 0x85ebca6b)
+  h ^= h >>> 13
+  return h >>> 0
 }
 
 /** Condensed display type for scores, ranks, prices and titles. */

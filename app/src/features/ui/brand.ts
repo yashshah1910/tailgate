@@ -29,4 +29,17 @@ export const FONT = {
 } as const
 
 /** Jersey colours for athlete avatars, picked from the wallet so each athlete keeps theirs. */
-export const JERSEYS = ['#3B5BDB', '#7048E8', '#C2255C', '#0B7285', '#E8590C', '#2B8A3E', '#1971C2', '#AE3EC9'] as const
+export const JERSEYS = [
+  '#3B5BDB',
+  '#7048E8',
+  '#C2255C',
+  '#0B7285',
+  '#E8590C',
+  '#2B8A3E',
+  '#1971C2',
+  '#AE3EC9',
+  '#A61E4D',
+  '#5F3DC4',
+  '#087F5B',
+  '#D9480F',
+] as const
