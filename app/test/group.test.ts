@@ -85,8 +85,9 @@ describe('round trips', () => {
       ['alice', 'sell'],
       ['bob', 'buy'],
     ])
-    expect(out[0]!.roundTrip).toEqual({ buyAt: 7 * H, buyPriceUsd: 1, buys: 1, pct: 50 })
-    expect(out[0]!.tails).toBe(3)
+    expect(out[0]!.roundTrip).toEqual({ buyAt: 7 * H, buyPriceUsd: 1, buys: 1, outPriceUsd: 1.5, pct: 50 })
+    // The larger count stands: someone who tailed both isn't counted twice.
+    expect(out[0]!.tails).toBe(2)
     expect(out[0]!.youTailed).toBe(true)
   })
 
@@ -101,6 +102,19 @@ describe('round trips', () => {
     const alone = groupFeed([item({ at: 7 * H, soldAt: 9 * H, soldPct: 50, soldPriceUsd: 1.5 })])
     expect(alone).toHaveLength(1)
     expect(alone[0]!.side).toBe('buy')
+  })
+
+  it('folds every buy the sale closed, even with a crewmate between them', () => {
+    const out = groupFeed([
+      item({ at: 20 * H, side: 'sell' }),
+      item({ at: 15 * H, soldAt: 20 * H, soldPct: 50, soldPriceUsd: 3, volumeUsd: 300, priceUsd: 2 }),
+      item({ at: 14 * H, wallet: 'bob' }),
+      item({ at: 5 * H, soldAt: 20 * H, soldPct: 200, soldPriceUsd: 3, volumeUsd: 100, priceUsd: 1 }),
+    ])
+    expect(out.map((e) => e.athlete.wallet)).toEqual(['alice', 'bob'])
+    // In at the buys' dollar-weighted average, $1.75; out at $3.
+    expect(out[0]!.roundTrip).toMatchObject({ buyAt: 5 * H, buyPriceUsd: 1.75, buys: 2, outPriceUsd: 3 })
+    expect(out[0]!.roundTrip!.pct).toBeCloseTo((3 / 1.75 - 1) * 100)
   })
 
   it('takes the exit from a run of sales, and a run of buys as one', () => {

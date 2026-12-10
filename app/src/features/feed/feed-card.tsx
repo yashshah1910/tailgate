@@ -113,7 +113,7 @@ export function FeedCard({
           accessibilityHint="Opens the chart and safety checks"
           accessibilityLabel={
             trip
-              ? `${symbol}, round trip: in at ${formatPrice(trip.buyPriceUsd)}, out at ${formatPrice(item.priceUsd)}`
+              ? `${symbol}, round trip: in at ${formatPrice(trip.buyPriceUsd)}, out at ${formatPrice(trip.outPriceUsd ?? item.priceUsd)}`
               : `${symbol}${amount ? `, ${amount}` : ''} at ${formatPrice(item.priceUsd)}`
           }
           accessibilityRole="button"
@@ -155,7 +155,7 @@ export function FeedCard({
             </View>
             <Text className="text-xs" numberOfLines={trip ? 2 : 1} style={{ color: BRAND.graphite }}>
               {trip
-                ? `In at ${formatPrice(trip.buyPriceUsd)} ${timeAgo(trip.buyAt)}${trip.buys > 1 ? ` over ${trip.buys} buys` : ''}, out at ${formatPrice(item.priceUsd)}${amount ? ` for ${amount}` : ''}`
+                ? `In at ${formatPrice(trip.buyPriceUsd)} ${timeAgo(trip.buyAt)}${trip.buys > 1 ? ` over ${trip.buys} buys` : ''}, out at ${formatPrice(trip.outPriceUsd ?? item.priceUsd)}${trip.outPriceUsd != null && Math.abs(trip.outPriceUsd / item.priceUsd - 1) > 0.005 ? ' on average' : ''}`
                 : [amount, `at ${formatPrice(item.priceUsd)}`].filter(Boolean).join(' ')}
             </Text>
           </View>

@@ -10,7 +10,14 @@ export interface FeedEntry extends FeedItem {
    * On a sell that took the trader out of a buy shown further down: that buy, folded in, so the
    * feed tells the trade once, in at one price and out at another.
    */
-  roundTrip?: { buyAt: number; buyPriceUsd: number; buys: number; pct: number | null }
+  roundTrip?: {
+    buyAt: number
+    buyPriceUsd: number
+    buys: number
+    /** What they sold at on the way out, every sale since the buy counted: the price `pct` is from. */
+    outPriceUsd: number | null
+    pct: number | null
+  }
 }
 
 const RUN_WINDOW_MS = 3 * 3600_000
@@ -65,8 +72,8 @@ export function groupFeed(items: FeedItem[]): FeedEntry[] {
 
 /**
  * A buy and the sale that got the trader out of it (by the server's half-sold rule) become one
- * entry at the sale's place: the newer news, with the whole trade on it. Who tailed and cheered
- * the buy carries over. A buy whose sale isn't loaded, or a sale that was only a trim, stays as is.
+ * entry at the sale's place: the newer news, with the whole trade on it. Who tailed the buy
+ * carries over. A buy whose sale isn't loaded, or a sale that was only a trim, stays as is.
  */
 export function pairRoundTrips(entries: FeedEntry[]): FeedEntry[] {
   const folded = new Set<FeedEntry>()
@@ -78,10 +85,11 @@ export function pairRoundTrips(entries: FeedEntry[]): FeedEntry[] {
       out.push(e)
       continue
     }
-    // The newest buy of theirs in this token, older than this sale, that this sale got them out of.
-    const buy = entries
+    // Every buy of theirs in this token, older than this sale, that this sale got them out of:
+    // buys a crewmate's trade split apart still share one exit.
+    const buys = entries
       .slice(i + 1)
-      .find(
+      .filter(
         (b) =>
           !folded.has(b) &&
           b.side === 'buy' &&
@@ -91,18 +99,31 @@ export function pairRoundTrips(entries: FeedEntry[]): FeedEntry[] {
           b.soldAt >= e.firstAt &&
           b.soldAt <= e.at,
       )
-    if (!buy) {
+    if (!buys.length) {
       out.push(e)
       continue
     }
-    folded.add(buy)
+    for (const b of buys) folded.add(b)
+    // Weighted like a run (by dollars, else one each). The oldest buy's exit price covers every
+    // sale since it, so the round trip is that against the buys' average.
+    const weight = (b: FeedEntry) => b.volumeUsd ?? b.count
+    const total = buys.reduce((a, b) => a + weight(b), 0)
+    const buyPriceUsd = total > 0 ? buys.reduce((a, b) => a + b.priceUsd * weight(b), 0) / total : buys[0]!.priceUsd
+    const oldest = buys[buys.length - 1]!
+    const outPriceUsd = oldest.soldPriceUsd ?? null
     out.push({
       ...e,
-      kudos: e.kudos + buy.kudos,
-      roundTrip: { buyAt: buy.at, buyPriceUsd: buy.priceUsd, buys: buy.count, pct: buy.soldPct ?? null },
-      tails: (e.tails ?? 0) + (buy.tails ?? 0),
-      youGaveKudos: e.youGaveKudos || buy.youGaveKudos,
-      youTailed: !!(e.youTailed || buy.youTailed),
+      roundTrip: {
+        buyAt: oldest.firstAt,
+        buyPriceUsd,
+        buys: buys.reduce((a, b) => a + b.count, 0),
+        outPriceUsd,
+        pct: outPriceUsd != null && buyPriceUsd > 0 ? (outPriceUsd / buyPriceUsd - 1) * 100 : (oldest.soldPct ?? null),
+      },
+      // Whoever tailed the buy or the sale. Counts can't be merged without double-counting someone
+      // who tailed both, so the larger stands; kudos stay the sale's, which the button gives to.
+      tails: Math.max(e.tails ?? 0, ...buys.map((b) => b.tails ?? 0)),
+      youTailed: !!(e.youTailed || buys.some((b) => b.youTailed)),
     })
   }
   return out
