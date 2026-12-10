@@ -91,7 +91,10 @@ describe('sign in with Solana', () => {
       env,
       ctx,
     )
-    expect(((await me.json()) as any).verified).toBe(true)
+    const body = (await me.json()) as any
+    expect(body.verified).toBe(true)
+    // Private until they choose: crews see % moves, not amounts.
+    expect(body.showAmounts).toBe(false)
   })
 
   it('signs in a wallet without a Seeker as a guest', async () => {
@@ -256,11 +259,13 @@ describe('tails', () => {
     expect((await call('/tails', alice, { tradeId: 't1', signature: sig(1) })).status).toBe(503)
   })
 
-  it('refuses a sale of the token, or a swap from before the trade', async () => {
+  it('refuses a sale of the token, or a swap from before the trade or days after it', async () => {
     const { alice } = await setup()
     chainTx = swapInto('Tok', 'alice', -5n)
     expect((await call('/tails', alice, { tradeId: 't1', signature: sig(1) })).status).toBe(400)
     chainTx = swapInto('Tok', 'alice', 5n, Math.floor(Date.now() / 1000) - 3600)
+    expect((await call('/tails', alice, { tradeId: 't1', signature: sig(1) })).status).toBe(400)
+    chainTx = swapInto('Tok', 'alice', 5n, Math.floor(Date.now() / 1000) + 2 * 86_400)
     expect((await call('/tails', alice, { tradeId: 't1', signature: sig(1) })).status).toBe(400)
   })
 

@@ -99,14 +99,37 @@ interface TokenBalanceRow {
 }
 
 /**
- * The newest successful transaction `owner` signed since `sinceMs` that touched their `mint`
- * balance, or null if there is none. Used to find a tail whose signature the app never got back.
+ * The newest successful transaction `owner` signed from slot `minSlot` on that touched their
+ * `mint` balance. Null only when the history provably reaches back past `minSlot` without one;
+ * undefined when it couldn't be read that far, so the caller must not claim nothing was sent.
+ * Slots come from the chain, so a phone clock that runs fast or slow can't skew the answer.
  */
-export async function findTokenTxSince(client: SolanaClient, owner: string, mint: string, sinceMs: number, limit = 10) {
-  const sigs = await client.rpc.getSignaturesForAddress(address(owner), { limit }).send()
-  // A little slack: the record is written a moment before the wallet opens.
-  const recent = sigs.filter((s) => !s.err && s.blockTime != null && Number(s.blockTime) * 1000 >= sinceMs - 10_000)
-  for (const s of recent) {
+export async function findTokenTxSince(
+  client: SolanaClient,
+  owner: string,
+  mint: string,
+  minSlot: bigint,
+  pages = 3,
+  pageSize = 20,
+): Promise<string | null | undefined> {
+  const candidates: { signature: Signature }[] = []
+  let before: string | undefined
+  let reachedOlder = false
+  for (let page = 0; page < pages && !reachedOlder; page++) {
+    const sigs = await client.rpc
+      .getSignaturesForAddress(address(owner), { limit: pageSize, ...(before ? { before: before as never } : {}) })
+      .send()
+    for (const s of sigs) {
+      if (BigInt(s.slot) < minSlot) {
+        reachedOlder = true
+        break
+      }
+      if (!s.err) candidates.push({ signature: s.signature })
+    }
+    if (sigs.length < pageSize) reachedOlder = true
+    before = sigs.length ? String(sigs[sigs.length - 1]!.signature) : undefined
+  }
+  for (const s of candidates) {
     const tx = (await client.rpc
       .getTransaction(s.signature, {
         commitment: 'confirmed',
@@ -119,5 +142,5 @@ export async function findTokenTxSince(client: SolanaClient, owner: string, mint
     const rows = [...(tx?.meta?.preTokenBalances ?? []), ...(tx?.meta?.postTokenBalances ?? [])]
     if (rows.some((b) => b.mint === mint && b.owner === owner)) return String(s.signature)
   }
-  return null
+  return reachedOlder ? null : undefined
 }

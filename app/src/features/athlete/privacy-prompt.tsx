@@ -27,9 +27,13 @@ export function PrivacyPrompt() {
       ...(showAmounts !== privacy.showAmounts ? { showAmounts } : {}),
       ...(privacy.verified && inLeague !== privacy.inSeekerLeague ? { inSeekerLeague: inLeague } : {}),
     }
-    if (Object.keys(patch).length) privacy.update.mutate(patch)
-    markPrivacyAsked(athlete.wallet)
-    setOpen(false)
+    const close = () => {
+      markPrivacyAsked(athlete.wallet)
+      setOpen(false)
+    }
+    // Only counted as answered once the server has it: a failed save keeps the sheet up.
+    if (Object.keys(patch).length) privacy.update.mutate(patch, { onSuccess: close })
+    else close()
   }
 
   return (
@@ -80,9 +84,15 @@ export function PrivacyPrompt() {
               toggle
             />
           ) : null}
+          {privacy.update.isError ? (
+            <Text accessibilityLiveRegion="assertive" className="text-sm" style={{ color: BRAND.down }}>
+              Couldn&apos;t save that. Check your connection and tap Done again.
+            </Text>
+          ) : null}
           <ActionButton
             disabled={amounts == null}
             label={amounts == null ? 'Pick how public to be' : 'Done'}
+            loading={privacy.update.isPending}
             onPress={finish}
             size="lg"
           />

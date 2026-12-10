@@ -68,7 +68,7 @@ describe('tail rules for thin pools and the wallet handoff', () => {
   })
 
   it('records a swap with no signature yet while the wallet is open', () => {
-    expect(signingTail(99n, 'me', 7)).toEqual({ at: 7, lastValidBlockHeight: '99', owner: 'me', signature: '' })
+    expect(signingTail(99n, 'me', {}, 7)).toEqual({ at: 7, lastValidBlockHeight: '99', owner: 'me', signature: '' })
   })
 })
 

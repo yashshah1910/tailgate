@@ -78,36 +78,56 @@ const ME = 'FUjVQNbNQ88GLm7LXq6aJXtJr2McjgN8JWdobzK77Swc'
 
 describe('findTokenTxSince', () => {
   type Row = { mint: string; owner: string }
-  function history(sigs: { signature: string; blockTime: number; err?: unknown }[], txs: Record<string, Row[]>) {
+  type Sig = { signature: string; slot: number; err?: unknown }
+  /** Newest first, as the RPC returns them, served in pages that honour `before`. */
+  function history(sigs: Sig[], txs: Record<string, Row[]>) {
     const send = <T>(value: T) => ({ send: async () => value })
     return {
       rpc: {
-        getSignaturesForAddress: () =>
-          send(sigs.map((s) => ({ ...s, blockTime: BigInt(s.blockTime), err: s.err ?? null }))),
+        getSignaturesForAddress: (_: unknown, opts: { limit: number; before?: string }) => {
+          const from = opts.before ? sigs.findIndex((s) => s.signature === opts.before) + 1 : 0
+          return send(
+            sigs.slice(from, from + opts.limit).map((s) => ({ ...s, err: s.err ?? null, slot: BigInt(s.slot) })),
+          )
+        },
         getTransaction: (sig: string) => send({ meta: { postTokenBalances: txs[sig] ?? [], preTokenBalances: [] } }),
       },
     } as unknown as SolanaClient
   }
 
-  it('finds the swap of that token the owner signed after the record', async () => {
+  it('finds the swap of that token the owner signed from the recorded slot on', async () => {
     const client = history(
       [
-        { blockTime: 1_000, signature: 'new' },
-        { blockTime: 1_000, signature: 'other' },
+        { signature: 'new', slot: 105 },
+        { signature: 'other', slot: 104 },
+        { signature: 'old', slot: 90 },
       ],
       { new: [{ mint: 'TOK', owner: ME }], other: [{ mint: 'X', owner: ME }] },
     )
-    expect(await findTokenTxSince(client, ME, 'TOK', 1_000_000)).toBe('new')
+    expect(await findTokenTxSince(client, ME, 'TOK', 100n)).toBe('new')
   })
 
-  it('ignores older and failed transactions, and says null when nothing went out', async () => {
+  it('says null only once the history reaches back past the slot', async () => {
     const client = history(
       [
-        { blockTime: 900, signature: 'old' },
-        { blockTime: 1_000, err: 'boom', signature: 'failed' },
+        { err: 'boom', signature: 'failed', slot: 101 },
+        { signature: 'old', slot: 90 },
       ],
       { failed: [{ mint: 'TOK', owner: ME }], old: [{ mint: 'TOK', owner: ME }] },
     )
-    expect(await findTokenTxSince(client, ME, 'TOK', 1_000_000)).toBeNull()
+    expect(await findTokenTxSince(client, ME, 'TOK', 100n)).toBeNull()
+  })
+
+  it('pages back through a busy wallet, and says unknown when it cannot reach the slot', async () => {
+    const busy = Array.from({ length: 30 }, (_, n) => ({ signature: `s${n}`, slot: 200 - n }))
+    const found = history([...busy, { signature: 'tail', slot: 150 }, { signature: 'old', slot: 90 }], {
+      tail: [{ mint: 'TOK', owner: ME }],
+    })
+    expect(await findTokenTxSince(found, ME, 'TOK', 100n, 3, 20)).toBe('tail')
+    const endless = history(
+      Array.from({ length: 100 }, (_, n) => ({ signature: `s${n}`, slot: 500 - n })),
+      {},
+    )
+    expect(await findTokenTxSince(endless, ME, 'TOK', 100n, 2, 20)).toBeUndefined()
   })
 })

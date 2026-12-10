@@ -8,6 +8,10 @@ export interface PendingTail {
   at: number
   /** The wallet that signs it, so a lost signature can be looked up in its history. */
   owner?: string
+  /** The chain's slot just before the wallet opened: anything of the owner's from here on is a candidate. */
+  minSlot?: string
+  /** The crewmate's trade this follows, when it goes the same way, so it can be reported once it lands. */
+  tradeId?: string
 }
 
 export function newPendingTail(
@@ -29,8 +33,18 @@ export function quoteWorsened(shownOut: string, freshOut: string) {
 }
 
 /** Recorded before the wallet opens, so a crash mid-wallet still blocks a second tail. */
-export function signingTail(lastValidBlockHeight: number | bigint, owner: string, now = Date.now()): PendingTail {
-  return { ...newPendingTail('', lastValidBlockHeight, now), owner }
+export function signingTail(
+  lastValidBlockHeight: number | bigint,
+  owner: string,
+  extra: { minSlot?: bigint; tradeId?: string } = {},
+  now = Date.now(),
+): PendingTail {
+  return {
+    ...newPendingTail('', lastValidBlockHeight, now),
+    owner,
+    ...(extra.minSlot != null ? { minSlot: String(extra.minSlot) } : {}),
+    ...(extra.tradeId ? { tradeId: extra.tradeId } : {}),
+  }
 }
 
 /** Mobile Wallet Adapter answers that mean the wallet never sent anything. */

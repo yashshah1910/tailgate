@@ -48,7 +48,8 @@ auth.post('/verify', async (c) => {
 
   const now = Date.now()
   await c.env.DB.prepare(
-    `INSERT INTO athletes (wallet, skr_name, created_at) VALUES (?, ?, ?)
+    // New athletes start private: crews see % moves, not amounts, until they choose otherwise.
+    `INSERT INTO athletes (wallet, skr_name, show_amounts, created_at) VALUES (?, ?, 0, ?)
      ON CONFLICT (wallet) DO UPDATE SET skr_name = excluded.skr_name`,
   )
     .bind(wallet, skrName, now)

@@ -17,7 +17,6 @@ import { formatAmount, formatUsd, groupDigits } from '@/features/ui/format'
 import { clearPendingTail, getPendingTail, savePendingTail } from '@/features/tail/pending-tail'
 import {
   isQuoteStale,
-  newPendingTail,
   type PendingTail,
   quoteWorsened,
   signingTail,
@@ -43,9 +42,6 @@ const AMOUNTS = [5, 10, 25, 50]
 const SHARES = [25, 50, 100]
 /** A quote older than this is refreshed before signing. */
 const MAX_QUOTE_AGE_MS = 25_000
-
-/** A market-price estimate this far above the quote blocks a buy on its own. */
-const FELT_BLOCK_IMPACT_PCT = 25
 
 /**
  * Follow a crewmate's move through Jupiter, signed in the user's wallet. Never automatic.
@@ -129,7 +125,11 @@ export function TailPanel({
       const slot = await client.rpc.getSlot({ commitment: 'confirmed' }).send()
       // Recorded before the wallet opens: if the app dies in there, the next visit still knows a
       // swap may be out, and blocks another until its blockhash has expired.
-      const signing = signingTail(lastValidBlockHeight, me)
+      const signing = signingTail(lastValidBlockHeight, me, {
+        minSlot: slot,
+        // Only a move in the trade's own direction counts as tailing it: buying after their sell doesn't.
+        tradeId: tradeMode === side ? tradeId : undefined,
+      })
       savePendingTail(sheet.address, signing)
       setInFlight(signing)
       let signature: string
@@ -144,27 +144,28 @@ export function TailPanel({
         // Not a clear "no": it may have been sent. Wait out the blockhash before allowing another.
         return settle(signing)
       }
-      const sent = newPendingTail(signature, lastValidBlockHeight)
+      const sent: PendingTail = { ...signing, signature }
       savePendingTail(sheet.address, sent)
       setInFlight(sent)
       return settle(sent)
     },
+    // Unlocked again on any failure, so the panel follows the balance once more.
+    onError: () => setLocked(null),
     onMutate: () => setLocked(tradeMode),
-    onSuccess: (signature) => landed(signature, tradeMode),
+    onSuccess: ({ signature, tradeId: followed }) => landed(signature, followed),
   })
 
   const resume = useMutation({
     mutationFn: (sent: PendingTail) => settle(sent),
-    // A swap resumed after a restart: its direction isn't known here, so it isn't reported.
-    onSuccess: (signature) => landed(signature, null),
+    // The record carries the trade it follows, so a tail confirmed later is still reported.
+    onSuccess: ({ signature, tradeId: followed }) => landed(signature, followed),
   })
 
   /** A tail confirmed: refresh what you hold, and let the crew see you followed the move. */
-  function landed(signature: string, did: 'buy' | 'sell' | null) {
+  function landed(signature: string, followed: string | undefined) {
     void queryClient.invalidateQueries({ queryKey: ['holding', sheet.address] })
-    // Only a move in the same direction counts as tailing it: buying after their sell doesn't.
-    if (tradeId && signature && did === side)
-      void reportTail(token, tradeId, signature).then(() => queryClient.invalidateQueries({ queryKey: ['feed'] }))
+    if (followed && signature)
+      void reportTail(token, followed, signature).then(() => queryClient.invalidateQueries({ queryKey: ['feed'] }))
   }
   useEffect(() => {
     if (inFlight && !tail.isPending && resume.isIdle) resume.mutate(inFlight)
@@ -179,12 +180,13 @@ export function TailPanel({
         // We never got the signature back. Once the blockhash expires nothing more can land, so
         // the wallet's own history says whether it went out.
         await waitForBlockhashExpiry(client, BigInt(sent.lastValidBlockHeight))
-        const found = sent.owner
-          ? await findTokenTxSince(client, sent.owner, sheet.address, sent.at).catch(() => undefined)
-          : undefined
+        const found =
+          sent.owner && sent.minSlot
+            ? await findTokenTxSince(client, sent.owner, sheet.address, BigInt(sent.minSlot)).catch(() => undefined)
+            : undefined
         clearPendingTail(sheet.address)
         setInFlight(null)
-        if (found) return found
+        if (found) return { signature: found, tradeId: sent.tradeId }
         throw found === null ? new TxNotSentError() : new TxUnknownError()
       }
       await confirmSignature(client, sent.signature, BigInt(sent.lastValidBlockHeight))
@@ -202,7 +204,7 @@ export function TailPanel({
     }
     clearPendingTail(sheet.address)
     setInFlight(null)
-    return sent.signature
+    return { signature: sent.signature, tradeId: sent.tradeId }
   }
   const done = tail.data ?? resume.data
   const settleError = [tail.error, resume.error].find((e) => e instanceof TxPendingError)
@@ -221,20 +223,19 @@ export function TailPanel({
         : `${formatAmount(Number(quote.data.outAmount) / 1e9)} SOL`
     : null
   const quotedImpact = quote.data ? Number(quote.data.priceImpactPct) * 100 : null
-  // Jupiter's own figure can read near zero on a thin pool, so also compare what the tokens are
-  // worth at the market price with what goes in, and go by the worse of the two.
+  // Jupiter's own figure can read near zero on a thin pool, so the confirm step also compares what
+  // the tokens are worth at the market price with what goes in. Only with decimals read from the
+  // chain (an inferred figure would make the estimate circular), and it only ever asks, never
+  // blocks: CoinGecko's price can lag the pool either way.
+  const trustedDecimals = sheet.decimals ?? holding.data?.decimals ?? null
   const feltImpact =
-    tradeMode === 'buy' && quote.data && decimals != null
-      ? estimatedImpactPct(usd, Number(quote.data.outAmount) / 10 ** decimals, sheet.priceUsd)
+    tradeMode === 'buy' && quote.data && trustedDecimals != null
+      ? estimatedImpactPct(usd, Number(quote.data.outAmount) / 10 ** trustedDecimals, sheet.priceUsd)
       : null
   const impact =
     quotedImpact == null ? feltImpact : feltImpact == null ? quotedImpact : Math.max(quotedImpact, feltImpact)
-  // Selling what you hold is always your call; buying something nothing vouches for is not. The
-  // market-price estimate only blocks when far off, since CoinGecko's price can lag a little.
-  const block =
-    tradeMode === 'buy'
-      ? (buyBlock(sheet, quotedImpact) ?? (feltImpact != null && feltImpact > FELT_BLOCK_IMPACT_PCT ? 'impact' : null))
-      : null
+  // Selling what you hold is always your call; buying something nothing vouches for is not.
+  const block = tradeMode === 'buy' ? buyBlock(sheet, quotedImpact) : null
 
   if (!isMainnet) {
     return (

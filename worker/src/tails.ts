@@ -1,5 +1,8 @@
 import type { ParsedTx } from './kudos'
 
+/** How long after a trade a matching swap still counts as tailing it. */
+export const TAIL_WINDOW_MS = 24 * 60 * 60 * 1000
+
 interface TokenBalance {
   accountIndex: number
   mint: string
@@ -31,9 +34,12 @@ export function checkTailTx(tx: TailTx, wallet: string, trade: { token_address: 
   if (tx.meta?.err) return { ok: false as const, reason: 'Transaction failed.' }
   const signers = tx.transaction.message.accountKeys.filter((k) => k.signer).map((k) => String(k.pubkey))
   if (!signers.includes(wallet)) return { ok: false as const, reason: 'Not signed by you.' }
-  // CoinGecko's trade time is to the second; a tail can't come before the move it follows.
+  // CoinGecko's trade time is to the second; a tail can't come before the move it follows, and a
+  // swap long after it is just a trade of your own.
   if (tx.blockTime == null || Number(tx.blockTime) * 1000 < trade.block_ts - 1000)
     return { ok: false as const, reason: 'This transaction is older than the trade.' }
+  if (Number(tx.blockTime) * 1000 > trade.block_ts + TAIL_WINDOW_MS)
+    return { ok: false as const, reason: 'Tails count for a day after the trade.' }
   const change = tx.meta ? balanceChange(tx.meta, wallet, trade.token_address) : 0n
   if (change === 0n) return { ok: false as const, reason: "This transaction didn't trade that token." }
   if ((trade.side === 'buy') !== change > 0n)

@@ -36,7 +36,7 @@ export async function notifyCrewmates(env: Env, wallet: string, trades: Trade[])
   if (!recent.length) return
   const who = await env.DB.prepare(
     `SELECT COALESCE(a.skr_name, (SELECT label FROM crew_members WHERE wallet = ?1 AND label IS NOT NULL LIMIT 1)) AS name,
-       COALESCE(a.show_amounts, 1) AS show_amounts
+       COALESCE(a.show_amounts, 0) AS show_amounts
      FROM (SELECT ?1 AS wallet) w LEFT JOIN athletes a ON a.wallet = w.wallet`,
   )
     .bind(wallet)
