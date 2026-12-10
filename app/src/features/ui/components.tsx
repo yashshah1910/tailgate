@@ -1,4 +1,4 @@
-import Ionicons from '@expo/vector-icons/Ionicons'
+import Ionicons from '@/features/ui/ionicons'
 import { Spinner } from 'heroui-native/spinner'
 import { type ReactNode, useState } from 'react'
 import { Image, Pressable, Text, type TextStyle, View } from 'react-native'
@@ -43,6 +43,8 @@ export function Display({
   const fontFamily = weight === 'black' ? FONT.displayBlack : weight === 'semi' ? FONT.displaySemi : FONT.display
   return (
     <Text
+      // Display type is already huge; let it grow a little with the system font size, not overflow.
+      maxFontSizeMultiplier={1.25}
       numberOfLines={numberOfLines}
       selectable={selectable}
       style={[
@@ -152,7 +154,7 @@ export function AthleteAvatar({
   const label = name ? initialsOf(name) : String((h % 98) + 1)
   const badge = Math.max(14, size * 0.36)
   return (
-    <View style={{ height: size, width: size }}>
+    <View importantForAccessibility="no-hide-descendants" style={{ height: size, width: size }}>
       <View
         className="items-center justify-center"
         style={{ backgroundColor: color, borderRadius: size / 2, height: size, width: size }}
@@ -230,7 +232,11 @@ export function AthleteName({
   className?: string
 }) {
   return (
-    <View className="shrink flex-row items-center gap-1">
+    <View
+      accessibilityLabel={`${name ?? shortAddress(wallet)}${verified ? ', Seeker verified' : ''}`}
+      accessible
+      className="shrink flex-row items-center gap-1"
+    >
       <Text className={`shrink font-semibold ${className}`} numberOfLines={1} style={{ color: BRAND.chalk }}>
         {name ?? shortAddress(wallet)}
       </Text>
@@ -282,11 +288,16 @@ export function Move({
     )
   const good = inverse ? value <= 0 : value >= 0
   const color = good ? BRAND.up : BRAND.down
+  const pct = Math.abs(value).toFixed(Math.abs(value) >= 100 ? 0 : 1)
   return (
-    <View className="flex-row items-center gap-1">
+    <View
+      accessibilityLabel={`${value >= 0 ? 'up' : 'down'} ${pct} percent`}
+      accessible
+      className="flex-row items-center gap-1"
+    >
       <Ionicons color={color} name={value >= 0 ? 'caret-up' : 'caret-down'} size={size * 0.55} />
       <Display color={color} size={size}>
-        {`${Math.abs(value).toFixed(Math.abs(value) >= 100 ? 0 : 1)}%`}
+        {`${pct}%`}
       </Display>
     </View>
   )
@@ -318,7 +329,11 @@ export function Segmented<T extends string>({
             onPress={() => onChange(o.value)}
             style={{ backgroundColor: active ? BRAND.accent : 'transparent' }}
           >
-            <Text className="text-sm font-semibold" numberOfLines={1} style={{ color: active ? BRAND.night : BRAND.muted }}>
+            <Text
+              className="text-sm font-semibold"
+              numberOfLines={1}
+              style={{ color: active ? BRAND.night : BRAND.muted }}
+            >
               {o.label}
             </Text>
           </Pressable>

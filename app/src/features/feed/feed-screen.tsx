@@ -1,5 +1,5 @@
 import { useInfiniteQuery } from '@tanstack/react-query'
-import Ionicons from '@expo/vector-icons/Ionicons'
+import Ionicons from '@/features/ui/ionicons'
 import { useRouter } from 'expo-router'
 import { useMemo, useState } from 'react'
 import { FlatList, Pressable, RefreshControl, Text, View } from 'react-native'
@@ -103,9 +103,7 @@ export function FeedScreen() {
       onEndReached={() => {
         if (feed.hasNextPage && !feed.isFetchingNextPage) void feed.fetchNextPage()
       }}
-      refreshControl={
-        <RefreshControl onRefresh={onPull} refreshing={pulling} tintColor={BRAND.accent} />
-      }
+      refreshControl={<RefreshControl onRefresh={onPull} refreshing={pulling} tintColor={BRAND.accent} />}
       renderItem={({ item }) => (
         <FeedCard
           action={<KudosButton item={item} />}

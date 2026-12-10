@@ -1,4 +1,4 @@
-import Ionicons from '@expo/vector-icons/Ionicons'
+import Ionicons from '@/features/ui/ionicons'
 import { useQuery } from '@tanstack/react-query'
 import { Stack } from 'expo-router'
 import type { ReactNode } from 'react'

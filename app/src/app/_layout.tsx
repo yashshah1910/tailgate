@@ -6,7 +6,7 @@ import {
   BigShouldersDisplay_900Black,
   useFonts,
 } from '@expo-google-fonts/big-shoulders-display'
-import Ionicons from '@expo/vector-icons/Ionicons'
+import Ionicons from '@/features/ui/ionicons'
 import { Tabs } from 'expo-router/js-tabs'
 import * as SplashScreen from 'expo-splash-screen'
 import { type ComponentProps, useEffect } from 'react'

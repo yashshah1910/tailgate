@@ -1,4 +1,4 @@
-import Ionicons from '@expo/vector-icons/Ionicons'
+import Ionicons from '@/features/ui/ionicons'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { Stack, useRouter } from 'expo-router'
 import { Alert, Pressable, ScrollView, Share, Text, View } from 'react-native'

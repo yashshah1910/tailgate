@@ -1,4 +1,4 @@
-import Ionicons from '@expo/vector-icons/Ionicons'
+import Ionicons from '@/features/ui/ionicons'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { useRouter } from 'expo-router'
 import { useState } from 'react'
@@ -113,7 +113,7 @@ export function CrewsScreen() {
           onChangeText={(v) => setCode(v.replace(/[^a-z0-9]/gi, '').toUpperCase())}
           onSubmitEditing={() => code.length === 6 && join.mutate()}
           placeholder="ABC123"
-          placeholderTextColor="#3A4566"
+          placeholderTextColor="#6B7694"
           returnKeyType="go"
           style={{
             backgroundColor: BRAND.night,

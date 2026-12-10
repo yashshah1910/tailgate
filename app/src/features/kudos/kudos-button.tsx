@@ -1,4 +1,4 @@
-import Ionicons from '@expo/vector-icons/Ionicons'
+import Ionicons from '@/features/ui/ionicons'
 import { Spinner } from 'heroui-native/spinner'
 import { Alert, Pressable, Text, View } from 'react-native'
 
