@@ -4,7 +4,7 @@ import { Hono } from 'hono'
 import { HTTPException } from 'hono/http-exception'
 import { CoinGecko } from '../coingecko'
 import { notifyCrewmates } from '../push'
-import { publicScore, rankScores, scoreWeek, tradesByWallet, weekRange, RANK_RULES } from '../scoring'
+import { publicScore, rankScores, scoreWeek, tradesByWallet, weekRange, RANK_RULES, type WeeklyScore } from '../scoring'
 import { requireSession, type AppEnv } from '../session'
 import { rowToTrade, syncWallet, type TradeRow } from '../sync'
 import { changeSinceTrade } from '../trades'
@@ -351,14 +351,15 @@ export function clearCrewTables() {
   crewScores.clear()
 }
 
-/** This week's crew table, scored from CoinGecko trades and current prices. */
-crews.get('/:id/league', async (c) => {
-  const { members } = await loadCrew(c, c.req.param('id'), c.var.wallet)
+type Ctx = Parameters<typeof syncMembers>[0]
+
+/** A crew's week, best first: CoinGecko trades scored at current prices, cached for a minute. */
+async function weekScores(c: Ctx, crewId: string, members: MemberRow[]) {
   const range = weekRange(Date.now())
   const wallets = members.map((m) => m.wallet)
-  if (!wallets.length) return c.json({ weekStart: range.start, weekEnd: range.end, rules: RANK_RULES, rows: [] })
-  const key = `${c.req.param('id')}:${range.start}:${[...wallets].sort().join(',')}`
-  const scores = await crewScores.wrap(key, CREW_TABLE_TTL_MS, async () => {
+  if (!wallets.length) return { range, scores: [] as WeeklyScore[] }
+  const key = `${crewId}:${range.start}:${[...wallets].sort().join(',')}`
+  const scores = (await crewScores.wrap(key, CREW_TABLE_TTL_MS, async () => {
     await syncMembers(c, wallets)
     const trades = (
       await c.env.DB.prepare(
@@ -370,7 +371,15 @@ crews.get('/:id/league', async (c) => {
     const marks = trades.length ? await new CoinGecko(c.env).tokenMarks(trades.map((t) => t.tokenAddress)) : {}
     const own = tradesByWallet(trades)
     return rankScores(wallets.map((w) => scoreWeek(w, own.get(w) ?? [], marks, range)))
-  })
+  })) as WeeklyScore[]
+  return { range, scores }
+}
+
+/** This week's crew table, scored from CoinGecko trades and current prices. */
+crews.get('/:id/league', async (c) => {
+  const { members } = await loadCrew(c, c.req.param('id'), c.var.wallet)
+  const { range, scores } = await weekScores(c, c.req.param('id'), members)
+  if (!members.length) return c.json({ weekStart: range.start, weekEnd: range.end, rules: RANK_RULES, rows: [] })
   const byWallet = new Map(members.map((m) => [m.wallet, m]))
   return c.json({
     weekStart: range.start,
@@ -382,4 +391,42 @@ crews.get('/:id/league', async (c) => {
       return { rank: s.ranked ? i + 1 : null, athlete: memberView(m), ...publicScore(s, hideAmounts) }
     }),
   })
+})
+
+/**
+ * "Share my week": snapshots your own standing in this crew (percentages only, never dollars) and
+ * returns the invite link that shows it. Only you can make yours; the demo crew has no invite.
+ */
+crews.post('/:id/brag', async (c) => {
+  const { crew, members, isMember } = await loadCrew(c, c.req.param('id'), c.var.wallet)
+  if (crew.is_demo === 1 || !isMember) throw new HTTPException(403, { message: 'Share your week from one of your own crews.' })
+  const { range, scores } = await weekScores(c, crew.id, members)
+  const i = scores.findIndex((s) => s.wallet === c.var.wallet)
+  const mine = scores[i]
+  if (!mine || mine.boughtUsd <= 0) throw new HTTPException(409, { message: 'Make a trade this week first, then share how it went.' })
+  const me = members.find((m) => m.wallet === c.var.wallet)!
+  const best = mine.best
+    ? await c.env.DB.prepare('SELECT symbol FROM tokens WHERE address = ?').bind(mine.best.tokenAddress).first<{ symbol: string | null }>()
+    : null
+  const id = crypto.randomUUID().replace(/-/g, '').slice(0, 12)
+  const name = me.skr_name ?? me.label ?? `${me.wallet.slice(0, 4)}…${me.wallet.slice(-4)}`
+  await c.env.DB.prepare(
+    `INSERT INTO brags (id, crew_id, wallet, name, roi_pct, rank, of_n, best_symbol, best_pct, week_start, created_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+  )
+    .bind(
+      id,
+      crew.id,
+      c.var.wallet,
+      name,
+      mine.roiPct,
+      mine.ranked ? i + 1 : null,
+      scores.filter((s) => s.ranked).length,
+      best?.symbol ?? null,
+      mine.best?.returnPct ?? null,
+      range.start,
+      Date.now(),
+    )
+    .run()
+  return c.json({ id, inviteCode: crew.invite_code, name, roiPct: mine.roiPct, rank: mine.ranked ? i + 1 : null }, 201)
 })

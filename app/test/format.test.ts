@@ -12,6 +12,7 @@ import {
   spokenPct,
   timeAgo,
 } from '@/features/ui/format'
+import { bragMessage } from '@/features/league/brag'
 
 describe('groupDigits', () => {
   it('groups in threes without Intl, trimming trailing zeros', () => {
@@ -115,5 +116,17 @@ describe('formatPrice under a dollar', () => {
     expect(formatPrice(0.12)).toBe('$0.12')
     expect(formatPrice(0.99999)).toBe('$1.00')
     expect(formatPrice(0.0001062)).toBe('$0.0001062')
+  })
+})
+
+describe('bragMessage', () => {
+  it('shares place and return, never dollars', () => {
+    const msg = bragMessage(
+      { id: 'x', inviteCode: 'FRND42', rank: 2, roiPct: 41.3 },
+      'Sunday Degens',
+      'https://t/i/FRND42?s=x',
+    )
+    expect(msg).toContain("I'm 2nd in Sunday Degens this week, +41.3%")
+    expect(msg).not.toMatch(/\$/)
   })
 })

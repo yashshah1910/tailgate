@@ -1,3 +1,4 @@
+import { ShareWeekButton } from '@/features/league/share-week'
 import { useQuery } from '@tanstack/react-query'
 import { useRouter } from 'expo-router'
 import { type ReactNode, useState } from 'react'
@@ -111,6 +112,7 @@ function CrewTable() {
   if (q.error || !q.data) return <ErrorState error={q.error} onRetry={() => q.refetch()} />
 
   const nameOf = (r: CrewLeagueRow) => (r.athlete.wallet === athlete.wallet ? 'You' : r.athlete.name)
+  const mine = q.data.rows.find((r) => r.athlete.wallet === athlete.wallet)
   const ranked = q.data.rows.filter((r) => r.ranked)
   const podium = ranked.length >= 3 ? ranked.slice(0, 3) : []
   const rest = q.data.rows.filter((r) => !podium.includes(r))
@@ -181,6 +183,9 @@ function CrewTable() {
             />
           ))}
         </Table>
+      ) : null}
+      {!active.isDemo && (mine?.boughtUsd ?? 0) > 0 ? (
+        <ShareWeekButton crewId={active.id} crewName={active.name} />
       ) : null}
       <Text className="px-4 text-xs leading-5" style={{ color: BRAND.graphite }}>
         {`Ranked by return on what each athlete put in this week. To rank, ${rankRule(q.data.rules)}. Coins with thin pools count at what you paid.`}

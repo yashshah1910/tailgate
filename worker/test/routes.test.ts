@@ -438,3 +438,30 @@ describe('trade notes', () => {
     expect((await call('/crews/friends/feed', bob)).body.items[0].note).toBeNull()
   })
 })
+
+describe('share my week', () => {
+  it('snapshots only your own week, and the invite page shows it in percentages', async () => {
+    const alice = await athlete('alice')
+    const bob = await athlete('bob', { showAmounts: false })
+    await crew('friends', ['alice', 'bob'], 'FRND42')
+    await boughtThisWeek('alice')
+    // Nothing traded yet: nothing to share.
+    expect((await call('/crews/friends/brag', bob, { method: 'POST' })).status).toBe(409)
+    const made = await call('/crews/friends/brag', alice, { method: 'POST' })
+    expect(made.status).toBe(201)
+    expect(made.body).toMatchObject({ inviteCode: 'FRND42', rank: 1 })
+
+    const page = async (path: string) => {
+      const res = await worker.fetch(new Request(`https://api.test${path}`), env, ctx)
+      return { status: res.status, html: await res.text() }
+    }
+    const shared = await page(`/i/FRND42?s=${made.body.id}`)
+    expect(shared.status).toBe(200)
+    expect(shared.html).toContain('+100.0%')
+    expect(shared.html).toContain('og:title')
+    expect(shared.html).not.toMatch(/\$\d/)
+    // A snapshot only shows on its own crew's page.
+    await crew('other', ['bob'], 'OTHR42')
+    expect((await page(`/i/OTHR42?s=${made.body.id}`)).html).not.toContain('+100.0%')
+  })
+})
