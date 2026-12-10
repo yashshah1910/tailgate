@@ -70,8 +70,21 @@ export function AthleteName({
   )
 }
 
-export function ChangeText({ value, className = '' }: { value: number | null; className?: string }) {
-  const color = value == null ? BRAND.muted : value >= 0 ? BRAND.up : BRAND.down
+/**
+ * A % change, green when it is good news for the trader: a rise after a buy,
+ * or a fall after a sell (`inverse`), since that means they got out in time.
+ */
+export function ChangeText({
+  value,
+  className = '',
+  inverse = false,
+}: {
+  value: number | null
+  className?: string
+  inverse?: boolean
+}) {
+  const good = value != null && (inverse ? value <= 0 : value >= 0)
+  const color = value == null ? BRAND.muted : good ? BRAND.up : BRAND.down
   return (
     <Text className={`font-semibold ${className}`} style={{ color }}>
       {formatPct(value)}

@@ -38,7 +38,7 @@ export function FeedCard({ item, onPress, footer }: { item: FeedItem; onPress: (
             </Text>
           </View>
           <View className="items-end">
-            <ChangeText className="text-lg" value={item.changePct} />
+            <ChangeText className="text-lg" inverse={item.side === 'sell'} value={item.changePct} />
             <Text className="text-xs text-neutral-500">{sinceLabel}</Text>
           </View>
         </View>
