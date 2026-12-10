@@ -1051,10 +1051,17 @@ describe('when a trader is out', () => {
       .run()
     await trade('mine', 'alice', 'buy', t0 + 10_000, 100, 1) // your synced tail swap (tx h-mine)
     await trade('mytrim', 'alice', 'sell', t0 + 20_000, 10, 1.2)
+    // A trim done as a tail of the trader's trim: once its swap is synced, its size decides.
+    await trade('bobtrim', 'bob', 'sell', t0 + 15_000, 10, 1.2)
+    await env.DB.prepare('INSERT INTO tails (tx_signature, wallet, trade_id, created_at) VALUES (?, ?, ?, ?)')
+      .bind('h-tailtrim', 'alice', 'bobtrim', t0 + 25_000)
+      .run()
+    await trade('tailtrim', 'alice', 'sell', t0 + 25_000, 15, 1.2)
     const mine = async () =>
       (await call('/tails/mine', await createSession(env.DB, 'alice'))).body.items.find((i: any) => i.tradeId === 'lead')
     expect(await mine()).toMatchObject({ youSold: false })
-    await trade('myexit', 'alice', 'sell', t0 + 30_000, 50, 1.5)
+    await trade('myexit', 'alice', 'sell', t0 + 30_000, 30, 1.5)
+    // 10 + 15 + 30 = 55 of 100: out, at the sale that took you past half.
     expect(await mine()).toMatchObject({ youSold: true, resultPct: 50 })
   })
 

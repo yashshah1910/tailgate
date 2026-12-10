@@ -139,7 +139,8 @@ export function FeedScreen() {
           )
         const item = row.entry
         const stranger = !!item.athlete.isScout || item.athlete.isDemoWallet
-        const openTrade = (moved?: boolean) =>
+        // Why a move opens as a plain trade, when it does: the sheet says which.
+        const openTrade = (kind?: 'tail' | 'moved' | 'out' | null) =>
           router.push({
             params: {
               at: String(item.at),
@@ -149,7 +150,7 @@ export function FeedScreen() {
               price: String(item.priceUsd),
               side: item.side,
               trade: item.id,
-              ...(moved ? { moved: '1' } : {}),
+              ...(kind === 'moved' ? { moved: '1' } : kind === 'out' ? { out: '1' } : {}),
             },
             pathname: '/token/[mint]',
           })
@@ -160,19 +161,17 @@ export function FeedScreen() {
             // wallet isn't a crewmate, so the one thing to do with their move is copy it.
             action={
               stranger ? (
-                <ScoutChip item={item} onPress={(kind) => openTrade(kind !== 'tail')} />
+                <ScoutChip item={item} onPress={openTrade} />
               ) : (
                 <View className="flex-row flex-wrap items-center gap-3">
-                  {item.athlete.wallet !== me.wallet ? (
-                    <ScoutChip item={item} onPress={(kind) => openTrade(kind !== 'tail')} />
-                  ) : null}
+                  {item.athlete.wallet !== me.wallet ? <ScoutChip item={item} onPress={openTrade} /> : null}
                   <KudosButton item={item} />
                 </View>
               )
             }
             item={item}
             // A buy they've since sold, or one that's run too far, opens as a plain buy: never a tail.
-            onPress={() => openTrade((item.side === 'buy' && item.soldAt != null) || scoutChip(item) === 'moved')}
+            onPress={() => openTrade(item.side === 'buy' && item.soldAt != null ? 'out' : scoutChip(item))}
             onPressAthlete={() =>
               router.push({ params: { wallet: item.athlete.wallet }, pathname: '/athlete/[wallet]' })
             }

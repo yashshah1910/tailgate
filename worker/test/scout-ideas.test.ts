@@ -33,6 +33,16 @@ describe('pickIdeas', () => {
     expect(ideas[1]!.netUsd).toBe(7000)
   })
 
+  it("keeps a wallet's handle from day to day, and steps around initials already in your crews", async () => {
+    const { initialsOf, scoutHandle, withHandles } = await import('../src/scout-ideas')
+    const wallet = 'So1anaWa11etAddressXYZ'
+    const usual = scoutHandle(wallet)
+    expect(scoutHandle(wallet)).toBe(usual)
+    expect(withHandles([{ label: '', wallet }])[0]!.label).toBe(usual)
+    const moved = withHandles([{ label: '', wallet }], new Set([initialsOf(usual)]))[0]!.label
+    expect(initialsOf(moved)).not.toBe(initialsOf(usual))
+  })
+
   it('leaves out bots (busy in big or small trades), flippers, small buys and Tailgate athletes', () => {
     const busyBig = Array.from({ length: 8 }, () => buy('bot', 2000))
     const busySmall = Array.from({ length: 20 }, () => buy('scalper', 50))

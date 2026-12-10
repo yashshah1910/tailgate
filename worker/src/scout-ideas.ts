@@ -82,10 +82,28 @@ export function pickIdeas(
     }
   }
   const picked = [...best.values()].sort((a, b) => b.netUsd - a.netUsd).slice(0, limit)
-  // A handle a person remembers, with jersey initials no other suggestion shares.
-  const taken = new Set<string>()
-  for (const idea of picked) idea.label = scoutHandle(idea.wallet, taken)
-  return picked
+  // A handle a person remembers: the same for a wallet every day, unless its initials clash.
+  return withHandles(picked)
+}
+
+/** Jersey initials, as the app letters them: the first letter of each of the first two words. */
+export function initialsOf(label: string) {
+  return label
+    .split(/[\s._-]+/)
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((w) => w[0]!.toUpperCase())
+    .join('')
+}
+
+/**
+ * Each idea under its own handle, with initials that clash neither with each other nor with
+ * `taken` (e.g. the scouts already in the viewer's crews). A wallet keeps its usual handle
+ * whenever that's free.
+ */
+export function withHandles<T extends { wallet: string; label: string }>(ideas: T[], taken = new Set<string>()) {
+  const used = new Set(taken)
+  return ideas.map((idea) => ({ ...idea, label: scoutHandle(idea.wallet, used) }))
 }
 
 // Every adjective and every noun starts with its own letter, so each handle's initials

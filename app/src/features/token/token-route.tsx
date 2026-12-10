@@ -8,7 +8,7 @@ import { TokenScreen } from '@/features/token/token-screen'
 
 /** The token screen as a route: shared by the feed and Me stacks. */
 export function TokenRoute() {
-  const { mint, crew, side, trade, at, moved, price, exit } = useLocalSearchParams<{
+  const { mint, crew, side, trade, at, moved, out, price, exit } = useLocalSearchParams<{
     mint: string
     crew?: string
     side?: string
@@ -17,30 +17,35 @@ export function TokenRoute() {
     at?: string
     /** Set when the price has moved too far since the trade to copy it at their price. */
     moved?: string
+    /** Set when the trader has since sold most of the buy: it opens as a plain buy. */
+    out?: string
     /** Their price, when opened from a push: the chase rule is checked against the sheet's price. */
     price?: string
     /** Opened from a trader's exit you're holding through: the screen reads as a sale. */
     exit?: string
   }>()
-  const candidate = trade && at && !moved && canTail(Number(at)) ? trade : undefined
+  const candidate = trade && at && !moved && !out && canTail(Number(at)) ? trade : undefined
   // Why this move, opened from the feed, can't be tailed: shown above the panel so a plain buy
   // never looks like a tail that silently didn't count.
   const reasonFor = (sheet: TokenSheet) => {
     if (!trade || exit) return undefined
+    // Sold comes first: it's the reason that holds whatever the price has done since.
+    if (out || (side !== 'sell' && sheet.tradeSoldAt != null))
+      return "They've sold most of this since, so buying now is a plain buy, not a tail of their move."
     if (moved || (candidate && tooFarToCopy(Number(price), sheet.priceUsd)))
       return `The price has moved ${CHASE_PCT}% or more since their ${side === 'sell' ? 'sale' : 'buy'}, so this is a plain trade at today's price and won't count as a tail.`
     if (!candidate) return "Their move is over a day old, so this is a plain trade and won't count as a tail."
-    if (side !== 'sell' && sheet.tradeSoldAt != null)
-      return "They've sold most of this since, so buying now is a plain buy, not a tail of their move."
     return undefined
   }
   // Decided on the first sheet and kept: the sheet refreshes every 30 seconds, and a price
   // crossing the chase line mustn't turn Tail into Buy under your thumb.
-  const decided = useRef<{ following?: string; reason?: string } | null>(null)
+  // Kept per move: a screen reused for another token or trade decides afresh.
+  const decided = useRef<{ key: string; following?: string; reason?: string } | null>(null)
   const decide = (sheet: TokenSheet) => {
-    if (!decided.current) {
+    const key = `${mint}:${trade ?? ''}:${side ?? ''}`
+    if (decided.current?.key !== key) {
       const reason = reasonFor(sheet)
-      decided.current = { following: reason ? undefined : candidate, reason }
+      decided.current = { following: reason ? undefined : candidate, key, reason }
     }
     return decided.current
   }

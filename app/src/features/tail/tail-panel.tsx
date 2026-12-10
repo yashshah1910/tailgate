@@ -35,6 +35,7 @@ import {
   slippageBps,
   confirmTitle,
   estimatedImpactPct,
+  EXIT_SHARE_PCT,
   impactLine,
   routeLine,
   resultWord,
@@ -149,7 +150,7 @@ export function TailPanel({
       if (!(err instanceof TxPendingError)) setLocked(null)
     },
     onMutate: () => setLocked(tradeMode),
-    onSuccess: ({ signature, tradeId: followed, mode: done }) => landed(signature, followed, done),
+    onSuccess: ({ signature, tradeId: followed, mode: done, share: sold }) => landed(signature, followed, done, sold),
   })
 
   /**
@@ -190,6 +191,7 @@ export function TailPanel({
     const signing = signingTail(lastValidBlockHeight, me, {
       minSlot: slot,
       mode: tradeMode ?? undefined,
+      ...(tradeMode === 'sell' ? { share } : {}),
       // Only a move in the trade's own direction counts as tailing it: buying after their sell doesn't.
       tradeId: tradeMode === side ? tradeId : undefined,
     })
@@ -222,17 +224,19 @@ export function TailPanel({
       if (!(err instanceof TxPendingError)) setLocked(null)
     },
     // The record carries the trade it follows, so a tail confirmed later is still reported.
-    onSuccess: ({ signature, tradeId: followed, mode: done }) => landed(signature, followed, done),
+    onSuccess: ({ signature, tradeId: followed, mode: done, share: sold }) => landed(signature, followed, done, sold),
   })
 
   /** Whether the landed swap counts as a tail: only then is it scored on Me. */
   const [counted, setCounted] = useState<'checking' | 'yes' | 'no' | null>(null)
   /** A tail confirmed: refresh what you hold, and let the crew see you followed the move. */
-  function landed(signature: string, followed: string | undefined, done?: string) {
+  function landed(signature: string, followed: string | undefined, done?: string, sold?: number) {
     void queryClient.invalidateQueries({ queryKey: ['holding', sheet.address] })
-    // You sold: any "they sold, you still hold" about this token is over, before the next sync says so.
-    if (done === 'sell') markExitDone(athlete.wallet, sheet.address)
-    if (done === 'sell')
+    // You got out (half or more of what you held, as the server counts it): any "they sold, you
+    // still hold" about this token is over, before the next sync says so. A trim leaves it open.
+    const out = done === 'sell' && (sold == null || sold >= EXIT_SHARE_PCT)
+    if (out) markExitDone(athlete.wallet, sheet.address)
+    if (out)
       queryClient.setQueriesData<MyTails>({ queryKey: ['my-tails'] }, (old) =>
         old
           ? { ...old, items: old.items.map((i) => (i.token.address === sheet.address ? { ...i, youSold: true } : i)) }

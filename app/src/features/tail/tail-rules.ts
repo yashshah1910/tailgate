@@ -14,6 +14,8 @@ export interface PendingTail {
   tradeId?: string
   /** Whether it buys or sells the token, so the result is worded right even after a restart. */
   mode?: 'buy' | 'sell'
+  /** For a sale, the percent of your holding it sells: under half is a trim, not getting out. */
+  share?: number
 }
 
 export function newPendingTail(
@@ -38,7 +40,7 @@ export function quoteWorsened(shownOut: string, freshOut: string) {
 export function signingTail(
   lastValidBlockHeight: number | bigint,
   owner: string,
-  extra: { minSlot?: bigint; tradeId?: string; mode?: 'buy' | 'sell' } = {},
+  extra: { minSlot?: bigint; tradeId?: string; mode?: 'buy' | 'sell'; share?: number } = {},
   now = Date.now(),
 ): PendingTail {
   return {
@@ -47,6 +49,7 @@ export function signingTail(
     ...(extra.minSlot != null ? { minSlot: String(extra.minSlot) } : {}),
     ...(extra.tradeId ? { tradeId: extra.tradeId } : {}),
     ...(extra.mode ? { mode: extra.mode } : {}),
+    ...(extra.share != null ? { share: extra.share } : {}),
   }
 }
 
@@ -143,6 +146,9 @@ export function impactLine(quoted: number | null, felt: number | null, slippageB
   const base = `Price impact ${quoted != null ? `${quoted.toFixed(2)}%` : '—'}, max slippage ${slippageBps / 100}%`
   return felt != null && felt > (quoted ?? 0) + 2 ? `${base}. About ${felt.toFixed(0)}% above CoinGecko's price.` : base
 }
+
+/** Selling this percent of what you hold or more is getting out, as the server counts exits. */
+export const EXIT_SHARE_PCT = 50
 
 /** How long a trade can be tailed: the server counts tails of trades up to a day old. */
 export const TAIL_WINDOW_MS = 24 * 3600_000

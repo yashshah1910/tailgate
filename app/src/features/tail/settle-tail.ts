@@ -15,6 +15,7 @@ export interface TailResult {
   signature: string
   tradeId?: string
   mode?: 'buy' | 'sell'
+  share?: number
 }
 
 /**
@@ -33,7 +34,12 @@ export async function settleTail(
   timing: { maxPolls?: number; pollMs?: number } = {},
 ): Promise<TailResult> {
   const { maxPolls, pollMs } = timing
-  const result = (signature: string): TailResult => ({ mode: sent.mode, signature, tradeId: sent.tradeId })
+  const result = (signature: string): TailResult => ({
+    mode: sent.mode,
+    share: sent.share,
+    signature,
+    tradeId: sent.tradeId,
+  })
   try {
     if (!sent.signature) {
       await waitForBlockhashExpiry(client, BigInt(sent.lastValidBlockHeight), maxPolls, pollMs)

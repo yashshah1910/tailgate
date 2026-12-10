@@ -5,7 +5,7 @@ import { HTTPException } from 'hono/http-exception'
 import { CoinGecko } from '../coingecko'
 import { liveRow } from '../live-rows'
 import { rateLimit } from '../rate-limit'
-import { scoutIdeas } from '../scout-ideas'
+import { initialsOf, scoutIdeas, withHandles } from '../scout-ideas'
 import { isOffensive } from '../moderation'
 import { notifyCrewmates } from '../push'
 import { publicScore, rankScores, scoreWeek, tradesByWallet, weekRange, RANK_RULES, type WeeklyScore } from '../scoring'
@@ -275,7 +275,17 @@ crews.delete('/:id/members/:wallet', async (c) => {
 })
 
 /** Wallets worth scouting, so the form never starts from a blank box: trending pools' big buyers. */
-crews.get('/scout-ideas', async (c) => c.json({ ideas: await scoutIdeas(c.env, new CoinGecko(c.env)).catch(() => []) }))
+crews.get('/scout-ideas', async (c) => {
+  const ideas = await scoutIdeas(c.env, new CoinGecko(c.env)).catch(() => [])
+  // Handles whose jerseys don't repeat anyone already on the viewer's crews.
+  const rows = await c.env.DB.prepare(
+    `SELECT m.label FROM crew_members m JOIN crew_members me ON me.crew_id = m.crew_id AND me.wallet = ?
+     WHERE m.label IS NOT NULL`,
+  )
+    .bind(c.var.wallet)
+    .all<{ label: string }>()
+  return c.json({ ideas: withHandles(ideas, new Set(rows.results.map((r) => initialsOf(r.label)))) })
+})
 
 /**
  * Scout a public wallet: any member can add a trader the crew rates, by address or .skr name, with

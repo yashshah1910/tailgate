@@ -56,7 +56,8 @@ export const YOUR_TAIL_AT = `COALESCE((SELECT ys.block_ts FROM trades ys WHERE y
 /**
  * SQL for when you got out of a buy tail's token (`tl` on trade `t`): by the same half-sold rule
  * as the trader (so a small trim of yours doesn't end the tail or silence the alert), from your
- * own synced sells; else a sell you tailed (its swap is verified on chain when reported). `col`
+ * own synced sells; else a sell you tailed whose swap isn't synced yet (it's verified on chain
+ * when reported, and counted as getting out until its size is known). `col`
  * picks the price or the time; null while you hold.
  */
 export function yourExitSql(col: 'price_usd' | 'block_ts') {
@@ -64,7 +65,10 @@ export function yourExitSql(col: 'price_usd' | 'block_ts') {
     ${halfSoldSql('tl.wallet', 't.token_address', YOUR_TAIL_AT, `s.${col}`)},
     (SELECT ${col === 'price_usd' ? 'st.price_usd' : 'ts.created_at'} FROM tails ts JOIN trades st ON st.id = ts.trade_id
        WHERE ts.wallet = tl.wallet AND st.token_address = t.token_address AND st.side = 'sell'
-         AND ts.created_at > tl.created_at ORDER BY ts.created_at LIMIT 1))`
+         AND ts.created_at > tl.created_at
+         -- Only until its swap is synced: then its size is known and the half-sold rule above decides.
+         AND NOT EXISTS (SELECT 1 FROM trades yt WHERE yt.tx_hash = ts.tx_signature AND yt.wallet = ts.wallet)
+       ORDER BY ts.created_at LIMIT 1))`
 }
 
 /** How long after you tail a buy you're told when the trader sells. */
