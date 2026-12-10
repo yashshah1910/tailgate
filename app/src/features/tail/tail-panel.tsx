@@ -227,7 +227,7 @@ export function TailPanel({
   function landed(signature: string, followed: string | undefined, done?: string) {
     void queryClient.invalidateQueries({ queryKey: ['holding', sheet.address] })
     // You sold: any "they sold, you still hold" about this token is over, before the next sync says so.
-    if (done === 'sell') markExitDone(sheet.address)
+    if (done === 'sell') markExitDone(athlete.wallet, sheet.address)
     if (done === 'sell')
       queryClient.setQueriesData<MyTails>({ queryKey: ['my-tails'] }, (old) =>
         old

@@ -66,7 +66,7 @@ const tone = (pct: number | null) => (pct == null ? BRAND.graphite : pct >= 0 ? 
 export function TailReport() {
   const q = useMyTails()
   const router = useRouter()
-  const done = useExitsDone()
+  const done = useExitsDone(useRequiredSession().athlete.wallet)
   if (q.error) return <ErrorState error={q.error} onRetry={() => q.refetch()} />
   if (!q.data) return null
   const { items, leaders, summary } = q.data
@@ -78,6 +78,8 @@ export function TailReport() {
   const both = items.filter((t) => t.resultPct != null && t.theirResultPct != null)
   const mean = (xs: number[]) => (xs.length ? xs.reduce((a, b) => a + b, 0) / xs.length : null)
   const theirs = mean(both.map((t) => t.theirResultPct!))
+  // Yours over the same tails, so the two numbers are a fair head-to-head.
+  const yours = mean(both.map((t) => t.resultPct!))
   const lit = (pct: number | null) => (pct == null ? BRAND.boardDim : pct >= 0 ? BRAND.boardUp : BRAND.boardDown)
 
   return (
@@ -119,7 +121,7 @@ export function TailReport() {
             <View className="flex-row" style={{ borderColor: BRAND.boardRule, borderTopWidth: 1, paddingTop: 10 }}>
               {(
                 [
-                  ['You, on average', summary.averagePct],
+                  ['You, on average', yours ?? summary.averagePct],
                   ['Them, same calls', theirs],
                 ] as const
               ).map(([label, pct], i) => (
@@ -258,7 +260,7 @@ function exitParams(t: MyTail) {
 export function ExitNews() {
   const q = useMyTails()
   const router = useRouter()
-  const done = useExitsDone()
+  const done = useExitsDone(useRequiredSession().athlete.wallet)
   // openExits reads the clock itself (now defaults to Date.now()), keeping render free of it.
   const exits = openExits(q.data?.items ?? [], undefined, EXIT_NEWS_MS, done)
   const first = exits[0]
@@ -280,6 +282,7 @@ export function ExitNews() {
  * their leaving isn't a loss; red stays for calls that lost.
  */
 export function FinalWhistle({ exit, more, onSell }: { exit: MyTail; more: number; onSell: () => void }) {
+  const { wallet } = useRequiredSession().athlete
   const who = exit.leader.name ?? shortAddress(exit.leader.wallet)
   const symbol = exit.token.symbol ?? 'it'
   const lit = (pct: number | null) => (pct == null ? BRAND.boardDim : pct >= 0 ? BRAND.boardUp : BRAND.boardDown)
@@ -347,7 +350,7 @@ export function FinalWhistle({ exit, more, onSell }: { exit: MyTail; more: numbe
           accessibilityHint="Stops showing this exit"
           accessibilityRole="button"
           className="flex-1 items-center rounded-xl py-3"
-          onPress={() => markExitDone(exit.token.address)}
+          onPress={() => markExitDone(wallet, exit.token.address)}
           style={({ pressed }) => ({
             borderColor: BRAND.boardRule,
             borderWidth: 1.5,

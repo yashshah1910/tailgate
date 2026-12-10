@@ -17,16 +17,22 @@ function parse(raw: string | undefined): Map<string, number> {
  * You're done with a trader's exit from this token: you sold it here, or chose to keep holding.
  * Exits up to now stop being news (a later one, after a new tail, still is).
  */
-export function markExitDone(token: string, at = Date.now()) {
+export function markExitDone(wallet: string, token: string, at = Date.now()) {
   const done = parse(prefs.getString(KEY))
-  done.set(token, at)
+  // Per wallet: a second wallet signed in on this phone has its own exits.
+  done.set(`${wallet}:${token}`, at)
   // The newest hundred is plenty: older ones are past the exit window anyway.
   const recent = [...done].sort((a, b) => b[1] - a[1]).slice(0, 100)
   prefs.set(KEY, JSON.stringify(Object.fromEntries(recent)))
 }
 
-/** Token → when you were done with its exit, shared live across Feed and Me. */
-export function useExitsDone(): ReadonlyMap<string, number> {
+/** Token → when this wallet was done with its exit, shared live across Feed and Me. */
+export function useExitsDone(wallet: string): ReadonlyMap<string, number> {
   const [raw] = useMMKVString(KEY, prefs)
-  return useMemo(() => parse(raw), [raw])
+  return useMemo(() => {
+    const mine = new Map<string, number>()
+    const prefix = `${wallet}:`
+    for (const [k, at] of parse(raw)) if (k.startsWith(prefix)) mine.set(k.slice(prefix.length), at)
+    return mine
+  }, [raw, wallet])
 }

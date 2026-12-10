@@ -54,6 +54,8 @@ describe('safety', () => {
     )
     // An extension the issuer isn't known to use is flagged even on an issuer's token.
     expect(safetyFlags(sheet({ extensions: ['transferFeeConfig'], issuer: 'xStocks' }))).toHaveLength(1)
+    // And the tally agrees, so the checks don't fold into a green line over a flag.
+    expect(safetyTally(sheet({ extensions: ['transferFeeConfig'], issuer: 'xStocks' })).flagged).toBeGreaterThan(0)
   })
 
   it('raises nothing for a deep, clean token', () => {

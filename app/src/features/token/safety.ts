@@ -78,7 +78,8 @@ export function safetyTally(s: TokenSheet) {
     s.safety.mintAuthorityRevoked == null ? null : !s.safety.mintAuthorityRevoked && !s.safety.issuer,
     s.safety.freezeAuthorityRevoked == null ? null : !s.safety.freezeAuthorityRevoked && !s.safety.issuer,
     s.safety.top10HolderPct == null ? null : s.safety.top10HolderPct > 50,
-    s.safety.extensions == null ? null : !s.safety.issuer && s.safety.extensions.length > 0,
+    // As in safetyFlags: the issuer's own controls are already set aside, so anything left is a flag.
+    s.safety.extensions == null ? null : s.safety.extensions.length > 0,
   ]
   const flagged = readings.filter((r) => r === true).length
   const known = readings.filter((r) => r != null).length
