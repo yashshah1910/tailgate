@@ -3,3 +3,17 @@
 
 @import 'heroui-native/styles';
 @source '../node_modules/heroui-native/lib';
+
+/* Tailgate's lime accent for HeroUI controls (buttons, switches, focus rings). */
+@layer theme {
+  :root {
+    @variant light {
+      --accent: #c6ff3d;
+      --accent-foreground: #000000;
+    }
+    @variant dark {
+      --accent: #c6ff3d;
+      --accent-foreground: #000000;
+    }
+  }
+}
