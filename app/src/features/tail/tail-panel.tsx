@@ -14,7 +14,7 @@ import { buildSwap, getQuote, type JupiterQuote, SOL_MINT, toInputAmount, USDC_M
 import { BRAND } from '@/features/ui/brand'
 import { confirmAction } from '@/features/ui/confirm-sheet'
 import { ActionButton, Card, Segmented, SectionTitle } from '@/features/ui/components'
-import { displaySymbol, formatAmount, formatUsd, groupDigits } from '@/features/ui/format'
+import { displaySymbol, formatAmount, formatUsd, groupDigits, shortAddress } from '@/features/ui/format'
 import {
   claimTail,
   clearPendingTail,
@@ -59,7 +59,10 @@ export function TailPanel({
   /** The crewmate's trade being followed, so the feed can show who tailed it. */
   tradeId?: string
 }) {
-  const { token } = useRequiredSession()
+  const { token, athlete } = useRequiredSession()
+  // A tail in flight belongs to one wallet and one token: signing in as someone else on this phone
+  // neither inherits nor clears it.
+  const pendingKey = `${athlete.wallet}:${sheet.address}`
   const wallet = useMobileWallet()
   const { client, cluster } = useAppCluster()
   const queryClient = useQueryClient()
@@ -104,7 +107,7 @@ export function TailPanel({
   })
 
   // A swap sent earlier (maybe before the app was closed) that hasn't settled: keep checking it.
-  const [inFlight, setInFlight] = useState<PendingTail | null>(() => getPendingTail(sheet.address))
+  const [inFlight, setInFlight] = useState<PendingTail | null>(() => getPendingTail(pendingKey))
   // True only while the wallet app is actually open, so "Finish in your wallet" is never shown
   // after it has closed and the app is waiting out an unclear answer.
   const [walletOpen, setWalletOpen] = useState(false)
@@ -113,12 +116,11 @@ export function TailPanel({
     // Signs the quote on screen. A stale one is refreshed first, and if the new one gives
     // noticeably less, the user sees it before anything is signed.
     mutationFn: async (shown: JupiterQuote) => {
-      // One tail at a time: a double tap, or a second panel, must not open the wallet twice.
-      if (!claimTail(sheet.address)) throw new Error('Your last tail of this token is still going through.')
+      // The claim was taken in `start`, before this ran; it is let go once the tail is saved or abandoned.
       try {
         return await sendTail(shown)
       } finally {
-        releaseTailClaim(sheet.address)
+        releaseTailClaim(pendingKey)
       }
     },
     // Unlocked again on a failure, so the panel follows the balance once more; a swap still going
@@ -130,10 +132,24 @@ export function TailPanel({
     onSuccess: ({ signature, tradeId: followed }) => landed(signature, followed),
   })
 
-  /** Checks, quotes, signs and settles one tail. Only ever run under the claim taken above. */
+  /**
+   * Starts a tail, once. The claim is checked and taken synchronously, before `mutate`, so a double
+   * tap (or a second panel) is a silent no-op: it never replaces the first tail's state on screen.
+   */
+  function start(shown: JupiterQuote) {
+    if (tail.isPending || !claimTail(pendingKey)) return
+    tail.mutate(shown)
+  }
+
+  /** Checks, quotes, signs and settles one tail. Only ever run under the claim taken in `start`. */
   async function sendTail(shown: JupiterQuote) {
     const account = wallet.account ?? (await wallet.connect())
     const me = account.address.toString()
+    // The crew credits the signed-in athlete, so the swap must come from that same wallet.
+    if (me !== athlete.wallet)
+      throw new Error(
+        `Your wallet is on a different account (${shortAddress(me)}) than the one you signed in with. Switch to ${shortAddress(athlete.wallet)} in your wallet and tap again.`,
+      )
     if (tradeMode === 'buy') await assertCanPay(client, me, coin, BigInt(shown.inAmount))
     else await assertCanSell(client, me, sheet.address, BigInt(shown.inAmount))
     let q = shown
@@ -155,7 +171,7 @@ export function TailPanel({
       // Only a move in the trade's own direction counts as tailing it: buying after their sell doesn't.
       tradeId: tradeMode === side ? tradeId : undefined,
     })
-    savePendingTail(sheet.address, signing)
+    savePendingTail(pendingKey, signing)
     setInFlight(signing)
     let signature: string
     setWalletOpen(true)
@@ -164,7 +180,7 @@ export function TailPanel({
     } catch (err) {
       setWalletOpen(false)
       if (walletSentNothing(err)) {
-        clearPendingTail(sheet.address)
+        clearPendingTail(pendingKey)
         setInFlight(null)
         throw err
       }
@@ -173,7 +189,7 @@ export function TailPanel({
     }
     setWalletOpen(false)
     const sent: PendingTail = { ...signing, signature }
-    savePendingTail(sheet.address, sent)
+    savePendingTail(pendingKey, sent)
     setInFlight(sent)
     return settle(sent)
   }
@@ -205,7 +221,7 @@ export function TailPanel({
   /** Waits for a sent swap to land or provably drop. Only then may the user tail again. */
   function settle(sent: PendingTail) {
     return settleTail(client, sheet.address, sent, () => {
-      clearPendingTail(sheet.address)
+      clearPendingTail(pendingKey)
       setInFlight(null)
     })
   }
@@ -288,14 +304,14 @@ export function TailPanel({
         body: "Jupiter's route reports little price impact, but at CoinGecko's price these tokens are worth noticeably less than you pay. Prices can lag on new tokens, so check the chart.",
         title: `About ${feltImpact.toFixed(0)}% above the market price`,
       })
-    if (!flags.length) return tail.mutate(shown)
+    if (!flags.length) return start(shown)
     confirmAction({
       cancel: 'Don’t tail it',
       confirm: mode === 'sell' ? 'Sell anyway' : 'Go ahead anyway',
       danger: true,
       safeFirst: true,
       flags,
-      onConfirm: () => tail.mutate(shown),
+      onConfirm: () => start(shown),
       title: confirmTitle(tokenFlags, flags.length - tokenFlags),
     })
   }
