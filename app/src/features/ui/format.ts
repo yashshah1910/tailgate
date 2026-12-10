@@ -41,7 +41,11 @@ export function formatUsd(v: number | null | undefined, opts: { signed?: boolean
 export function formatPrice(v: number | null | undefined) {
   if (v == null || !Number.isFinite(v)) return '—'
   if (v >= 1) return `$${groupDigits(v, 2)}`
-  return `$${v.toPrecision(4)}`
+  if (v <= 0) return '$0'
+  // Four significant digits written out in full: memecoins under a millionth of a dollar would
+  // otherwise come out in exponent form ("1.200e-7").
+  const decimals = Math.min(20, Math.ceil(-Math.log10(v)) + 3)
+  return `$${v.toFixed(decimals).replace(/0+$/, '')}`
 }
 
 export function formatPct(v: number | null | undefined, digits = 1) {
@@ -51,8 +55,8 @@ export function formatPct(v: number | null | undefined, digits = 1) {
 
 export function formatAmount(v: number | null | undefined) {
   if (v == null) return ''
-  if (v >= 1_000_000) return `${(v / 1_000_000).toFixed(2)}M`
-  if (v >= 1000) return `${oneDecimal(v / 1000)}k`
+  if (v >= 999_950) return `${(v / 1_000_000).toFixed(2)}M`
+  if (v >= 999.95) return `${oneDecimal(v / 1000)}k`
   return groupDigits(v, v < 1 ? 4 : 2)
 }
 

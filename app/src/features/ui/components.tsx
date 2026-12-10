@@ -6,22 +6,15 @@ import Svg, { Circle, Defs, LinearGradient, Path, Stop } from 'react-native-svg'
 
 import { BRAND, FONT, JERSEYS } from '@/features/ui/brand'
 import { formatPct, shortAddress, spokenPct } from '@/features/ui/format'
+import { hashOf, jerseyOf, useJerseys } from '@/features/ui/jerseys'
+
+export { jerseyOf, useJerseys }
 
 /**
  * GeckoTerminal's image CDN answers 403 to Android's default okhttp user agent,
  * so token logos never loaded. Any other agent string is let through.
  */
 const IMAGE_HEADERS = { 'User-Agent': 'Tailgate/1.0 (Android)' }
-
-/** FNV-1a with a final mix, so wallets that share a prefix still land on different colours. */
-function hashOf(s: string) {
-  let h = 0x811c9dc5
-  for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 0x01000193)
-  h ^= h >>> 16
-  h = Math.imul(h, 0x85ebca6b)
-  h ^= h >>> 13
-  return h >>> 0
-}
 
 /** Condensed display type for scores, ranks, prices and titles. */
 export function Display({
@@ -224,11 +217,6 @@ export function initialsOf(name: string) {
 /** A basketball jersey's outline in a 100×100 box: straps, armholes and a scoop neck. */
 const JERSEY_PATH = 'M29 3 L40 3 Q50 20 60 3 L71 3 Q73 24 90 31 L90 97 L10 97 L10 31 Q27 24 29 3 Z'
 
-/** An athlete's jersey colour, derived from the wallet so it never changes. */
-export function jerseyOf(wallet: string) {
-  return JERSEYS[hashOf(wallet) % JERSEYS.length]
-}
-
 /** An athlete's shirt number, 1 to 99, derived from the wallet. */
 export function jerseyNumber(wallet: string) {
   return (hashOf(wallet) % 98) + 1
@@ -253,7 +241,7 @@ export function AthleteAvatar({
   away?: boolean
 }) {
   const h = hashOf(wallet)
-  const team = JERSEYS[h % JERSEYS.length]
+  const team = useJerseys()(wallet)
   const color = away ? '#fff' : team
   const label = name ? initialsOf(name) : String((h % 98) + 1)
   const badge = Math.max(14, size * 0.38)

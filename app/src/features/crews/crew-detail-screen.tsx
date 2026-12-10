@@ -7,6 +7,7 @@ import { API_URL, apiFetch } from '@/features/api/api-client'
 import { useCrew } from '@/features/crews/use-crews'
 import { useRequiredSession } from '@/features/session/session-provider'
 import { BRAND } from '@/features/ui/brand'
+import { JerseyProvider } from '@/features/ui/jerseys'
 import {
   ActionButton,
   AthleteAvatar,
@@ -67,7 +68,8 @@ export function CrewDetailScreen({ id }: { id: string }) {
     ])
 
   return (
-    <>
+    // This crew's own kits, even when it isn't the one on Feed and League.
+    <JerseyProvider wallets={c.members.map((m) => m.wallet)}>
       <Stack.Screen options={{ title: '' }} />
       <ScrollView contentContainerClassName="gap-4 px-4 pb-10">
         <View className="flex-row items-center gap-4">
@@ -174,6 +176,6 @@ export function CrewDetailScreen({ id }: { id: string }) {
           <ActionButton danger label="Leave crew" loading={leave.isPending} onPress={confirmLeave} variant="ghost" />
         ) : null}
       </ScrollView>
-    </>
+    </JerseyProvider>
   )
 }

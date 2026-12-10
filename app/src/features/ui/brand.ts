@@ -42,10 +42,10 @@ export const FONT = {
 
 /**
  * Jersey colours, picked from the wallet so each athlete keeps theirs. One per hue family, so two
- * crewmates never wear near-identical blues. All dark enough for white numbers.
+ * crewmates never wear near-identical blues, and none is the app's own accent blue. All dark
+ * enough for white numbers.
  */
 export const JERSEYS = [
-  '#2D2AE0', // royal
   '#C62828', // crimson
   '#1B7F3B', // forest
   '#00838F', // teal

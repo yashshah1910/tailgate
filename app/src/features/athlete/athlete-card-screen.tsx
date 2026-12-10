@@ -16,11 +16,11 @@ import {
   EmptyState,
   ErrorState,
   jerseyNumber,
-  jerseyOf,
   Loading,
   Move,
   SectionTitle,
   TokenAvatar,
+  useJerseys,
 } from '@/features/ui/components'
 import { displaySymbol, formatUsd, shortAddress } from '@/features/ui/format'
 
@@ -31,6 +31,7 @@ function pnlColor(v: number | null) {
 /** An athlete's profile: lifetime PnL and holdings from CoinGecko's wallet endpoints. */
 export function AthleteCardView({ wallet, footer }: { wallet: string; footer?: ReactNode }) {
   const { token, athlete } = useRequiredSession()
+  const jersey = useJerseys()
   const q = useQuery({
     queryFn: () => apiFetch<AthleteCard>(`/athletes/${wallet}`, { token }),
     queryKey: ['athlete', wallet, token],
@@ -55,7 +56,7 @@ export function AthleteCardView({ wallet, footer }: { wallet: string; footer?: R
   // Only two statuses mean something to a viewer: a verified Seeker, or you browsing as a guest.
   const chip = a.verified ? 'Seeker verified' : isYou ? 'Guest' : null
   const quiet = a.tokensTraded === 0 && a.holdings.length === 0
-  const team = jerseyOf(a.wallet)
+  const team = jersey(a.wallet)
 
   return (
     <>

@@ -4,7 +4,7 @@ import { Pressable, Text, View } from 'react-native'
 
 import { dexName, type FeedEntry } from '@/features/feed/group'
 import { BRAND } from '@/features/ui/brand'
-import { AthleteAvatar, AthleteName, Display, jerseyOf, Move, Ticket, TokenAvatar } from '@/features/ui/components'
+import { AthleteAvatar, AthleteName, Display, Move, Ticket, TokenAvatar, useJerseys } from '@/features/ui/components'
 import {
   displaySymbol,
   formatAmount,
@@ -33,6 +33,7 @@ export function FeedCard({
   /** Shown along the bottom of the ticket, e.g. the kudos chip. */
   action?: ReactNode
 }) {
+  const jersey = useJerseys()
   const symbol = displaySymbol(item.token.symbol) ?? item.token.address.slice(0, 4)
   const sell = item.side === 'sell'
   const where = dexName(item.dex)
@@ -58,7 +59,7 @@ export function FeedCard({
   return (
     <View style={{ paddingBottom: 12, paddingHorizontal: 12 }}>
       <Ticket
-        stripe={jerseyOf(item.athlete.wallet)}
+        stripe={jersey(item.athlete.wallet)}
         stub={
           <Pressable
             accessibilityHint="Opens the chart and safety checks"
