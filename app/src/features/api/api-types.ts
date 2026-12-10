@@ -122,6 +122,8 @@ export interface AthleteCard {
     realizedPnlUsd: number | null
     unrealizedPnlUsd: number | null
     boughtUsd: number | null
+    /** Realized plus paper PnL over money put in, in percent. Shown when amounts are hidden. */
+    returnPct: number | null
   }[]
   holdingsUsd: number | null
   holdings: { address: string; symbol: string; name: string; valueUsd: number | null; change24hPct: number | null }[]

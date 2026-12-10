@@ -84,7 +84,7 @@ export function AthleteCardView({ wallet, footer }: { wallet: string; footer?: R
           </View>
         </View>
 
-        {quiet ? null : (
+        {quiet || (total == null && a.holdingsUsd == null) ? null : (
           <View
             className="flex-row rounded-2xl py-4"
             style={{ backgroundColor: BRAND.card, borderColor: BRAND.border, borderWidth: 1 }}
@@ -132,13 +132,15 @@ export function AthleteCardView({ wallet, footer }: { wallet: string; footer?: R
                     key={t.address}
                     left={<TokenAvatar address={t.address} imageUrl={null} size={36} symbol={t.symbol} />}
                     right={
-                      <Display color={pnlColor(pnl)} size={22}>
-                        {formatUsd(pnl, { signed: true })}
-                      </Display>
+                      pnl == null && t.returnPct != null ? (
+                        <Move size={20} value={t.returnPct} />
+                      ) : (
+                        <Display color={pnlColor(pnl)} size={22}>
+                          {formatUsd(pnl, { signed: true })}
+                        </Display>
+                      )
                     }
-                    subtitle={
-                      t.boughtUsd ? `${formatUsd(t.boughtUsd)} in` : t.boughtUsd === 0 ? 'received, not bought' : t.name
-                    }
+                    subtitle={t.boughtUsd ? `${formatUsd(t.boughtUsd)} in` : t.name}
                     title={t.symbol}
                   />
                 )
@@ -157,7 +159,7 @@ export function AthleteCardView({ wallet, footer }: { wallet: string; footer?: R
                   key={h.address}
                   left={<TokenAvatar address={h.address} imageUrl={null} size={36} symbol={h.symbol} />}
                   right={<Move size={20} value={h.change24hPct} />}
-                  subtitle={`${formatUsd(h.valueUsd)}, 24h change`}
+                  subtitle={h.valueUsd != null ? `${formatUsd(h.valueUsd)}, 24h change` : '24h change'}
                   title={h.symbol}
                 />
               ))}
