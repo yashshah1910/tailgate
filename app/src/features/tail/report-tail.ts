@@ -14,14 +14,30 @@ export async function reportTail(
   /** For a sale: the percent of your holding it sold. */
   share?: number,
 ) {
+  return (await reportTailResult(token, tradeId, signature, tries, waitMs, share)).ok
+}
+
+/**
+ * The same, with the server's reason when it refused (e.g. the price had run 30% from theirs),
+ * so the panel can say why a swap wasn't counted. No reason when it couldn't be reached.
+ */
+export async function reportTailResult(
+  token: string,
+  tradeId: string,
+  signature: string,
+  tries = 4,
+  waitMs = 3000,
+  share?: number,
+): Promise<{ ok: boolean; reason?: string }> {
   for (let i = 0; i < tries; i++) {
     try {
       await apiFetch('/tails', { body: { share, signature, tradeId }, method: 'POST', token })
-      return true
+      return { ok: true }
     } catch (err) {
-      if (!(err instanceof ApiError) || err.status !== 503) return false
+      if (!(err instanceof ApiError)) return { ok: false }
+      if (err.status !== 503) return { ok: false, reason: err.status === 400 ? err.message : undefined }
       await new Promise((r) => setTimeout(r, waitMs))
     }
   }
-  return false
+  return { ok: false }
 }

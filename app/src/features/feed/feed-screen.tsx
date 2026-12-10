@@ -194,13 +194,16 @@ function ScoutChip({ item, onPress }: { item: FeedItem; onPress: (kind: 'tail' |
   const pct = Math.round(Math.abs(item.changePct ?? 0))
   const moved = `${(item.changePct ?? 0) > 0 ? 'Up' : 'Down'} ${pct}% since`
   const out = soldLater(item)
-  const label = kind === 'out' ? out : `Too far to copy: ${moved.toLowerCase()}`
+  // The stub already shows how far it moved; the chip only says what that means.
+  const label = kind === 'out' ? out : 'Too far to copy'
   return (
     <Pressable
       accessibilityHint={
         kind === 'tail' ? 'Opens the token with a quote to make the same trade' : 'Opens the token as a plain buy'
       }
-      accessibilityLabel={kind === 'tail' ? 'Tail this buy' : kind === 'out' ? out : `${label} they bought`}
+      accessibilityLabel={
+        kind === 'tail' ? 'Tail this buy' : kind === 'out' ? out : `${label}, ${moved.toLowerCase()} they bought`
+      }
       accessibilityRole="button"
       hitSlop={10}
       onPress={() => onPress(kind)}

@@ -160,7 +160,9 @@ function CrewTable() {
               rightLabel={
                 r.ranked
                   ? `${spokenPct(r.roiPct)} this week${r.pnlUsd != null ? `, ${formatUsd(r.pnlUsd, { signed: true })}` : ''}`
-                  : 'not ranked yet'
+                  : r.athlete.wallet === athlete.wallet
+                    ? `not ranked yet, ${toRank(r, q.data.rules).join(' ')}`
+                    : 'not ranked yet'
               }
               right={
                 !r.ranked && r.athlete.wallet === athlete.wallet ? (
@@ -189,13 +191,19 @@ function CrewTable() {
                 )
               }
               // Each phrase holds together (non-breaking spaces), so a line only breaks between them.
-              subtitle={[
-                `${r.trades}\u00A0trades`,
-                r.winRate != null ? `${Math.round(r.winRate * 100)}%\u00A0in\u00A0profit` : 'no positions this week',
-                r.best ? `best\u00A0${formatPct(r.best.returnPct, 0)}` : null,
-              ]
-                .filter(Boolean)
-                .join(', ')}
+              subtitle={
+                r.trades
+                  ? [
+                      `${r.trades}\u00A0${r.trades === 1 ? 'trade' : 'trades'}`,
+                      r.winRate != null
+                        ? `${Math.round(r.winRate * 100)}%\u00A0in\u00A0profit`
+                        : 'no positions this week',
+                      r.best ? `best\u00A0${formatPct(r.best.returnPct, 0)}` : null,
+                    ]
+                      .filter(Boolean)
+                      .join(', ')
+                  : 'No trades yet this week'
+              }
               verified={r.athlete.verified}
               wallet={r.athlete.wallet}
             />
@@ -574,7 +582,7 @@ function toRank(r: CrewLeagueRow, rules: RankRules = { minStakeUsd: 50, minToken
   const left = rules.minStakeUsd - (r.boughtUsd ?? 0)
   if (left > 0) return [`$${Math.ceil(left)} to go`, 'to get ranked']
   return rules.minTokens > 1
-    ? ['Add a token', `ranking needs ${rules.minTokens} or more`]
+    ? ['More tokens', `ranking needs ${rules.minTokens} or more`]
     : ['Almost there', 'to get ranked']
 }
 

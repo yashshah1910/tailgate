@@ -11,7 +11,7 @@ import type { TokenSheet } from '@/features/api/api-types'
 import { useAppCluster } from '@/features/cluster/data-access/cluster-provider'
 import { useCrews } from '@/features/crews/use-crews'
 import { useRequiredSession } from '@/features/session/session-provider'
-import { reportTail } from '@/features/tail/report-tail'
+import { reportTailResult } from '@/features/tail/report-tail'
 import { markExitDone } from '@/features/tail/exits-done'
 import type { MyTails } from '@/features/tail/tail-report'
 import { assertCanPay, assertCanSell, tokenBalance } from '@/features/tail/can-pay'
@@ -229,6 +229,8 @@ export function TailPanel({
 
   /** Whether the landed swap counts as a tail: only then is it scored on Me. */
   const [counted, setCounted] = useState<'checking' | 'yes' | 'no' | null>(null)
+  /** Why the server didn't count it, in its words, when it said. */
+  const [refusal, setRefusal] = useState<string | null>(null)
   /** A tail confirmed: refresh what you hold, and let the crew see you followed the move. */
   function landed(signature: string, followed: string | undefined, done?: string, sold?: number) {
     void queryClient.invalidateQueries({ queryKey: ['holding', sheet.address] })
@@ -245,10 +247,11 @@ export function TailPanel({
     if (followed && signature) {
       setCounted('checking')
       // Best effort: the swap stands whether or not it counts as a tail.
-      reportTail(token, followed, signature, undefined, undefined, sold)
-        .then((ok) => {
-          // reportTail resolves false (never throws) when the server refused or couldn't be reached.
+      reportTailResult(token, followed, signature, undefined, undefined, sold)
+        .then(({ ok, reason }) => {
+          // Resolves not ok (never throws) when the server refused or couldn't be reached.
           setCounted(ok ? 'yes' : 'no')
+          setRefusal(ok ? null : (reason ?? null))
           if (ok)
             return Promise.all([
               queryClient.invalidateQueries({ queryKey: ['feed'] }),
@@ -525,7 +528,7 @@ export function TailPanel({
               {done.tradeId && counted !== 'no'
                 ? 'Tailgate scores it on Me, under Did tailing pay?, against their own move.'
                 : done.tradeId
-                  ? "It's in your wallet, but it couldn't be counted as a tail."
+                  ? `It's in your wallet, but it isn't counted as a tail${refusal ? `: ${refusal.charAt(0).toLowerCase()}${refusal.slice(1)}` : '.'}`
                   : hasCrew
                     ? "It will show in your crew's feed in a minute or two."
                     : 'Start a crew and your friends see moves like this one.'}

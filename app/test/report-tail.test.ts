@@ -20,7 +20,7 @@ vi.mock('@/features/api/api-client', () => {
   }
 })
 
-import { reportTail } from '@/features/tail/report-tail'
+import { reportTail, reportTailResult } from '@/features/tail/report-tail'
 
 beforeEach(() => {
   api.calls = 0
@@ -37,6 +37,11 @@ describe('reportTail', () => {
     api.answers = [400]
     expect(await reportTail('t', 'trade', 'sig', 4, 0)).toBe(false)
     expect(api.calls).toBe(1)
+  })
+
+  it("passes on the server's reason for a refusal", async () => {
+    api.answers = [400]
+    expect(await reportTailResult('t', 'trade', 'sig', 4, 0)).toEqual({ ok: false, reason: 'nope' })
   })
 
   it('stops after its tries', async () => {
