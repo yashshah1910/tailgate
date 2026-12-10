@@ -24,7 +24,8 @@ export function KudosButton({ item }: { item: FeedItem }) {
   const isMainnet = cluster.id === 'solana:mainnet'
   const yours = item.athlete.wallet === athlete.wallet
   // Demo wallets are strangers: no SKR tips. The chip still shows, and explains how kudos work.
-  const demo = isMainnet && item.athlete.isDemoWallet
+  const scout = !!item.athlete.isScout
+  const demo = isMainnet && (item.athlete.isDemoWallet || scout)
   const canGive = !yours && !demo
   const router = useRouter()
   const count = kudos.data?.kudos ?? item.kudos
@@ -73,7 +74,9 @@ export function KudosButton({ item }: { item: FeedItem }) {
           hitSlop={10}
           onPress={() =>
             confirmAction({
-              body: `A kudos sends ${KUDOS_SKR} SKR straight to a crewmate's wallet for a good call. These demo wallets are strangers, so start a crew with your friends to give and get them.`,
+              body: scout
+                ? `A kudos sends ${KUDOS_SKR} SKR straight to a crewmate's wallet for a good call. A scout is a public wallet you follow, not a crewmate, so invite your friends to give and get them.`
+                : `A kudos sends ${KUDOS_SKR} SKR straight to a crewmate's wallet for a good call. These demo wallets are strangers, so start a crew with your friends to give and get them.`,
               cancel: 'Not now',
               confirm: 'Start a crew',
               onConfirm: () => router.navigate('/crews'),

@@ -1,9 +1,11 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { Stack, useRouter } from 'expo-router'
 import { inviteLink } from '@/features/crews/pending-invite'
-import { Pressable, ScrollView, Share, Text, View } from 'react-native'
+import { Pressable, Share, Text, View } from 'react-native'
+import { KeyboardAwareScrollView } from 'react-native-keyboard-controller'
 
 import { API_URL, apiFetch } from '@/features/api/api-client'
+import { ScoutForm } from '@/features/crews/scout-form'
 import { useCrew } from '@/features/crews/use-crews'
 import { useCrewLeague } from '@/features/league/use-crew-league'
 import { useRequiredSession } from '@/features/session/session-provider'
@@ -22,10 +24,10 @@ import {
   Move,
   SectionTitle,
 } from '@/features/ui/components'
-import { ordinal, shortAddress, spokenPct } from '@/features/ui/format'
+import { ordinal, rosterCount, shortAddress, spokenPct } from '@/features/ui/format'
 import { formatError } from '@/features/wallet/util/format-error'
 
-export function CrewDetailScreen({ id }: { id: string }) {
+export function CrewDetailScreen({ id, scouting = false }: { id: string; scouting?: boolean }) {
   const { token, athlete } = useRequiredSession()
   const router = useRouter()
   const queryClient = useQueryClient()
@@ -45,6 +47,14 @@ export function CrewDetailScreen({ id }: { id: string }) {
   const rotate = useMutation({
     mutationFn: () => apiFetch<{ inviteCode: string }>(`/crews/${id}/code`, { method: 'POST', token }),
     onSuccess: refresh,
+  })
+  const dropScout = useMutation({
+    mutationFn: (wallet: string) => apiFetch(`/crews/${id}/scouts/${wallet}`, { method: 'DELETE', token }),
+    onSuccess: async () => {
+      await refresh()
+      await queryClient.invalidateQueries({ queryKey: ['crew-league', id] })
+      await queryClient.invalidateQueries({ queryKey: ['feed'] })
+    },
   })
   const remove = useMutation({
     mutationFn: (wallet: string) =>
@@ -84,11 +94,43 @@ export function CrewDetailScreen({ id }: { id: string }) {
       title: `Remove ${name}?`,
     })
 
+  const confirmDropScout = (wallet: string, name: string) =>
+    confirmAction({
+      body: 'Their trades leave this crew’s feed and table. You can scout them again any time.',
+      cancel: 'Keep scouting',
+      confirm: `Stop scouting ${name}`,
+      onConfirm: () => dropScout.mutate(wallet),
+      title: `Stop scouting ${name}?`,
+    })
+  // Hold a jersey to act on it: drop a scout you added (or any, as starter), or remove a member.
+  const holdAction = (m: { wallet: string; isScout?: boolean; scoutedByYou?: boolean }, name: string) => {
+    if (m.isScout) return m.scoutedByYou || c.isCreator ? () => confirmDropScout(m.wallet, name) : undefined
+    return c.isCreator && m.wallet !== athlete.wallet ? () => confirmRemove(m.wallet, name) : undefined
+  }
+
+  // A crew of one is a scouting list first: the form leads until someone else is on the roster.
+  const scoutFirst = scouting || c.members.length <= 1
+  const scoutSection = (
+    <>
+      <SectionTitle>Scout a trader</SectionTitle>
+      <ScoutForm autoFocus={scouting} crewId={c.id} />
+      {dropScout.error ? (
+        <Text className="text-sm" style={{ color: BRAND.down }}>
+          {formatError(dropScout.error)}
+        </Text>
+      ) : null}
+    </>
+  )
+
   return (
     // This crew's own kits, even when it isn't the one on Feed and League.
     <JerseyProvider wallets={c.members.map((m) => m.wallet)}>
       <Stack.Screen options={{ title: '' }} />
-      <ScrollView contentContainerClassName="gap-4 px-4 pb-10">
+      <KeyboardAwareScrollView
+        bottomOffset={24}
+        contentContainerStyle={{ gap: 16, paddingBottom: 40, paddingHorizontal: 16 }}
+        keyboardShouldPersistTaps="handled"
+      >
         <View className="flex-row items-center gap-4">
           <CrewCrest demo={c.isDemo} id={c.id} name={c.name} size={64} />
           <View className="flex-1 gap-1">
@@ -96,7 +138,7 @@ export function CrewDetailScreen({ id }: { id: string }) {
               {c.name}
             </Display>
             <Text className="text-sm" style={{ color: BRAND.graphite }}>
-              {`${c.members.length} ${c.members.length === 1 ? 'athlete' : 'athletes'}`}
+              {rosterCount(c.members.filter((m) => !m.isScout).length, c.members.filter((m) => m.isScout).length)}
             </Text>
           </View>
         </View>
@@ -107,6 +149,8 @@ export function CrewDetailScreen({ id }: { id: string }) {
             trades are real and live.
           </Text>
         ) : null}
+
+        {!c.isDemo && scoutFirst ? scoutSection : null}
 
         {c.inviteCode ? (
           <Card className="items-center gap-3">
@@ -153,19 +197,26 @@ export function CrewDetailScreen({ id }: { id: string }) {
             .map((m) => {
               const you = m.wallet === athlete.wallet
               const name = you ? 'You' : (m.name ?? shortAddress(m.wallet))
-              const status = m.verified ? 'Seeker verified' : m.isDemoWallet ? 'demo wallet' : 'guest'
+              const status = m.verified
+                ? 'Seeker verified'
+                : m.isScout
+                  ? 'scout'
+                  : m.isDemoWallet
+                    ? 'demo wallet'
+                    : 'guest'
+              const onHold = holdAction(m, name)
               const row = standing.get(m.wallet)
               const place = row?.ranked && row.rank ? `${ordinal(row.rank)} this week` : null
               return (
                 <Pressable
                   accessibilityActions={
-                    c.isCreator && !you ? [{ label: 'Remove from crew', name: 'remove' }] : undefined
+                    onHold ? [{ label: m.isScout ? 'Stop scouting' : 'Remove from crew', name: 'remove' }] : undefined
                   }
                   accessibilityLabel={`${name}, ${status}${place ? `, ${place}, ${spokenPct(row!.roiPct)}` : ''}`}
                   accessibilityRole="button"
-                  onAccessibilityAction={(e) => e.nativeEvent.actionName === 'remove' && confirmRemove(m.wallet, name)}
+                  onAccessibilityAction={(e) => e.nativeEvent.actionName === 'remove' && onHold?.()}
                   key={m.wallet}
-                  onLongPress={c.isCreator && !you ? () => confirmRemove(m.wallet, name) : undefined}
+                  onLongPress={onHold}
                   onPress={() => router.push({ params: { wallet: m.wallet }, pathname: '/crews/athlete/[wallet]' })}
                   style={({ pressed }) => ({
                     alignItems: 'center',
@@ -201,16 +252,18 @@ export function CrewDetailScreen({ id }: { id: string }) {
 
         {c.isCreator && c.members.length > 1 ? (
           <Text className="text-xs" style={{ color: BRAND.graphite }}>
-            You started this crew: hold someone&apos;s jersey to remove them.
+            You started this crew: hold someone&apos;s jersey to remove them, or a scout&apos;s to stop scouting.
           </Text>
         ) : null}
+
+        {!c.isDemo && !scoutFirst ? scoutSection : null}
 
         {!c.isDemo ? (
           <ActionButton danger label="Leave crew" loading={leave.isPending} onPress={confirmLeave} variant="ghost" />
         ) : null}
         {/* The week's returns on the jerseys are priced by CoinGecko. */}
         {week.data ? <DataByCoinGecko /> : null}
-      </ScrollView>
+      </KeyboardAwareScrollView>
     </JerseyProvider>
   )
 }

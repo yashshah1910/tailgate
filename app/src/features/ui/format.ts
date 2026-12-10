@@ -104,6 +104,12 @@ export function moveCaption(side: 'buy' | 'sell', changePct: number | null) {
   return changePct > 0 ? 'missed since\nthey sold' : 'dodged since\nthey sold'
 }
 
+/** "3 athletes", or "1 athlete, 2 scouts" when the crew follows public wallets too. */
+export function rosterCount(athletes: number, scouts = 0) {
+  const people = `${athletes} ${athletes === 1 ? 'athlete' : 'athletes'}`
+  return scouts ? `${people}, ${scouts} ${scouts === 1 ? 'scout' : 'scouts'}` : people
+}
+
 /** 1st, 2nd, 3rd, 4th, 11th, 12th, 13th, 21st… */
 export function ordinal(n: number) {
   const tens = n % 100

@@ -10,7 +10,8 @@ import { parseInviteCode, takePendingInvite } from '@/features/crews/pending-inv
 import { useActiveCrew } from '@/features/crews/use-crews'
 import { useRequiredSession } from '@/features/session/session-provider'
 import { BRAND, FONT } from '@/features/ui/brand'
-import { ActionButton, Card, CrewCrest, ErrorState, Loading, SectionTitle } from '@/features/ui/components'
+import { ActionButton, Card, CrewCrest, Display, ErrorState, Loading, SectionTitle } from '@/features/ui/components'
+import { rosterCount } from '@/features/ui/format'
 import { formatError } from '@/features/wallet/util/format-error'
 
 export function CrewsScreen() {
@@ -45,6 +46,15 @@ export function CrewsScreen() {
     onSuccess: (c) => {
       setName('')
       void onJoined(c.id)
+    },
+  })
+  // A crew of one to scout into: the friends can come later, with its invite code.
+  const startScouting = useMutation({
+    mutationFn: () => apiFetch<{ id: string }>('/crews', { body: { name: 'My scouts' }, token }),
+    onSuccess: async (c) => {
+      await queryClient.invalidateQueries({ queryKey: ['crews'] })
+      setActive(c.id)
+      router.push({ params: { id: c.id, scout: '1' }, pathname: '/crews/[id]' })
     },
   })
   // Name the crew before joining, so a code typo or a stale invite shows up before the tap.
@@ -94,13 +104,37 @@ export function CrewsScreen() {
                   {c.name}
                 </Text>
                 <Text className="text-xs" style={{ color: BRAND.graphite }}>
-                  {`${c.members} ${c.members === 1 ? 'athlete' : 'athletes'}${c.isDemo ? ', public demo wallets' : ''}`}
+                  {`${rosterCount(c.members, c.scouts)}${c.isDemo ? ', public demo wallets' : ''}`}
                 </Text>
               </View>
               <Ionicons color={BRAND.graphite} name="chevron-forward" size={18} />
             </Pressable>
           ))}
         </View>
+      ) : null}
+
+      {/* Useful alone, before any friend joins: follow the traders you rate. */}
+      {!list.some((c) => !c.isDemo) ? (
+        <Card className="gap-3">
+          <Display size={26} weight="black">
+            Scout traders you rate
+          </Display>
+          <Text className="text-sm leading-5" style={{ color: BRAND.graphite }}>
+            Follow any Solana wallet or .skr name, no invite needed. Every swap they make lands in your feed with
+            CoinGecko&apos;s price on it, and you can tail it in one tap.
+          </Text>
+          <ActionButton
+            icon="eye-outline"
+            label="Start scouting"
+            loading={startScouting.isPending}
+            onPress={() => startScouting.mutate()}
+          />
+          {startScouting.error ? (
+            <Text className="text-sm" style={{ color: BRAND.down }}>
+              {formatError(startScouting.error)}
+            </Text>
+          ) : null}
+        </Card>
       ) : null}
 
       <SectionTitle>Start a crew</SectionTitle>

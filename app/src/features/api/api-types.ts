@@ -10,6 +10,10 @@ export interface MemberView {
   name: string | null
   verified: boolean
   isDemoWallet: boolean
+  /** A public wallet the crew follows without an invite. */
+  isScout?: boolean
+  /** You added this scout, so you can drop it. */
+  scoutedByYou?: boolean
 }
 
 export interface CrewSummary {
@@ -17,6 +21,8 @@ export interface CrewSummary {
   name: string
   isDemo: boolean
   members: number
+  /** Public wallets the crew follows without an invite; not counted in members. */
+  scouts?: number
   joined: boolean
 }
 

@@ -1,3 +1,5 @@
+import { normalizeSkrName, resolveSkrDomain } from '@solana-mobile/skr-domain'
+import { createSolanaRpc } from '@solana/kit'
 import { Hono } from 'hono'
 import { HTTPException } from 'hono/http-exception'
 import { CoinGecko } from '../coingecko'
@@ -20,6 +22,7 @@ function inviteCode() {
 interface MemberRow {
   wallet: string
   label: string | null
+  scouted_by: string | null
   skr_name: string | null
   sgt_mint: string | null
   show_amounts: number | null
@@ -32,7 +35,7 @@ async function loadCrew(c: { env: AppEnv['Bindings'] }, crewId: string, wallet: 
   if (!crew) throw new HTTPException(404, { message: 'Crew not found.' })
   const members = (
     await c.env.DB.prepare(
-      `SELECT m.wallet, m.label, a.skr_name, a.sgt_mint, a.show_amounts
+      `SELECT m.wallet, m.label, m.scouted_by, a.skr_name, a.sgt_mint, a.show_amounts
        FROM crew_members m LEFT JOIN athletes a ON a.wallet = m.wallet
        WHERE m.crew_id = ? ORDER BY m.joined_at`,
     )
@@ -44,13 +47,30 @@ async function loadCrew(c: { env: AppEnv['Bindings'] }, crewId: string, wallet: 
   return { crew, members, isMember }
 }
 
-function memberView(m: MemberRow) {
+function memberView(m: MemberRow, viewer?: string) {
+  const isScout = m.scouted_by != null
   return {
     wallet: m.wallet,
     name: m.skr_name ?? m.label ?? null,
     verified: m.sgt_mint != null,
-    isDemoWallet: m.label != null && m.sgt_mint == null && m.skr_name == null,
+    isDemoWallet: !isScout && m.label != null && m.sgt_mint == null && m.skr_name == null,
+    isScout,
+    scoutedByYou: isScout && m.scouted_by === viewer,
   }
+}
+
+/** Scouts one crew can watch: enough for a shortlist of traders, few enough to sync every few minutes. */
+export const MAX_SCOUTS = 10
+
+const BASE58_ADDRESS = /^[1-9A-HJ-NP-Za-km-z]{32,44}$/
+
+/** A wallet address, or the owner of a .skr name. Null when neither resolves. */
+async function scoutTarget(env: AppEnv['Bindings'], input: string) {
+  const raw = input.trim()
+  if (BASE58_ADDRESS.test(raw)) return { wallet: raw, name: null }
+  const name = normalizeSkrName(raw.endsWith('.skr') ? raw : `${raw}.skr`)
+  const domain = await resolveSkrDomain(createSolanaRpc(env.SOLANA_RPC_URL), name).catch(() => null)
+  return domain ? { wallet: String(domain.owner), name } : null
 }
 
 /** Feed and league queries bind every member's wallet; D1 allows 100 parameters per query. */
@@ -74,14 +94,24 @@ async function syncMembers(c: { env: AppEnv['Bindings']; executionCtx: { waitUnt
 crews.get('/', async (c) => {
   const rows = await c.env.DB.prepare(
     `SELECT c.id, c.name, c.is_demo, (SELECT COUNT(*) FROM crew_members WHERE crew_id = c.id) AS members,
+       (SELECT COUNT(*) FROM crew_members WHERE crew_id = c.id AND scouted_by IS NOT NULL) AS scouts,
        EXISTS (SELECT 1 FROM crew_members WHERE crew_id = c.id AND wallet = ?) AS joined
      FROM crews c
      WHERE c.is_demo = 1 OR c.id IN (SELECT crew_id FROM crew_members WHERE wallet = ?)
      ORDER BY c.is_demo, c.created_at DESC`,
   )
     .bind(c.var.wallet, c.var.wallet)
-    .all<{ id: string; name: string; is_demo: number; members: number; joined: number }>()
-  return c.json(rows.results.map((r) => ({ id: r.id, name: r.name, isDemo: r.is_demo === 1, members: r.members, joined: r.joined === 1 })))
+    .all<{ id: string; name: string; is_demo: number; members: number; scouts: number; joined: number }>()
+  return c.json(
+    rows.results.map((r) => ({
+      id: r.id,
+      name: r.name,
+      isDemo: r.is_demo === 1,
+      members: r.members - r.scouts,
+      scouts: r.scouts,
+      joined: r.joined === 1,
+    })),
+  )
 })
 
 crews.post('/', async (c) => {
@@ -170,6 +200,43 @@ crews.delete('/:id/members/:wallet', async (c) => {
   return c.json({ inviteCode: await newCode(c.env, crew.id) })
 })
 
+/**
+ * Scout a public wallet: any member can add a trader the crew rates, by address or .skr name, with
+ * no invite. Their trades join the feed and the table; they don't get a say in the crew.
+ */
+crews.post('/:id/scouts', async (c) => {
+  const { crew, members, isMember } = await loadCrew(c, c.req.param('id'), c.var.wallet)
+  if (crew.is_demo === 1 || !isMember) throw new HTTPException(403, { message: 'Only crew members can scout for it.' })
+  const body = await c.req.json<{ target?: string; label?: string }>()
+  const target = await scoutTarget(c.env, body.target ?? '')
+  if (!target) throw new HTTPException(400, { message: 'That isn’t a Solana address or a .skr name we can find.' })
+  if (members.some((m) => m.wallet === target.wallet)) throw new HTTPException(409, { message: 'That wallet is already in this crew.' })
+  // Tailgate athletes choose who sees them: they join with an invite, never as someone's scout.
+  const athlete = await c.env.DB.prepare('SELECT 1 FROM athletes WHERE wallet = ?').bind(target.wallet).first()
+  if (athlete) throw new HTTPException(409, { message: 'You can’t scout that wallet. Send them your invite instead.' })
+  if (members.filter((m) => m.scouted_by != null).length >= MAX_SCOUTS)
+    throw new HTTPException(409, { message: `A crew can scout ${MAX_SCOUTS} wallets. Drop one to add another.` })
+  if (members.length >= MAX_CREW_MEMBERS) throw new HTTPException(409, { message: `This crew is full (${MAX_CREW_MEMBERS}).` })
+  const label = (body.label ?? '').trim().slice(0, 24) || target.name || `${target.wallet.slice(0, 4)}…${target.wallet.slice(-4)}`
+  await c.env.DB.prepare('INSERT INTO crew_members (crew_id, wallet, label, joined_at, scouted_by) VALUES (?, ?, ?, ?, ?)')
+    .bind(crew.id, target.wallet, label, Date.now(), c.var.wallet)
+    .run()
+  // Their recent trades start arriving now, not at the next scheduled sync.
+  c.executionCtx.waitUntil(syncWallet(c.env, target.wallet).catch(() => undefined))
+  return c.json({ wallet: target.wallet, name: label }, 201)
+})
+
+/** Stop scouting a wallet: the athlete who added it, or the crew's starter. */
+crews.delete('/:id/scouts/:wallet', async (c) => {
+  const { crew, members } = await loadCrew(c, c.req.param('id'), c.var.wallet)
+  const scout = members.find((m) => m.wallet === c.req.param('wallet') && m.scouted_by != null)
+  if (!scout) throw new HTTPException(404, { message: 'That wallet isn’t a scout here.' })
+  if (scout.scouted_by !== c.var.wallet && crew.created_by !== c.var.wallet)
+    throw new HTTPException(403, { message: 'Only whoever added this scout, or the crew’s starter, can drop it.' })
+  await c.env.DB.prepare('DELETE FROM crew_members WHERE crew_id = ? AND wallet = ?').bind(crew.id, scout.wallet).run()
+  return c.json({ ok: true })
+})
+
 crews.get('/:id', async (c) => {
   const { crew, members, isMember } = await loadCrew(c, c.req.param('id'), c.var.wallet)
   return c.json({
@@ -178,7 +245,7 @@ crews.get('/:id', async (c) => {
     isDemo: crew.is_demo === 1,
     isCreator: crew.is_demo !== 1 && crew.created_by === c.var.wallet,
     inviteCode: isMember && crew.is_demo !== 1 ? crew.invite_code : null,
-    members: members.map(memberView),
+    members: members.map((m) => memberView(m, c.var.wallet)),
   })
 })
 

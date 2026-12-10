@@ -8,6 +8,7 @@ import {
   groupDigits,
   moveCaption,
   ordinal,
+  rosterCount,
   spokenPct,
   timeAgo,
 } from '@/features/ui/format'
@@ -96,5 +97,14 @@ describe('ordinal', () => {
       '103rd',
       '111th',
     ])
+  })
+})
+
+describe('rosterCount', () => {
+  it('counts scouts apart from athletes', () => {
+    expect(rosterCount(1)).toBe('1 athlete')
+    expect(rosterCount(3, 0)).toBe('3 athletes')
+    expect(rosterCount(1, 2)).toBe('1 athlete, 2 scouts')
+    expect(rosterCount(2, 1)).toBe('2 athletes, 1 scout')
   })
 })

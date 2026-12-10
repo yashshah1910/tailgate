@@ -40,11 +40,11 @@ kudos.post('/', async (c) => {
   // Not indexed yet is worth retrying with the same signature (503); anything else is final (400).
   if (!check.ok) throw new HTTPException(tx ? 400 : 503, { message: check.reason })
 
-  // Only crewmates' kudos count (the public demo crew doesn't make you a crewmate), so throwaway
+  // Only crewmates' kudos count (the public demo crew, or scouting someone, doesn't make you a crewmate), so throwaway
   // wallets can't pump a stranger's count. Practice kudos (devnet, no SKR) are kept but not counted.
   const crewmates = await c.env.DB.prepare(
     `SELECT 1 FROM crew_members a JOIN crew_members b ON b.crew_id = a.crew_id JOIN crews k ON k.id = a.crew_id
-     WHERE a.wallet = ? AND b.wallet = ? AND k.is_demo = 0 LIMIT 1`,
+     WHERE a.wallet = ? AND b.wallet = ? AND k.is_demo = 0 AND a.scouted_by IS NULL AND b.scouted_by IS NULL LIMIT 1`,
   )
     .bind(c.var.wallet, trade.wallet)
     .first()

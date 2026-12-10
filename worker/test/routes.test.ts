@@ -345,3 +345,49 @@ describe('invites', () => {
     expect(missing.status).toBe(404)
   })
 })
+
+describe('scouts', () => {
+  const SCOUT = 'Scout1111111111111111111111111111111111111'
+
+  it('lets a member follow any public wallet, which then shows in the feed like a member', async () => {
+    const alice = await athlete('alice')
+    await crew('solo', ['alice'])
+    const added = await call('/crews/solo/scouts', alice, { body: JSON.stringify({ label: 'Smart money', target: SCOUT }), method: 'POST' })
+    expect(added.status).toBe(201)
+    await boughtThisWeek(SCOUT)
+    const detail = await call('/crews/solo', alice)
+    const scout = detail.body.members.find((m: any) => m.wallet === SCOUT)
+    expect(scout).toMatchObject({ isDemoWallet: false, isScout: true, name: 'Smart money', scoutedByYou: true })
+    const feed = await call('/crews/solo/feed', alice)
+    expect(feed.body.items.some((i: any) => i.athlete.wallet === SCOUT)).toBe(true)
+    // Twice is refused.
+    expect((await call('/crews/solo/scouts', alice, { body: JSON.stringify({ target: SCOUT }), method: 'POST' })).status).toBe(409)
+  })
+
+  it('refuses outsiders, the demo crew, and Tailgate athletes, who join by invite instead', async () => {
+    const alice = await athlete('alice')
+    const bob = await athlete('bob')
+    await crew('friends', ['alice'])
+    const add = (token: string, crewId: string, target: string) =>
+      call(`/crews/${crewId}/scouts`, token, { body: JSON.stringify({ target }), method: 'POST' })
+    expect((await add(bob, 'friends', SCOUT)).status).toBe(403)
+    await env.DB.prepare(
+      "INSERT INTO crews (id, name, invite_code, created_by, is_demo, created_at) VALUES ('demo', 'Demo', 'DEMO00', 'x', 1, 0)",
+    ).run()
+    expect((await add(alice, 'demo', SCOUT)).status).toBe(403)
+    await athlete('Athe3te111111111111111111111111111111111111')
+    expect((await add(alice, 'friends', 'Athe3te111111111111111111111111111111111111')).status).toBe(409)
+    expect((await add(alice, 'friends', 'not a wallet!')).status).toBe(400)
+  })
+
+  it('lets only whoever added a scout, or the starter, drop it', async () => {
+    const alice = await athlete('alice')
+    const bob = await athlete('bob')
+    const carol = await athlete('carol')
+    await crew('friends', ['alice', 'bob', 'carol'])
+    await call('/crews/friends/scouts', bob, { body: JSON.stringify({ target: SCOUT }), method: 'POST' })
+    expect((await call(`/crews/friends/scouts/${SCOUT}`, carol, { method: 'DELETE' })).status).toBe(403)
+    expect((await call(`/crews/friends/scouts/${SCOUT}`, alice, { method: 'DELETE' })).status).toBe(200)
+    expect((await call('/crews/friends', alice)).body.members.some((m: any) => m.wallet === SCOUT)).toBe(false)
+  })
+})
