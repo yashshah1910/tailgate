@@ -13,6 +13,7 @@ import { requireSession, type AppEnv } from '../session'
 import { rowToTrade, syncWallet, type TradeRow } from '../sync'
 import { changeSinceTrade } from '../trades'
 import { TtlCache } from '../ttl-cache'
+import { exitSellSql } from '../exits'
 
 export const crews = new Hono<AppEnv>()
 crews.use('*', requireSession)
@@ -356,8 +357,7 @@ crews.get('/:id/feed', async (c) => {
          EXISTS (SELECT 1 FROM tails WHERE trade_id = t.id AND wallet = ?) AS you_tailed,
          (SELECT note FROM trade_notes WHERE trade_id = t.id AND wallet = t.wallet) AS note,
          -- A buy they've since sold: copying it now is buying what they've left.
-         CASE WHEN t.side = 'buy' THEN (SELECT MIN(s.block_ts) FROM trades s WHERE s.wallet = t.wallet
-           AND s.token_address = t.token_address AND s.side = 'sell' AND s.block_ts > t.block_ts) END AS sold_at
+         CASE WHEN t.side = 'buy' THEN ${exitSellSql('t', "s.block_ts || ':' || COALESCE(s.price_usd, 0)")} END AS sold
        FROM trades t LEFT JOIN tokens k ON k.address = t.token_address
        WHERE t.wallet IN (${wallets.map(() => '?').join(',')})
          AND (t.block_ts < ? OR (t.block_ts = ? AND ? != '' AND t.id < ?))
@@ -374,7 +374,7 @@ crews.get('/:id/feed', async (c) => {
           tails: number
           you_tailed: number
           note: string | null
-          sold_at: number | null
+          sold: string | null
         }
       >()
   ).results
@@ -408,7 +408,10 @@ crews.get('/:id/feed', async (c) => {
         tails: r.tails,
         youTailed: r.you_tailed === 1,
         /** For a buy: when they first sold that token afterwards, if they have. */
-        soldAt: r.sold_at,
+        soldAt: r.sold ? Number(r.sold.split(':')[0]) : null,
+        /** Their round trip on a buy they've got out of: their sell price against their buy. */
+        soldPct:
+          r.sold && r.price_usd > 0 && Number(r.sold.split(':')[1]) > 0 ? (Number(r.sold.split(':')[1]) / r.price_usd - 1) * 100 : null,
         // Why notes are for the crews you trade with: never shown to strangers scouting an athlete.
         note: m.scouted_by != null && m.is_athlete === 1 ? null : r.note,
       }

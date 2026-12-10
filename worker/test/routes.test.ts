@@ -826,40 +826,49 @@ describe('pushes about a scout', () => {
         .run()
     }
     await env.DB.prepare("INSERT INTO push_tokens (token, wallet, updated_at) VALUES ('ExpoA', 'alice', 0)").run()
-    const sell = (w: string) => ({
-      id: `${w}-sell`,
-      wallet: w,
-      txHash: 'h',
-      tokenAddress: TOKEN,
-      quoteAddress: 'q',
-      tokenAmount: 10,
-      priceUsd: 2,
-      poolDex: null,
-      isAnomalous: false,
-      blockTs: Date.now(),
-      side: 'sell' as const,
-      volumeUsd: 20,
-    })
+    // Stored first, as a sync does before it notifies.
+    const sell = async (w: string, id = `${w}-sell`, tokenAmount = 60) => {
+      const at = Date.now()
+      await env.DB.prepare(
+        `INSERT INTO trades (id, wallet, block_ts, tx_hash, side, token_address, quote_address, token_amount, price_usd, volume_usd)
+         VALUES (?, ?, ?, ?, 'sell', ?, 'q', ?, 2, 20)`,
+      )
+        .bind(id, w, at, `h-${id}`, TOKEN, tokenAmount)
+        .run()
+      return {
+        id,
+        wallet: w,
+        txHash: `h-${id}`,
+        tokenAddress: TOKEN,
+        quoteAddress: 'q',
+        tokenAmount,
+        priceUsd: 2,
+        poolDex: null,
+        isAnomalous: false,
+        blockTs: at,
+        side: 'sell' as const,
+        volumeUsd: 20,
+      }
+    }
     const fetchSpy = vi.mocked(fetch)
+    const exitPushes = () => fetchSpy.mock.calls.filter(([u]) => String(u).includes('exp.host'))
+    // A trim (10 of the 100 they bought) isn't an exit: no push.
     fetchSpy.mockClear()
-    await notifyCrewmates(env, 'pro', [sell('pro')])
-    await notifyCrewmates(env, 'stranger', [sell('stranger')])
+    await notifyCrewmates(env, 'pro', [await sell('pro', 'pro-trim', 10)])
+    expect(exitPushes()).toHaveLength(0)
+    fetchSpy.mockClear()
+    await notifyCrewmates(env, 'pro', [await sell('pro')])
+    await notifyCrewmates(env, 'stranger', [await sell('stranger')])
     const sent = fetchSpy.mock.calls.filter(([u]) => String(u).includes('exp.host'))
     expect(sent).toHaveLength(1)
     const push = JSON.parse(String((sent[0]![1] as RequestInit).body))[0]
     expect(push.title).toMatch(/^The Closer sold /)
-    expect(push.data).toMatchObject({ side: 'sell', token: TOKEN, tradeId: 'pro-sell' })
+    expect(push.data).toMatchObject({ side: 'sell', token: TOKEN })
     // A second chunk of the same exit doesn't push again.
     fetchSpy.mockClear()
-    await notifyCrewmates(env, 'pro', [{ ...sell('pro'), id: 'pro-sell-2' }])
+    await notifyCrewmates(env, 'pro', [await sell('pro', 'pro-sell-2')])
     expect(fetchSpy.mock.calls.filter(([u]) => String(u).includes('exp.host'))).toHaveLength(0)
     // The report shows it without a push: they sold, you still hold.
-    await env.DB.prepare(
-      `INSERT INTO trades (id, wallet, block_ts, tx_hash, side, token_address, quote_address, token_amount, price_usd, volume_usd)
-       VALUES ('pro-sell', 'pro', ?, 'h', 'sell', ?, 'q', 10, 2, 20)`,
-    )
-      .bind(Date.now(), TOKEN)
-      .run()
     const report = (await call('/tails/mine', await createSession(env.DB, 'alice'))).body
     const proTail = report.items.find((i: any) => i.tradeId === 'p1')
     expect(proTail).toMatchObject({ leader: { name: 'The Closer' }, youSold: false })
@@ -926,7 +935,7 @@ describe('pushes about a scout', () => {
       txHash: id,
       tokenAddress: token,
       quoteAddress: 'q',
-      tokenAmount: 10,
+      tokenAmount: 100,
       priceUsd: 2,
       poolDex: null,
       isAnomalous: false,
@@ -937,6 +946,13 @@ describe('pushes about a scout', () => {
     const fetchSpy = vi.mocked(fetch)
     fetchSpy.mockClear()
     const both = [sell('x1', TOKEN), sell('x2', TOKEN2)]
+    for (const t of both)
+      await env.DB.prepare(
+        `INSERT INTO trades (id, wallet, block_ts, tx_hash, side, token_address, quote_address, token_amount, price_usd, volume_usd)
+         VALUES (?, 'pro', ?, ?, 'sell', ?, 'q', 100, 2, 200)`,
+      )
+        .bind(t.id, t.blockTs, t.txHash, t.tokenAddress)
+        .run()
     await Promise.all([notifyCrewmates(env, 'pro', both), notifyCrewmates(env, 'pro', both)])
     const pushes = fetchSpy.mock.calls
       .filter(([u]) => String(u).includes('exp.host'))

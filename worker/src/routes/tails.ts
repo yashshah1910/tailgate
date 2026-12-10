@@ -5,6 +5,7 @@ import { requireSession, type AppEnv } from '../session'
 import { CoinGecko } from '../coingecko'
 import { leaderNameSql, visibleSql } from '../leader-name'
 import { liveRow } from '../live-rows'
+import { CLOSES_SQL, exitSellSql } from '../exits'
 import { yourExitSql } from '../push'
 import { syncMembers } from './crews'
 import { checkTailTx, type TailTx } from '../tails'
@@ -76,7 +77,7 @@ tails.post('/', async (c) => {
 const MY_TAILS = 50
 
 /**
- * Did tailing pay? Every tail you made, newest first, scored at CoinGecko's current price from the
+ * Did tailing pay? Every tail you made, newest first, scored at your sale (or CoinGecko's current price while you hold) from the
  * price you got (your own swap, once synced; until then the trader's price). A buy pays when the
  * price rose since; a sell pays when it fell. The trader's own move is alongside, to compare.
  */
@@ -92,16 +93,12 @@ tails.get('/mine', async (c) => {
          ${leaderNameSql('t.wallet', 'tl.wallet')} AS leader_name,
          -- When they sold what you tailed them buying, if you can still see them.
          CASE WHEN t.side = 'buy' AND ${visibleSql('t.wallet', 'tl.wallet')} THEN
-           (SELECT s.id || ':' || s.block_ts || ':' || COALESCE(s.price_usd, 0) FROM trades s WHERE s.wallet = t.wallet
-              AND s.token_address = t.token_address AND s.side = 'sell' AND s.block_ts > t.block_ts
-              ORDER BY s.block_ts, s.id LIMIT 1) END AS leader_sell,
+           ${exitSellSql('t', "s.id || ':' || s.block_ts || ':' || COALESCE(s.price_usd, 0)")} END AS leader_sell,
          -- Your own exit from a buy you tailed (a sale before you tailed doesn't count).
          CASE WHEN t.side = 'buy' THEN ${yourExitSql('price_usd')} END AS your_exit,
          CASE WHEN t.side = 'buy' THEN ${yourExitSql('block_ts')} END AS your_exit_at,
          -- A sell you tailed that closes a buy you tailed earlier: scored on that buy, not again.
-         CASE WHEN t.side = 'sell' THEN EXISTS (SELECT 1 FROM tails b JOIN trades bt ON bt.id = b.trade_id
-           WHERE b.wallet = tl.wallet AND bt.token_address = t.token_address AND bt.side = 'buy'
-             AND b.created_at < tl.created_at) ELSE 0 END AS closes
+         ${CLOSES_SQL} AS closes
        FROM tails tl JOIN trades t ON t.id = tl.trade_id LEFT JOIN tokens k ON k.address = t.token_address
        WHERE tl.wallet = ? ORDER BY tl.created_at DESC LIMIT ?`,
       )
@@ -175,7 +172,7 @@ tails.get('/mine', async (c) => {
   // Results are scored over the recent tails; how many times you've tailed someone counts them all.
   const everyone = (
     await c.env.DB.prepare(
-      `SELECT t.wallet, COUNT(*) AS n, ${leaderNameSql('t.wallet', '?1')} AS name
+      `SELECT t.wallet, SUM(CASE WHEN ${CLOSES_SQL} THEN 0 ELSE 1 END) AS n, ${leaderNameSql('t.wallet', '?1')} AS name
        FROM tails tl JOIN trades t ON t.id = tl.trade_id WHERE tl.wallet = ?1 GROUP BY t.wallet`,
     )
       .bind(me)

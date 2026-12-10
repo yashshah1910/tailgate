@@ -4,6 +4,7 @@ import { syncWallet } from './sync'
 import type { Trade } from './trades'
 import { SUGGESTED_FOR_MS } from './scout-ideas'
 import { leaderNameSql, visibleSql } from './leader-name'
+import { exitSellSql } from './exits'
 
 const EXPO_PUSH_URL = 'https://exp.host/--/api/v2/push/send'
 const NOTIFY_WINDOW_MS = 30 * 60_000
@@ -88,7 +89,9 @@ export async function notifyTailers(env: Env, wallet: string, recent: Trade[]) {
        WHERE t.wallet = ? AND t.side = 'buy' AND tl.created_at > ? AND tl.exit_alerted_at IS NULL
          AND t.token_address IN (${sold.map(() => '?').join(',')})
          AND ${visibleSql('t.wallet', 'tl.wallet')}
-         AND ${yourExitSql('block_ts')} IS NULL`,
+         AND ${yourExitSql('block_ts')} IS NULL
+         -- Out, not trimming: they've sold at least half of what they bought.
+         AND ${exitSellSql('t', 's.id')} IS NOT NULL`,
     )
       .bind(wallet, Date.now() - EXIT_ALERT_DAYS * 86_400_000, ...sold)
       .all<{ tail: string; device: string; token_address: string; name: string | null }>()
@@ -236,6 +239,8 @@ export async function notifyCrewmates(env: Env, wallet: string, trades: Trade[])
         data: {
           at: focus.blockTs,
           crewId: r.crew_id,
+          // Whose trade: the app checks they haven't since sold before offering a tail of it.
+          wallet: focus.wallet,
           price: focus.priceUsd,
           side: focus.side,
           token: focus.tokenAddress,
