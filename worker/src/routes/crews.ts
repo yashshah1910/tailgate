@@ -351,6 +351,9 @@ crews.get('/:id', async (c) => {
 })
 
 /** The crew feed: every member's trades as CoinGecko reports them, newest first. */
+/** Trades per feed page; the app asks for the next page when one comes back full. */
+const FEED_PAGE = 40
+
 crews.get('/:id/feed', async (c) => {
   const { members } = await loadCrew(c, c.req.param('id'), c.var.wallet)
   // Older pages are already in D1; only the first page waits on fresh trades.
@@ -367,6 +370,23 @@ crews.get('/:id/feed', async (c) => {
   // A quiet scout's trades never show (see liveRow).
   const wallets = members.filter((m) => m.live === 1).map((m) => m.wallet)
   if (!wallets.length) return c.json({ items: [] })
+  // The page's trades, each wallet's newest from its own index and merged here: one query over the
+  // whole crew would read and sort every trade they ever made to keep forty.
+  const heads = await c.env.DB.batch(
+    wallets.map((w) =>
+      c.env.DB.prepare(
+        `SELECT id, block_ts FROM trades WHERE wallet = ?
+           AND (block_ts < ? OR (block_ts = ? AND ? != '' AND id < ?))
+         ORDER BY block_ts DESC, id DESC LIMIT ${FEED_PAGE}`,
+      ).bind(w, before, before, afterId, afterId),
+    ),
+  )
+  const pageIds = heads
+    .flatMap((h) => (h.results ?? []) as { id: string; block_ts: number }[])
+    .sort((a, b) => b.block_ts - a.block_ts || (a.id < b.id ? 1 : a.id > b.id ? -1 : 0))
+    .slice(0, FEED_PAGE)
+    .map((r) => r.id)
+  if (!pageIds.length) return c.json({ items: [] })
   const rows = (
     await c.env.DB.prepare(
       `SELECT t.*, k.symbol, k.name AS token_name, k.image_url,
@@ -376,11 +396,10 @@ crews.get('/:id/feed', async (c) => {
          EXISTS (SELECT 1 FROM tails WHERE trade_id = t.id AND wallet = ?) AS you_tailed,
          (SELECT note FROM trade_notes WHERE trade_id = t.id AND wallet = t.wallet) AS note
        FROM trades t LEFT JOIN tokens k ON k.address = t.token_address
-       WHERE t.wallet IN (${wallets.map(() => '?').join(',')})
-         AND (t.block_ts < ? OR (t.block_ts = ? AND ? != '' AND t.id < ?))
-       ORDER BY t.block_ts DESC, t.id DESC LIMIT 40`,
+       WHERE t.id IN (${pageIds.map(() => '?').join(',')})
+       ORDER BY t.block_ts DESC, t.id DESC`,
     )
-      .bind(c.var.wallet, c.var.wallet, ...wallets, before, before, afterId, afterId)
+      .bind(c.var.wallet, c.var.wallet, ...pageIds)
       .all<
         TradeRow & {
           symbol: string | null
