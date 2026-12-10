@@ -1,5 +1,8 @@
-import { Loading } from '@/features/ui/components'
+import { useLocalSearchParams } from 'expo-router'
 
-export default function Screen() {
-  return <Loading />
+import { AthleteCardView } from '@/features/athlete/athlete-card-screen'
+
+export default function Athlete() {
+  const { wallet } = useLocalSearchParams<{ wallet: string }>()
+  return <AthleteCardView wallet={wallet} />
 }
