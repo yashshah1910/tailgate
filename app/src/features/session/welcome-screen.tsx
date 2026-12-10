@@ -67,7 +67,7 @@ export function WelcomeScreen() {
     <SafeAreaView style={{ backgroundColor: BRAND.ground, flex: 1 }}>
       <View className="flex-1 justify-between px-5 pb-5 pt-6">
         <View className="gap-2">
-          <Display size={88} style={{ letterSpacing: -1, lineHeight: 96 }} weight="black">
+          <Display size={88} style={{ letterSpacing: -1, lineHeight: 108 }} weight="black">
             Tailgate
           </Display>
           <Text className="text-lg leading-6" style={{ color: BRAND.graphite }}>
