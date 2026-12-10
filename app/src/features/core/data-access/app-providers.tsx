@@ -6,13 +6,21 @@ import { View } from 'react-native'
 import { GestureHandlerRootView } from 'react-native-gesture-handler'
 import type { PropsWithChildren, ReactNode } from 'react'
 
+import { ApiError } from '@/features/api/api-client'
 import { ClusterProvider, useAppCluster } from '@/features/cluster/data-access/cluster-provider'
 import { createClusterProps } from '@/features/cluster/data-access/create-cluster-props'
 import { ShellUiThemeStatusBar } from '@/features/shell/ui/shell-ui-theme-status-bar'
 import { BRAND } from '@/features/ui/brand'
 
 const identity: AppIdentity = { name: 'Tailgate', uri: 'https://tailgate.app', icon: 'favicon.ico' }
-const queryClient = new QueryClient()
+// Retry network blips and server errors, never 4xx answers: those won't change on a retry.
+const queryClient = new QueryClient({
+  defaultOptions: {
+    queries: {
+      retry: (failures, error) => !(error instanceof ApiError && error.status < 500) && failures < 2,
+    },
+  },
+})
 const clusterConfig = createClusterProps()
 
 export function AppProviders({ children }: { children: ReactNode }) {
