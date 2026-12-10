@@ -287,7 +287,7 @@ function TableRow({
       <AthleteAvatar name={name} size={38} wallet={wallet} />
       <View className="flex-1 gap-0.5">
         <AthleteName color={BRAND.boardText} name={name} verified={verified} wallet={wallet} />
-        <Text className="text-xs" numberOfLines={1} style={{ color: BRAND.boardDim }}>
+        <Text className="text-xs" numberOfLines={2} style={{ color: BRAND.boardDim }}>
           {subtitle}
         </Text>
       </View>

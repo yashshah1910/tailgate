@@ -45,7 +45,7 @@ export function Display({
   return (
     <Text
       // Display type is already huge; let it grow a little with the system font size, not overflow.
-      maxFontSizeMultiplier={1.25}
+      maxFontSizeMultiplier={1.6}
       numberOfLines={numberOfLines}
       selectable={selectable}
       style={[

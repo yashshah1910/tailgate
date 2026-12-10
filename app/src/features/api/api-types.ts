@@ -121,6 +121,7 @@ export interface AthleteCard {
     address: string
     symbol: string
     name: string
+    imageUrl?: string | null
     realizedPnlUsd: number | null
     unrealizedPnlUsd: number | null
     boughtUsd: number | null
@@ -128,5 +129,12 @@ export interface AthleteCard {
     returnPct: number | null
   }[]
   holdingsUsd: number | null
-  holdings: { address: string; symbol: string; name: string; valueUsd: number | null; change24hPct: number | null }[]
+  holdings: {
+    address: string
+    symbol: string
+    name: string
+    imageUrl?: string | null
+    valueUsd: number | null
+    change24hPct: number | null
+  }[]
 }

@@ -98,10 +98,10 @@ export function AthleteCardView({ wallet, footer }: { wallet: string; footer?: R
                 {chip ? (
                   <View
                     className="flex-row items-center gap-1 rounded-full px-2.5 py-0.5"
-                    style={{ backgroundColor: a.verified ? '#fff' : 'rgba(255,255,255,0.18)' }}
+                    style={{ backgroundColor: '#fff' }}
                   >
                     {a.verified ? <Ionicons color={team} name="checkmark-circle" size={13} /> : null}
-                    <Text className="text-xs font-bold" style={{ color: a.verified ? team : '#fff' }}>
+                    <Text className="text-xs font-bold" style={{ color: a.verified ? team : BRAND.ink }}>
                       {chip}
                     </Text>
                   </View>
@@ -111,12 +111,17 @@ export function AthleteCardView({ wallet, footer }: { wallet: string; footer?: R
           </View>
           {quiet || (total == null && a.holdingsUsd == null) ? null : (
             <View className="flex-row py-4" style={{ backgroundColor: BRAND.stock }}>
-              <Stat color={pnlColor(total)} label="Lifetime PnL" value={formatUsd(total, { signed: true })} />
+              {/* Realized plus unrealized is the lifetime PnL; both parts shown so they add up. */}
               <Stat
                 color={pnlColor(a.realizedPnlUsd)}
-                divider
                 label="Realized"
                 value={formatUsd(a.realizedPnlUsd, { signed: true })}
+              />
+              <Stat
+                color={pnlColor(a.unrealizedPnlUsd)}
+                divider
+                label="Unrealized"
+                value={formatUsd(a.unrealizedPnlUsd, { signed: true })}
               />
               <Stat divider label="Holdings" value={formatUsd(a.holdingsUsd)} />
             </View>
@@ -153,7 +158,7 @@ export function AthleteCardView({ wallet, footer }: { wallet: string; footer?: R
                   <Row
                     first={i === 0}
                     key={t.address}
-                    left={<TokenAvatar address={t.address} imageUrl={null} size={36} symbol={t.symbol} />}
+                    left={<TokenAvatar address={t.address} imageUrl={t.imageUrl ?? null} size={36} symbol={t.symbol} />}
                     right={
                       pnl == null && t.returnPct != null ? (
                         <Move size={20} value={t.returnPct} />
@@ -180,7 +185,7 @@ export function AthleteCardView({ wallet, footer }: { wallet: string; footer?: R
                 <Row
                   first={i === 0}
                   key={h.address}
-                  left={<TokenAvatar address={h.address} imageUrl={null} size={36} symbol={h.symbol} />}
+                  left={<TokenAvatar address={h.address} imageUrl={h.imageUrl ?? null} size={36} symbol={h.symbol} />}
                   right={<Move size={20} value={h.change24hPct} />}
                   subtitle={h.valueUsd != null ? `${formatUsd(h.valueUsd)}, 24h change` : '24h change'}
                   title={h.symbol}

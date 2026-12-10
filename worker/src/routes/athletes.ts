@@ -78,6 +78,13 @@ athletes.get('/:wallet', async (c) => {
     .map((t) => ({ t, total: Number(t.realized_pnl_usd ?? 0) + Number(t.unrealized_pnl_usd ?? 0) }))
     .sort((x, y) => y.total - x.total)
   const picked = calls.length > 8 ? [...calls.slice(0, 5), ...calls.slice(-3)] : calls
+  const shown = b.balances.slice(0, 10)
+  // Logos for the calls and holdings, in one request; the card still works without them.
+  const images = new Map(
+    (await cg.tokensMeta([...picked.map(({ t }) => t.address), ...shown.map((h) => h.address)]).catch(() => [])).map(
+      (m) => [m.address, m.imageUrl],
+    ),
+  )
 
   return c.json({
     wallet,
@@ -90,6 +97,7 @@ athletes.get('/:wallet', async (c) => {
       address: t.address,
       symbol: t.symbol,
       name: t.name,
+      imageUrl: images.get(t.address) ?? null,
       realizedPnlUsd: usd(t.realized_pnl_usd),
       unrealizedPnlUsd: usd(t.unrealized_pnl_usd),
       boughtUsd: usd(t.total_buy_usd),
@@ -97,10 +105,11 @@ athletes.get('/:wallet', async (c) => {
       returnPct: Number(t.total_buy_usd) > 0 ? (total / Number(t.total_buy_usd)) * 100 : null,
     })),
     holdingsUsd: usd(b.total_value_usd),
-    holdings: b.balances.slice(0, 10).map((h) => ({
+    holdings: shown.map((h) => ({
       address: h.address,
       symbol: h.symbol,
       name: h.name,
+      imageUrl: images.get(h.address) ?? null,
       valueUsd: usd(h.value_usd),
       change24hPct: h.h24_price_change_percentage != null ? Number(h.h24_price_change_percentage) : null,
     })),

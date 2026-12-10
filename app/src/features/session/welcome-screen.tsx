@@ -76,23 +76,23 @@ export function WelcomeScreen() {
         </View>
 
         {/* The hero: a couple of feed tickets fanned out, the way the app shows a crew's moves. */}
-        <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={{ height: 200 }}>
+        <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={{ height: 262 }}>
           <View style={{ left: 18, position: 'absolute', right: -6, top: 0, transform: [{ rotate: '3deg' }] }}>
             <SampleTicket
               move={18.4}
               name="Night Shift"
               symbol="JUP"
               verb="Bought on Meteora, 1 h ago"
-              wallet="sample-night-shift"
+              wallet="FUjVQNbNQ88GLm7LXq6aJXtJr2McjgN8JWdobzK77Swc"
             />
           </View>
-          <View style={{ left: -6, position: 'absolute', right: 18, top: 62, transform: [{ rotate: '-2deg' }] }}>
+          <View style={{ left: -6, position: 'absolute', right: 18, top: 118, transform: [{ rotate: '-2deg' }] }}>
             <SampleTicket
               move={42.1}
               name="The Closer"
               symbol="BONK"
               verb="Bought on Raydium, 3 h ago"
-              wallet="sample-the-closer"
+              wallet="C7jCtYQvFqUVv7SsgRbAUht36dyjzCycRK5RT9dZvBBM"
             />
           </View>
         </View>

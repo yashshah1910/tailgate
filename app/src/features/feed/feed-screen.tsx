@@ -92,7 +92,7 @@ export function FeedScreen() {
             >
               <Ionicons color={BRAND.boardLamp} name="eye-outline" size={18} />
               <Text className="flex-1 text-sm leading-5" style={{ color: BRAND.boardText }}>
-                You&apos;re watching the demo crew: public wallets, real trades. Start a crew with your friends.
+                {`You're watching ${active.name}, a demo crew of public wallets making real trades. Start a crew with your friends.`}
               </Text>
               <Ionicons color={BRAND.boardDim} name="chevron-forward" size={16} />
             </Pressable>

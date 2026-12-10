@@ -73,7 +73,7 @@ export function FeedCard({
           />
           <View className="flex-1">
             <AthleteName name={item.athlete.name} verified={false} wallet={item.athlete.wallet} />
-            <Text className="text-xs" numberOfLines={1} style={{ color: BRAND.graphite }}>
+            <Text className="text-xs" numberOfLines={2} style={{ color: BRAND.graphite }}>
               {`${verb}${runs}${where ? ` on ${where}` : ''}, ${timeAgo(item.at)}`}
             </Text>
           </View>
