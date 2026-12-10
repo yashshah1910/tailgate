@@ -2,17 +2,21 @@ import { useQuery } from '@tanstack/react-query'
 import { Stack } from 'expo-router'
 import type { ReactNode } from 'react'
 import { ScrollView, Text, View } from 'react-native'
+import Svg, { Line } from 'react-native-svg'
 
 import { apiFetch } from '@/features/api/api-client'
 import type { AthleteCard } from '@/features/api/api-types'
 import { useRequiredSession } from '@/features/session/session-provider'
 import { BRAND } from '@/features/ui/brand'
+import Ionicons from '@/features/ui/ionicons'
 import {
   AthleteAvatar,
   DataByCoinGecko,
   Display,
   EmptyState,
   ErrorState,
+  jerseyNumber,
+  jerseyOf,
   Loading,
   Move,
   SectionTitle,
@@ -51,54 +55,73 @@ export function AthleteCardView({ wallet, footer }: { wallet: string; footer?: R
   // Only two statuses mean something to a viewer: a verified Seeker, or you browsing as a guest.
   const chip = a.verified ? 'Seeker verified' : isYou ? 'Guest' : null
   const quiet = a.tokensTraded === 0 && a.holdings.length === 0
+  const team = jerseyOf(a.wallet)
 
   return (
     <>
       {!isYou ? <Stack.Screen options={{ title: '' }} /> : null}
       <ScrollView contentContainerClassName="gap-5 px-4 pb-10">
-        <View className="flex-row items-center gap-4">
-          <AthleteAvatar name={a.name} size={76} verified={a.verified} wallet={a.wallet} />
-          <View className="flex-1 gap-1">
-            <Display numberOfLines={1} size={34}>
-              {a.name ?? shortAddress(a.wallet)}
+        {/* A trading card: the athlete's colours on the front, their numbers along the bottom. */}
+        <View style={{ borderRadius: 18, overflow: 'hidden' }}>
+          <View style={{ backgroundColor: team, gap: 14, padding: 20, paddingTop: 22 }}>
+            <Svg height="100%" style={{ position: 'absolute' }} width="100%">
+              {Array.from({ length: 14 }, (_, k) => (
+                <Line
+                  key={k}
+                  stroke="#fff"
+                  strokeOpacity={0.08}
+                  strokeWidth={10}
+                  x1={k * 44 - 120}
+                  x2={k * 44 + 80}
+                  y1={260}
+                  y2={0}
+                />
+              ))}
+            </Svg>
+            <Display
+              color="#fff"
+              size={120}
+              style={{ opacity: 0.16, position: 'absolute', right: 14, top: 4 }}
+              weight="black"
+            >
+              {jerseyNumber(a.wallet)}
             </Display>
-            <Text className="text-sm" selectable style={{ color: BRAND.graphite }}>
-              {subtitle}
-            </Text>
-            {chip ? (
-              <View className="flex-row pt-1">
-                <View
-                  className="rounded-full px-3 py-1"
-                  style={{
-                    backgroundColor: a.verified ? BRAND.accentSoft : 'transparent',
-                    borderColor: a.verified ? 'transparent' : BRAND.rule,
-                    borderWidth: 1,
-                  }}
-                >
-                  <Text className="text-xs font-semibold" style={{ color: a.verified ? BRAND.accent : BRAND.graphite }}>
-                    {chip}
-                  </Text>
-                </View>
+            <AthleteAvatar away name={a.name} size={88} wallet={a.wallet} />
+            <View className="gap-1">
+              <Display color="#fff" numberOfLines={1} size={44} weight="black">
+                {a.name ?? shortAddress(a.wallet)}
+              </Display>
+              <View className="flex-row flex-wrap items-center gap-2">
+                <Text className="text-sm" selectable style={{ color: 'rgba(255,255,255,0.8)' }}>
+                  {subtitle}
+                </Text>
+                {chip ? (
+                  <View
+                    className="flex-row items-center gap-1 rounded-full px-2.5 py-0.5"
+                    style={{ backgroundColor: a.verified ? '#fff' : 'rgba(255,255,255,0.18)' }}
+                  >
+                    {a.verified ? <Ionicons color={team} name="checkmark-circle" size={13} /> : null}
+                    <Text className="text-xs font-bold" style={{ color: a.verified ? team : '#fff' }}>
+                      {chip}
+                    </Text>
+                  </View>
+                ) : null}
               </View>
-            ) : null}
+            </View>
           </View>
+          {quiet || (total == null && a.holdingsUsd == null) ? null : (
+            <View className="flex-row py-4" style={{ backgroundColor: BRAND.stock }}>
+              <Stat color={pnlColor(total)} label="Lifetime PnL" value={formatUsd(total, { signed: true })} />
+              <Stat
+                color={pnlColor(a.realizedPnlUsd)}
+                divider
+                label="Realized"
+                value={formatUsd(a.realizedPnlUsd, { signed: true })}
+              />
+              <Stat divider label="Holdings" value={formatUsd(a.holdingsUsd)} />
+            </View>
+          )}
         </View>
-
-        {quiet || (total == null && a.holdingsUsd == null) ? null : (
-          <View
-            className="flex-row rounded-2xl py-4"
-            style={{ backgroundColor: BRAND.stock, borderColor: BRAND.rule, borderWidth: 1 }}
-          >
-            <Stat color={pnlColor(total)} label="Lifetime PnL" value={formatUsd(total, { signed: true })} />
-            <Stat
-              color={pnlColor(a.realizedPnlUsd)}
-              divider
-              label="Realized"
-              value={formatUsd(a.realizedPnlUsd, { signed: true })}
-            />
-            <Stat divider label="Holdings" value={formatUsd(a.holdingsUsd)} />
-          </View>
-        )}
 
         {quiet ? (
           <EmptyState
@@ -200,11 +223,7 @@ function Stat({
 }
 
 function Rows({ children }: { children: ReactNode }) {
-  return (
-    <View className="rounded-2xl" style={{ backgroundColor: BRAND.stock, borderColor: BRAND.rule, borderWidth: 1 }}>
-      {children}
-    </View>
-  )
+  return <View style={{ backgroundColor: BRAND.stock, borderRadius: 14, overflow: 'hidden' }}>{children}</View>
 }
 
 function Row({

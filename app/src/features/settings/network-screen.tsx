@@ -33,7 +33,7 @@ export function NetworkScreen() {
         Tailing a trade needs Mainnet. On Devnet, kudos send a memo without any SKR, so you can practise for free.
       </Text>
 
-      <View className="rounded-2xl" style={{ backgroundColor: BRAND.stock, borderColor: BRAND.rule, borderWidth: 1 }}>
+      <View style={{ backgroundColor: BRAND.stock, borderRadius: 14, overflow: 'hidden' }}>
         {ordered.map((c, i) => {
           const isActive = c.id === active.id
           return (

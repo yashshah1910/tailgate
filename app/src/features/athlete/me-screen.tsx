@@ -40,10 +40,7 @@ export function MeScreen() {
       footer={
         <View className="gap-3 pt-2">
           <SectionTitle>Settings</SectionTitle>
-          <View
-            className="rounded-2xl"
-            style={{ backgroundColor: BRAND.stock, borderColor: BRAND.rule, borderWidth: 1 }}
-          >
+          <View style={{ backgroundColor: BRAND.stock, borderRadius: 14, overflow: 'hidden' }}>
             <SettingRow
               first
               icon="cash-outline"
@@ -51,7 +48,7 @@ export function MeScreen() {
                 <Switch
                   accessibilityLabel="Show dollar amounts to my crews"
                   onValueChange={(v) => update.mutate({ showAmounts: v })}
-                  thumbColor={BRAND.ink}
+                  thumbColor={BRAND.stock}
                   trackColor={{ false: BRAND.rule, true: BRAND.accent }}
                   value={showAmounts}
                 />
@@ -70,7 +67,7 @@ export function MeScreen() {
                   <Switch
                     accessibilityLabel="Appear in the Seeker League"
                     onValueChange={(v) => update.mutate({ inSeekerLeague: v })}
-                    thumbColor={BRAND.ink}
+                    thumbColor={BRAND.stock}
                     trackColor={{ false: BRAND.rule, true: BRAND.accent }}
                     value={inSeekerLeague}
                   />
@@ -83,25 +80,25 @@ export function MeScreen() {
                 title="Appear in the Seeker League"
               />
             ) : null}
-            <SettingRow
-              icon="notifications-outline"
-              onPress={push.data === 'denied' ? () => void Linking.openSettings() : undefined}
-              right={
-                push.data === 'denied' ? (
-                  <Ionicons color={BRAND.graphite} name="chevron-forward" size={18} />
-                ) : undefined
-              }
-              subtitle={
-                push.data === 'on'
-                  ? "On. You'll hear when a crewmate trades."
-                  : push.data === 'denied'
-                    ? 'Off. Tap to allow them in system settings.'
-                    : push.isLoading
-                      ? 'Checking…'
-                      : 'Not available in this build yet.'
-              }
-              title="Crew trade notifications"
-            />
+            {push.data === 'unavailable' ? null : (
+              <SettingRow
+                icon="notifications-outline"
+                onPress={push.data === 'denied' ? () => void Linking.openSettings() : undefined}
+                right={
+                  push.data === 'denied' ? (
+                    <Ionicons color={BRAND.graphite} name="chevron-forward" size={18} />
+                  ) : undefined
+                }
+                subtitle={
+                  push.data === 'on'
+                    ? "On. You'll hear when a crewmate trades."
+                    : push.data === 'denied'
+                      ? 'Off. Tap to allow them in system settings.'
+                      : 'Checking…'
+                }
+                title="Crew trade notifications"
+              />
+            )}
             <SettingRow
               icon="globe-outline"
               onPress={() => router.push('/me/network')}

@@ -79,7 +79,7 @@ export function CrewsScreen() {
       keyboardShouldPersistTaps="handled"
     >
       {list.length ? (
-        <View className="rounded-2xl" style={{ backgroundColor: BRAND.stock, borderColor: BRAND.rule, borderWidth: 1 }}>
+        <View style={{ backgroundColor: BRAND.stock, borderRadius: 14, overflow: 'hidden' }}>
           {list.map((c, i) => (
             <Pressable
               accessibilityRole="button"

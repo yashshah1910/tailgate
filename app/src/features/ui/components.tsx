@@ -207,6 +207,11 @@ export function jerseyOf(wallet: string) {
   return JERSEYS[hashOf(wallet) % JERSEYS.length]
 }
 
+/** An athlete's shirt number, 1 to 99, derived from the wallet. */
+export function jerseyNumber(wallet: string) {
+  return (hashOf(wallet) % 98) + 1
+}
+
 /**
  * An athlete's avatar is their jersey: a team colour with their initials (or, for an unnamed
  * wallet, a number) where the shirt number goes. Both come from the wallet, so they never change.
@@ -216,14 +221,18 @@ export function AthleteAvatar({
   name,
   verified = false,
   size = 40,
+  away = false,
 }: {
   wallet: string
   name: string | null
   verified?: boolean
   size?: number
+  /** The away kit: a white jersey with numbers in the team colour, for use on the team colour. */
+  away?: boolean
 }) {
   const h = hashOf(wallet)
-  const color = JERSEYS[h % JERSEYS.length]
+  const team = JERSEYS[h % JERSEYS.length]
+  const color = away ? '#fff' : team
   const label = name ? initialsOf(name) : String((h % 98) + 1)
   const badge = Math.max(14, size * 0.38)
   return (
@@ -234,13 +243,13 @@ export function AthleteAvatar({
         <Path
           d="M40 3 Q50 20 60 3 M71 3 Q73 24 90 31 M29 3 Q27 24 10 31"
           fill="none"
-          stroke="#fff"
+          stroke={away ? team : '#fff'}
           strokeOpacity={0.6}
           strokeWidth={5}
         />
       </Svg>
       <View style={{ alignItems: 'center', left: 0, position: 'absolute', right: 0, top: size * 0.36 }}>
-        <Display color="#fff" size={size * (label.length > 1 ? 0.42 : 0.5)} weight="black">
+        <Display color={away ? team : '#fff'} size={size * (label.length > 1 ? 0.42 : 0.5)} weight="black">
           {label}
         </Display>
       </View>
