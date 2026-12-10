@@ -1,17 +1,19 @@
 import { useInfiniteQuery } from '@tanstack/react-query'
+import Ionicons from '@expo/vector-icons/Ionicons'
 import { useRouter } from 'expo-router'
-import { Button } from 'heroui-native/button'
-import { FlatList, RefreshControl, Text, View } from 'react-native'
+import { useMemo } from 'react'
+import { FlatList, Pressable, RefreshControl, Text, View } from 'react-native'
 
 import { apiFetch } from '@/features/api/api-client'
 import type { FeedItem } from '@/features/api/api-types'
 import { CrewPicker } from '@/features/crews/crew-picker'
 import { useActiveCrew } from '@/features/crews/use-crews'
 import { FeedCard } from '@/features/feed/feed-card'
+import { groupFeed } from '@/features/feed/group'
 import { KudosButton } from '@/features/kudos/kudos-button'
 import { useRequiredSession } from '@/features/session/session-provider'
 import { BRAND } from '@/features/ui/brand'
-import { DataByCoinGecko, EmptyState, ErrorState, Loading } from '@/features/ui/components'
+import { ActionButton, DataByCoinGecko, EmptyState, ErrorState, Loading } from '@/features/ui/components'
 
 export function FeedScreen() {
   const { token } = useRequiredSession()
@@ -38,14 +40,12 @@ export function FeedScreen() {
         icon="people-outline"
         title="No crew yet"
       >
-        <Button onPress={() => router.navigate('/crews')}>
-          <Button.Label>Find a crew</Button.Label>
-        </Button>
+        <ActionButton label="Find a crew" onPress={() => router.navigate('/crews')} />
       </EmptyState>
     )
   }
 
-  const items = feed.data?.pages.flatMap((p) => p.items) ?? []
+  const items = useMemo(() => groupFeed(feed.data?.pages.flatMap((p) => p.items) ?? []), [feed.data])
 
   return (
     <FlatList
@@ -67,14 +67,22 @@ export function FeedScreen() {
         <View>
           <CrewPicker activeId={active.id} crews={crews.data ?? []} onChange={setActive} />
           {active.isDemo ? (
-            <Text className="px-4 pb-3 text-xs text-neutral-500">
-              Demo crew: public Solana wallets, shown so you can try Tailgate before your friends join. Their trades are
-              real.
-            </Text>
+            <Pressable
+              accessibilityRole="button"
+              className="mx-4 mb-2 flex-row items-center gap-3 rounded-2xl px-4 py-3"
+              onPress={() => router.navigate('/crews')}
+              style={{ backgroundColor: BRAND.accentSoft }}
+            >
+              <Ionicons color={BRAND.accent} name="eye-outline" size={18} />
+              <Text className="flex-1 text-sm leading-5" style={{ color: BRAND.chalk }}>
+                Demo crew: public wallets with real trades. Tap to start a crew with your friends.
+              </Text>
+              <Ionicons color={BRAND.muted} name="chevron-forward" size={16} />
+            </Pressable>
           ) : null}
         </View>
       }
-      contentContainerClassName="gap-3 pb-6"
+      contentContainerClassName="pb-6"
       data={items}
       keyExtractor={(i) => i.id}
       onEndReached={() => {
@@ -84,15 +92,12 @@ export function FeedScreen() {
         <RefreshControl onRefresh={() => void feed.refetch()} refreshing={feed.isRefetching} tintColor={BRAND.accent} />
       }
       renderItem={({ item }) => (
-        <View className="px-4">
-          <FeedCard
-            footer={<KudosButton item={item} />}
-            item={item}
-            onPress={() =>
-              router.push({ params: { crew: active.id, mint: item.token.address }, pathname: '/token/[mint]' })
-            }
-          />
-        </View>
+        <FeedCard
+          footer={<KudosButton item={item} />}
+          item={item}
+          onPress={() => router.push({ params: { crew: active.id, mint: item.token.address }, pathname: '/token/[mint]' })}
+          onPressAthlete={() => router.push({ params: { wallet: item.athlete.wallet }, pathname: '/athlete/[wallet]' })}
+        />
       )}
     />
   )

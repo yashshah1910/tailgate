@@ -6,6 +6,7 @@ export default function Layout() {
       screens={[
         { name: 'index', title: 'Feed' },
         { name: 'token/[mint]', title: '' },
+        { name: 'athlete/[wallet]', title: '' },
       ]}
     />
   )
