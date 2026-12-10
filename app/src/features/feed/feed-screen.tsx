@@ -31,6 +31,8 @@ export function FeedScreen() {
     refetchInterval: 60_000,
   })
 
+  const items = useMemo(() => groupFeed(feed.data?.pages.flatMap((p) => p.items) ?? []), [feed.data])
+
   if (crews.isLoading) return <Loading />
   if (crews.error) return <ErrorState error={crews.error} onRetry={() => crews.refetch()} />
   if (!active) {
@@ -45,7 +47,6 @@ export function FeedScreen() {
     )
   }
 
-  const items = useMemo(() => groupFeed(feed.data?.pages.flatMap((p) => p.items) ?? []), [feed.data])
 
   return (
     <FlatList
