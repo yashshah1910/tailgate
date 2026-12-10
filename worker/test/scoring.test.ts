@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { rankScores, scoreWeek, weekRange, weekStart } from '../src/scoring'
+import { rankScores, scoreWeek, weekRange, weekStart, publicScore } from '../src/scoring'
 import type { Trade } from '../src/trades'
 
 const MON = Date.parse('2026-12-07T00:00:00Z')
@@ -94,5 +94,31 @@ describe('rankScores', () => {
       { ...base, wallet: 'a', roiPct: 20, ranked: true },
     ])
     expect(ranked.map((s) => s.wallet)).toEqual(['a', 'b', 'small'])
+  })
+})
+
+describe('publicScore', () => {
+  const s = {
+    wallet: 'w',
+    boughtUsd: 120,
+    pnlUsd: 30,
+    roiPct: 25,
+    winRate: 0.5,
+    trades: 3,
+    best: { tokenAddress: 'T', boughtUsd: 100, realizedUsd: 20, unrealizedUsd: 10, pnlUsd: 30, returnPct: 30 },
+    ranked: true,
+  }
+
+  it('keeps everything when amounts are visible', () => {
+    expect(publicScore(s, false)).toEqual(s)
+  })
+
+  it('drops every dollar figure when the athlete hides amounts', () => {
+    const p = publicScore(s, true)
+    expect(p.boughtUsd).toBeNull()
+    expect(p.pnlUsd).toBeNull()
+    expect(p.best).toEqual({ tokenAddress: 'T', returnPct: 30 })
+    expect(p.roiPct).toBe(25)
+    expect(JSON.stringify(p)).not.toMatch(/Usd":\d/)
   })
 })

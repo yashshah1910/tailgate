@@ -1,7 +1,7 @@
 import { Hono } from 'hono'
 import { HTTPException } from 'hono/http-exception'
 import { CoinGecko } from '../coingecko'
-import { rankScores, scoreWeek, weekRange } from '../scoring'
+import { publicScore, rankScores, scoreWeek, weekRange } from '../scoring'
 import { requireSession, type AppEnv } from '../session'
 import { rowToTrade, syncWallet, type TradeRow } from '../sync'
 import { changeSinceTrade } from '../trades'
@@ -175,6 +175,10 @@ crews.get('/:id/league', async (c) => {
   return c.json({
     weekStart: range.start,
     weekEnd: range.end,
-    rows: scores.map((s, i) => ({ rank: s.ranked ? i + 1 : null, athlete: memberView(byWallet.get(s.wallet)!), ...s })),
+    rows: scores.map((s, i) => {
+      const m = byWallet.get(s.wallet)!
+      const hideAmounts = m.show_amounts === 0 && m.wallet !== c.var.wallet
+      return { rank: s.ranked ? i + 1 : null, athlete: memberView(m), ...publicScore(s, hideAmounts) }
+    }),
   })
 })

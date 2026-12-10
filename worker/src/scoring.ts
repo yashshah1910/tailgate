@@ -109,3 +109,17 @@ export function rankScores(scores: WeeklyScore[]): WeeklyScore[] {
 function sum(xs: number[]) {
   return xs.reduce((a, b) => a + b, 0)
 }
+
+/**
+ * A score as another athlete may see it. When the athlete hides amounts, only percentages remain:
+ * dollar figures become null, and the best call keeps just its token and return.
+ */
+export function publicScore(s: WeeklyScore, hideAmounts: boolean) {
+  if (!hideAmounts) return s
+  return {
+    ...s,
+    boughtUsd: null,
+    pnlUsd: null,
+    best: s.best ? { tokenAddress: s.best.tokenAddress, returnPct: s.best.returnPct } : null,
+  }
+}

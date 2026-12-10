@@ -139,7 +139,11 @@ function CrewTable() {
                     {r.ranked ? formatPct(r.roiPct) : '—'}
                   </Display>
                   <Text className="text-xs" style={{ color: BRAND.muted }}>
-                    {r.ranked ? formatUsd(r.pnlUsd, { signed: true }) : 'not ranked'}
+                    {!r.ranked
+                      ? 'not ranked'
+                      : r.pnlUsd != null
+                        ? formatUsd(r.pnlUsd, { signed: true })
+                        : 'amounts hidden'}
                   </Text>
                 </View>
               }

@@ -55,8 +55,9 @@ export interface FeedItem {
 export interface CrewLeagueRow {
   rank: number | null
   athlete: MemberView
-  boughtUsd: number
-  pnlUsd: number
+  /** Null when the athlete hides amounts. */
+  boughtUsd: number | null
+  pnlUsd: number | null
   roiPct: number
   winRate: number | null
   trades: number
