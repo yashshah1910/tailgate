@@ -1,0 +1,78 @@
+import { Hono } from 'hono'
+import { HTTPException } from 'hono/http-exception'
+import { CoinGecko } from '../coingecko'
+import { requireSession, type AppEnv } from '../session'
+
+export const athletes = new Hono<AppEnv>()
+athletes.use('*', requireSession)
+
+athletes.get('/me', async (c) => {
+  const row = await c.env.DB.prepare('SELECT wallet, sgt_mint, skr_name, show_amounts FROM athletes WHERE wallet = ?')
+    .bind(c.var.wallet)
+    .first<{ wallet: string; sgt_mint: string | null; skr_name: string | null; show_amounts: number }>()
+  if (!row) throw new HTTPException(404, { message: 'Athlete not found.' })
+  return c.json({ wallet: row.wallet, sgtMint: row.sgt_mint, skrName: row.skr_name, verified: row.sgt_mint != null, showAmounts: row.show_amounts === 1 })
+})
+
+athletes.patch('/me', async (c) => {
+  const { showAmounts } = await c.req.json<{ showAmounts?: boolean }>()
+  if (typeof showAmounts === 'boolean') {
+    await c.env.DB.prepare('UPDATE athletes SET show_amounts = ? WHERE wallet = ?').bind(showAmounts ? 1 : 0, c.var.wallet).run()
+  }
+  return c.json({ ok: true })
+})
+
+/**
+ * An athlete card: lifetime PnL and holdings from CoinGecko.
+ * Visible to yourself and to people who share a crew with you (including the public demo crew).
+ */
+athletes.get('/:wallet', async (c) => {
+  const wallet = c.req.param('wallet')
+  if (wallet !== c.var.wallet) {
+    const shared = await c.env.DB.prepare(
+      `SELECT 1 FROM crew_members m JOIN crews c ON c.id = m.crew_id
+       WHERE m.wallet = ? AND (c.is_demo = 1 OR m.crew_id IN (SELECT crew_id FROM crew_members WHERE wallet = ?)) LIMIT 1`,
+    )
+      .bind(wallet, c.var.wallet)
+      .first()
+    if (!shared) throw new HTTPException(403, { message: 'You can only see athletes in your crews.' })
+  }
+  const athlete = await c.env.DB.prepare(
+    `SELECT a.sgt_mint, a.skr_name, a.show_amounts, (SELECT label FROM crew_members WHERE wallet = ? AND label IS NOT NULL LIMIT 1) AS label
+     FROM (SELECT ? AS wallet) w LEFT JOIN athletes a ON a.wallet = w.wallet`,
+  )
+    .bind(wallet, wallet)
+    .first<{ sgt_mint: string | null; skr_name: string | null; show_amounts: number | null; label: string | null }>()
+
+  const hideAmounts = athlete?.show_amounts === 0 && wallet !== c.var.wallet
+  const cg = new CoinGecko(c.env)
+  const [pnl, balances] = await Promise.all([cg.walletPnl(wallet), cg.walletBalances(wallet)])
+  const p = pnl.data.attributes
+  const b = balances.data.attributes
+  const usd = (v: string | null) => (hideAmounts || v == null ? null : Number(v))
+
+  return c.json({
+    wallet,
+    name: athlete?.skr_name ?? athlete?.label ?? null,
+    verified: athlete?.sgt_mint != null,
+    realizedPnlUsd: usd(p.total_realized_pnl_usd),
+    unrealizedPnlUsd: usd(p.total_unrealized_pnl_usd),
+    tokensTraded: p.total_tokens,
+    topTokens: p.token_stats.slice(0, 8).map((t) => ({
+      address: t.address,
+      symbol: t.symbol,
+      name: t.name,
+      realizedPnlUsd: usd(t.realized_pnl_usd),
+      unrealizedPnlUsd: usd(t.unrealized_pnl_usd),
+      boughtUsd: usd(t.total_buy_usd),
+    })),
+    holdingsUsd: usd(b.total_value_usd),
+    holdings: b.balances.slice(0, 10).map((h) => ({
+      address: h.address,
+      symbol: h.symbol,
+      name: h.name,
+      valueUsd: usd(h.value_usd),
+      change24hPct: h.h24_price_change_percentage != null ? Number(h.h24_price_change_percentage) : null,
+    })),
+  })
+})

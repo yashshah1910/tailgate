@@ -3,6 +3,7 @@ import { cors } from 'hono/cors'
 import { HTTPException } from 'hono/http-exception'
 import { CoinGeckoError } from './coingecko'
 import type { Env } from './env'
+import { athletes } from './routes/athletes'
 import { auth } from './routes/auth'
 import { crews } from './routes/crews'
 import { token } from './routes/token'
@@ -13,6 +14,7 @@ const app = new Hono<AppEnv>()
 app.use('*', cors())
 app.get('/health', (c) => c.json({ ok: true }))
 app.route('/auth', auth)
+app.route('/athletes', athletes)
 app.route('/crews', crews)
 app.route('/token', token)
 
