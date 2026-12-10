@@ -5,6 +5,7 @@ import type { TokenSheet } from '@/features/api/api-types'
 import { TailPanel } from '@/features/tail/tail-panel'
 import { CHASE_PCT, canTail, tooFarToCopy } from '@/features/tail/tail-rules'
 import { TokenScreen } from '@/features/token/token-screen'
+import { timeAgo } from '@/features/ui/format'
 
 /** The token screen as a route: shared by the feed and Me stacks. */
 export function TokenRoute() {
@@ -31,7 +32,7 @@ export function TokenRoute() {
     if (!trade || exit) return undefined
     // Sold comes first: it's the reason that holds whatever the price has done since.
     if (out || (side !== 'sell' && sheet.tradeSoldAt != null))
-      return "They've sold most of this since, so buying now is a plain buy, not a tail of their move."
+      return `They sold most of it${sheet.tradeSoldAt != null ? ` ${timeAgo(sheet.tradeSoldAt)}` : ' since'}, so buying now is a plain buy, not a tail of their move.`
     if (moved || (candidate && tooFarToCopy(Number(price), sheet.priceUsd)))
       return `The price has moved ${CHASE_PCT}% or more since their ${side === 'sell' ? 'sale' : 'buy'}, so this is a plain trade at today's price and won't count as a tail.`
     if (!candidate) return "Their move is over a day old, so this is a plain trade and won't count as a tail."

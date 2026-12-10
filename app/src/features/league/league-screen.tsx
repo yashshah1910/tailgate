@@ -167,10 +167,10 @@ function CrewTable() {
                   // Your own row, not ranked yet: how far you are from the board, not a dash.
                   <View className="items-end">
                     <Display color={BRAND.boardLamp} size={22}>
-                      {toRank(r, q.data.rules)}
+                      {toRank(r, q.data.rules)[0]}
                     </Display>
                     <Text className="text-xs" style={{ color: BRAND.boardDim }}>
-                      to get ranked
+                      {toRank(r, q.data.rules)[1]}
                     </Text>
                   </View>
                 ) : (
@@ -569,11 +569,13 @@ function capitalize(t: string) {
   return t.charAt(0).toUpperCase() + t.slice(1)
 }
 
-/** What's left before you rank: "$50 to go", or the spread once the stake is in. */
-function toRank(r: CrewLeagueRow, rules: RankRules = { minStakeUsd: 50, minTokens: 2 }) {
+/** What's left before you rank, big then small: "$50 to go", or the spread once the stake is in. */
+function toRank(r: CrewLeagueRow, rules: RankRules = { minStakeUsd: 50, minTokens: 2 }): [string, string] {
   const left = rules.minStakeUsd - (r.boughtUsd ?? 0)
-  if (left > 0) return `$${Math.ceil(left)} to go`
-  return rules.minTokens > 1 ? `Spread over ${rules.minTokens}` : 'Almost there'
+  if (left > 0) return [`$${Math.ceil(left)} to go`, 'to get ranked']
+  return rules.minTokens > 1
+    ? ['Add a token', `ranking needs ${rules.minTokens} or more`]
+    : ['Almost there', 'to get ranked']
 }
 
 /** The ranking rule as the server scores it, e.g. "put $50 or more into two or more tokens". */
