@@ -10,7 +10,15 @@ import { useRequiredSession } from '@/features/session/session-provider'
 import { estimateImpactPct, premiumVsEntryPct } from '@/features/token/impact'
 import { PriceChart } from '@/features/token/price-chart'
 import { BRAND } from '@/features/ui/brand'
-import { Card, ChangeText, DataByCoinGecko, ErrorState, Loading, TokenAvatar } from '@/features/ui/components'
+import {
+  DataByCoinGecko,
+  Display,
+  ErrorState,
+  Loading,
+  Move,
+  SectionTitle,
+  TokenAvatar,
+} from '@/features/ui/components'
 import { formatPct, formatPrice, formatUsd, shortAddress, timeAgo } from '@/features/ui/format'
 
 const SAMPLE_TAIL_USD = 25
@@ -42,19 +50,28 @@ export function TokenScreen({
 
   return (
     <>
-      <Stack.Screen options={{ title: s.symbol ?? shortAddress(mint) }} />
-      <ScrollView contentContainerClassName="gap-4 px-4 pb-8">
+      <Stack.Screen options={{ title: '' }} />
+      <ScrollView contentContainerClassName="gap-4 px-4 pb-10">
         <View className="flex-row items-center gap-3">
-          <TokenAvatar imageUrl={s.imageUrl} size={52} symbol={s.symbol} />
+          <TokenAvatar address={s.address} imageUrl={s.imageUrl} size={52} symbol={s.symbol} />
           <View className="flex-1">
-            <Text className="text-sm text-neutral-400" numberOfLines={1}>
+            <Display numberOfLines={1} size={32}>
+              {s.symbol ?? shortAddress(mint)}
+            </Display>
+            <Text className="text-sm" numberOfLines={1} style={{ color: BRAND.muted }}>
               {s.name ?? 'Unknown token'}
             </Text>
-            <Text className="text-3xl font-black text-white">{formatPrice(s.priceUsd)}</Text>
           </View>
+        </View>
+        <View className="flex-row items-end justify-between">
+          <Display size={44} weight="black">
+            {formatPrice(s.priceUsd)}
+          </Display>
           <View className="items-end">
-            <ChangeText className="text-lg" value={weekChange} />
-            <Text className="text-xs text-neutral-500">{chartLabel(s)}</Text>
+            <Move size={24} value={weekChange} />
+            <Text className="text-xs" style={{ color: BRAND.muted }}>
+              {chartLabel(s)}
+            </Text>
           </View>
         </View>
 
@@ -66,8 +83,11 @@ export function TokenScreen({
           </View>
         ) : null}
 
-        <Card className="gap-3">
-          <Text className="text-base font-bold text-white">Before you tail</Text>
+        <SectionTitle>Before you tail</SectionTitle>
+        <View
+          className="rounded-2xl"
+          style={{ backgroundColor: BRAND.card, borderColor: BRAND.border, borderWidth: 1 }}
+        >
           {lastBuy ? (
             <Row
               icon="person-outline"
@@ -108,7 +128,7 @@ export function TokenScreen({
             value={s.safety.top10HolderPct != null ? `${s.safety.top10HolderPct.toFixed(1)}%` : '—'}
             warn={(s.safety.top10HolderPct ?? 0) > 50}
           />
-        </Card>
+        </View>
 
         {tailButton?.(s)}
         <DataByCoinGecko />
@@ -130,11 +150,14 @@ function Legend({ color, label, filled }: { color: string; label: string; filled
           width: 12,
         }}
       />
-      <Text className="text-xs text-neutral-400">{label}</Text>
+      <Text className="text-xs" style={{ color: BRAND.muted }}>
+        {label}
+      </Text>
     </View>
   )
 }
 
+/** One pre-flight check: a pass/warn mark, what was checked, and the reading. */
 function Row({
   icon,
   label,
@@ -146,11 +169,21 @@ function Row({
   value: string
   warn?: boolean
 }) {
+  // No reading at all is neither a pass nor a warning.
+  const tone = value === '—' ? BRAND.muted : warn ? BRAND.warn : BRAND.up
+  const wash = value === '—' ? BRAND.border : warn ? 'rgba(255, 159, 67, 0.14)' : 'rgba(43, 217, 139, 0.12)'
   return (
-    <View className="flex-row items-center gap-3">
-      <Ionicons color={BRAND.muted} name={icon} size={18} />
-      <Text className="flex-1 text-sm text-neutral-300">{label}</Text>
-      <Text className="text-sm font-semibold" style={{ color: warn ? '#FBBF24' : '#fff' }}>
+    <View
+      className="flex-row items-center gap-3 px-4 py-3"
+      style={{ borderTopColor: BRAND.border, borderTopWidth: 1, marginTop: -1 }}
+    >
+      <View className="h-8 w-8 items-center justify-center rounded-full" style={{ backgroundColor: wash }}>
+        <Ionicons color={tone} name={icon} size={16} />
+      </View>
+      <Text className="flex-1 text-sm leading-5" style={{ color: BRAND.chalk }}>
+        {label}
+      </Text>
+      <Text className="text-sm font-semibold" style={{ color: warn && value !== '—' ? BRAND.warn : BRAND.chalk }}>
         {value}
       </Text>
     </View>
