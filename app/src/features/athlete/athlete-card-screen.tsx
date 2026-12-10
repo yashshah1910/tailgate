@@ -126,7 +126,9 @@ export function AthleteCardView({ wallet, footer }: { wallet: string; footer?: R
                         {formatUsd(pnl, { signed: true })}
                       </Display>
                     }
-                    subtitle={t.boughtUsd != null ? `${formatUsd(t.boughtUsd)} in` : t.name}
+                    subtitle={
+                      t.boughtUsd ? `${formatUsd(t.boughtUsd)} in` : t.boughtUsd === 0 ? 'received, not bought' : t.name
+                    }
                     title={t.symbol}
                   />
                 )
