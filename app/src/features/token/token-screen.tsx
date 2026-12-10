@@ -85,7 +85,7 @@ export function TokenScreen({
 
         <SectionTitle>Before you tail</SectionTitle>
         <View
-          className="rounded-2xl"
+          className="overflow-hidden rounded-2xl"
           style={{ backgroundColor: BRAND.card, borderColor: BRAND.border, borderWidth: 1 }}
         >
           {lastBuy ? (
