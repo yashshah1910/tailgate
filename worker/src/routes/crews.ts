@@ -147,7 +147,8 @@ crews.get('/:id', async (c) => {
 /** The crew feed: every member's trades as CoinGecko reports them, newest first. */
 crews.get('/:id/feed', async (c) => {
   const { members } = await loadCrew(c, c.req.param('id'), c.var.wallet)
-  await syncMembers(c, members.map((m) => m.wallet))
+  // Older pages are already in D1; only the first page waits on fresh trades.
+  if (!c.req.query('before')) await syncMembers(c, members.map((m) => m.wallet))
 
   // Cursor "time:id" (older clients send just a time). Ties on time are broken by id.
   const [beforeTs, beforeId] = (c.req.query('before') ?? '').split(':')
