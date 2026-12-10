@@ -1,4 +1,5 @@
 import type { TokenSheet } from '@/features/api/api-types'
+import { groupDigits } from '@/features/ui/format'
 
 /** Below this much liquidity even a small tail moves the price, and exits get hard. */
 export const THIN_POOL_USD = 50_000
@@ -23,7 +24,7 @@ export function safetyFlags(s: TokenSheet): SafetyFlag[] {
     flags.push({ body: "There's no active pool, so you may not be able to sell it.", title: 'No pool found' })
   else if (s.pool.reserveUsd < THIN_POOL_USD)
     flags.push({
-      body: `Only ${Math.round(s.pool.reserveUsd).toLocaleString('en-US')} USD sits in its deepest pool, so getting out can cost a lot.`,
+      body: `Only $${groupDigits(s.pool.reserveUsd)} sits in its deepest pool, so getting out can cost a lot.`,
       title: 'Thin liquidity',
     })
   if (s.safety.honeypot === 'yes')

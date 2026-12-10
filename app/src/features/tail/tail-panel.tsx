@@ -13,7 +13,7 @@ import { assertCanPay, assertCanSell, tokenBalance } from '@/features/tail/can-p
 import { buildSwap, getQuote, type JupiterQuote, SOL_MINT, toInputAmount, USDC_MINT } from '@/features/tail/jupiter'
 import { BRAND } from '@/features/ui/brand'
 import { ActionButton, Card, Segmented, SectionTitle } from '@/features/ui/components'
-import { formatAmount, formatUsd } from '@/features/ui/format'
+import { formatAmount, formatUsd, groupDigits } from '@/features/ui/format'
 import { clearPendingTail, getPendingTail, savePendingTail } from '@/features/tail/pending-tail'
 import {
   isQuoteStale,
@@ -319,7 +319,7 @@ export function TailPanel({
           </Text>
         ) : block === 'unvetted' ? (
           <Text className="text-sm font-semibold leading-5" style={{ color: BRAND.down }}>
-            {`No honeypot reading and under $${UNVETTED_POOL_USD.toLocaleString('en-US')} of liquidity: nothing vouches for this token, so Tailgate won't tail it.`}
+            {`No honeypot reading and under $${groupDigits(UNVETTED_POOL_USD)} of liquidity: nothing vouches for this token, so Tailgate won't tail it.`}
           </Text>
         ) : null}
         {block === 'honeypot' || block === 'unvetted' || !tradeMode ? null : (
@@ -331,13 +331,17 @@ export function TailPanel({
               {mode === 'sell' ? (
                 <Segmented
                   onChange={(v) => setShare(Number(v))}
-                  options={SHARES.map((p) => ({ label: p === 100 ? 'All' : `${p}%`, value: String(p) }))}
+                  options={SHARES.map((p) => ({
+                    label: p === 100 ? 'All' : `${p}%`,
+                    spoken: p === 100 ? `Sell all your ${symbol}` : `Sell ${p} percent of your ${symbol}`,
+                    value: String(p),
+                  }))}
                   value={String(share)}
                 />
               ) : (
                 <Segmented
                   onChange={(v) => setUsd(Number(v))}
-                  options={AMOUNTS.map((a) => ({ label: `$${a}`, value: String(a) }))}
+                  options={AMOUNTS.map((a) => ({ label: `$${a}`, spoken: `Pay ${a} dollars`, value: String(a) }))}
                   value={String(usd)}
                 />
               )}
@@ -349,8 +353,12 @@ export function TailPanel({
               <Segmented
                 onChange={setCoin}
                 options={[
-                  { label: 'USDC', value: 'USDC' as const },
-                  { label: 'SOL', value: 'SOL' as const },
+                  {
+                    label: 'USDC',
+                    spoken: mode === 'sell' ? 'Get back USDC' : 'Pay with USDC',
+                    value: 'USDC' as const,
+                  },
+                  { label: 'SOL', spoken: mode === 'sell' ? 'Get back SOL' : 'Pay with SOL', value: 'SOL' as const },
                 ]}
                 value={coin}
               />

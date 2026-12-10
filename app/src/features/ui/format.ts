@@ -2,15 +2,35 @@ export function shortAddress(a: string) {
   return `${a.slice(0, 4)}…${a.slice(-4)}`
 }
 
+/**
+ * Digits grouped in threes with commas, without relying on Intl (Hermes builds may ship without
+ * locale data, where toLocaleString leaves "12345" ungrouped).
+ */
+export function groupDigits(v: number, maxFraction = 0) {
+  const [int, frac] = Math.abs(v).toFixed(maxFraction).split('.')
+  const grouped = int!.replace(/\B(?=(\d{3})+(?!\d))/g, ',')
+  const trimmed = frac?.replace(/0+$/, '')
+  return `${v < 0 ? '-' : ''}${grouped}${trimmed ? `.${trimmed}` : ''}`
+}
+
+/** One decimal at most, and none when it is zero: 3.0 → "3", 48.14 → "48.1". */
+function oneDecimal(v: number) {
+  return v.toFixed(1).replace(/\.0$/, '')
+}
+
+/**
+ * Dollars, one rule everywhere: cents under $100, whole dollars under $1,000, then thousands
+ * ("$8.9k") and millions ("$1.25M"), so figures sitting side by side read alike.
+ */
 export function formatUsd(v: number | null | undefined, opts: { signed?: boolean } = {}) {
   if (v == null || !Number.isFinite(v)) return '—'
   const sign = opts.signed ? (v > 0 ? '+' : v < 0 ? '−' : '') : v < 0 ? '−' : ''
   const a = Math.abs(v)
   const body =
-    a >= 1_000_000
+    a >= 999_950
       ? `${(a / 1_000_000).toFixed(2)}M`
-      : a >= 10_000
-        ? `${(a / 1000).toFixed(1)}k`
+      : a >= 999.5
+        ? `${oneDecimal(a / 1000)}k`
         : a >= 100
           ? a.toFixed(0)
           : a.toFixed(2)
@@ -20,7 +40,7 @@ export function formatUsd(v: number | null | undefined, opts: { signed?: boolean
 /** Token prices span many orders of magnitude: keep 4 significant digits. */
 export function formatPrice(v: number | null | undefined) {
   if (v == null || !Number.isFinite(v)) return '—'
-  if (v >= 1) return `$${v.toLocaleString('en-US', { maximumFractionDigits: 2 })}`
+  if (v >= 1) return `$${groupDigits(v, 2)}`
   return `$${v.toPrecision(4)}`
 }
 
@@ -32,8 +52,8 @@ export function formatPct(v: number | null | undefined, digits = 1) {
 export function formatAmount(v: number | null | undefined) {
   if (v == null) return ''
   if (v >= 1_000_000) return `${(v / 1_000_000).toFixed(2)}M`
-  if (v >= 1000) return `${(v / 1000).toFixed(1)}k`
-  return v.toLocaleString('en-US', { maximumFractionDigits: v < 1 ? 4 : 2 })
+  if (v >= 1000) return `${oneDecimal(v / 1000)}k`
+  return groupDigits(v, v < 1 ? 4 : 2)
 }
 
 export function timeAgo(ts: number, now = Date.now()) {

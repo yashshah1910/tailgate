@@ -1,0 +1,38 @@
+import { describe, expect, it } from 'vitest'
+
+import { formatAmount, formatPrice, formatUsd, groupDigits } from '@/features/ui/format'
+
+describe('groupDigits', () => {
+  it('groups in threes without Intl, trimming trailing zeros', () => {
+    expect(groupDigits(5000)).toBe('5,000')
+    expect(groupDigits(1234567.5, 2)).toBe('1,234,567.5')
+    expect(groupDigits(-3027)).toBe('-3,027')
+    expect(groupDigits(12.0, 2)).toBe('12')
+  })
+})
+
+describe('formatUsd', () => {
+  it('uses one rule for when to shorten, so side-by-side figures match', () => {
+    expect(formatUsd(8878, { signed: true })).toBe('+$8.9k')
+    expect(formatUsd(-8878)).toBe('−$8.9k')
+    expect(formatUsd(48_140)).toBe('$48.1k')
+    expect(formatUsd(3000)).toBe('$3k')
+    expect(formatUsd(535)).toBe('$535')
+    expect(formatUsd(9.5)).toBe('$9.50')
+    expect(formatUsd(2_500_000)).toBe('$2.50M')
+  })
+
+  it('rolls over at the boundary instead of showing $1000k', () => {
+    expect(formatUsd(999.7)).toBe('$1k')
+    expect(formatUsd(999_960)).toBe('$1.00M')
+  })
+})
+
+describe('formatPrice and formatAmount', () => {
+  it('group big prices and keep small ones precise', () => {
+    expect(formatPrice(3027.456)).toBe('$3,027.46')
+    expect(formatPrice(0.00001234)).toBe('$0.00001234')
+    expect(formatAmount(1500)).toBe('1.5k')
+    expect(formatAmount(0.12345)).toBe('0.1235')
+  })
+})

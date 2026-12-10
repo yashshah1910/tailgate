@@ -2,6 +2,7 @@ import { address } from '@solana/kit'
 
 import type { SolanaClient } from '@/features/cluster/data-access/create-solana-client'
 import { USDC_MINT } from '@/features/tail/jupiter'
+import { groupDigits } from '@/features/ui/format'
 
 /** Left for network and priority fees, plus rent for a new token account. */
 export const SOL_FEE_RESERVE_LAMPORTS = 10_000_000n
@@ -27,7 +28,7 @@ export async function assertCanPay(client: SolanaClient, owner: string, payWith:
 }
 
 function fmt(units: bigint, decimals: number) {
-  return (Number(units) / 10 ** decimals).toLocaleString('en-US', { maximumFractionDigits: decimals === 6 ? 2 : 4 })
+  return groupDigits(Number(units) / 10 ** decimals, decimals === 6 ? 2 : 4)
 }
 
 /**

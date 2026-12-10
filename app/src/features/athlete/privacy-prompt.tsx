@@ -19,9 +19,10 @@ export function PrivacyPrompt() {
   const [league, setLeague] = useState<boolean | null>(null)
   if (!open || !privacy.loaded) return null
 
-  const showAmounts = amounts ?? privacy.showAmounts
   const inLeague = league ?? privacy.inSeekerLeague
+  // Nothing is picked for you. Closing the sheet without choosing keeps amounts private.
   const finish = () => {
+    const showAmounts = amounts ?? false
     const patch = {
       ...(showAmounts !== privacy.showAmounts ? { showAmounts } : {}),
       ...(privacy.verified && inLeague !== privacy.inSeekerLeague ? { inSeekerLeague: inLeague } : {}),
@@ -55,14 +56,14 @@ export function PrivacyPrompt() {
             body="Crewmates see dollar amounts and your % moves."
             icon="cash-outline"
             onPress={() => setAmounts(true)}
-            selected={showAmounts}
+            selected={amounts === true}
             title="Show my amounts"
           />
           <Choice
             body="Crewmates see what you traded and your % only. Your wallet is still public on chain."
             icon="eye-off-outline"
             onPress={() => setAmounts(false)}
-            selected={!showAmounts}
+            selected={amounts === false}
             title="Percentages only"
           />
           {privacy.verified ? (
@@ -79,9 +80,14 @@ export function PrivacyPrompt() {
               toggle
             />
           ) : null}
-          <ActionButton label="Done" onPress={finish} size="lg" />
+          <ActionButton
+            disabled={amounts == null}
+            label={amounts == null ? 'Pick how public to be' : 'Done'}
+            onPress={finish}
+            size="lg"
+          />
           <Text className="text-center text-xs" style={{ color: BRAND.graphite }}>
-            You can change these any time in Me, Settings.
+            Going back keeps your amounts private. Change these any time in Me, Settings.
           </Text>
         </View>
       </View>

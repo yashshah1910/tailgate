@@ -398,18 +398,24 @@ export function Segmented<T extends string>({
   value,
   onChange,
 }: {
-  options: { value: T; label: string }[]
+  /** `spoken` is what a screen reader says for the option, when the label alone is terse. */
+  options: { value: T; label: string; spoken?: string }[]
   value: T
   onChange: (v: T) => void
 }) {
   return (
-    <View className="flex-row p-1" style={{ backgroundColor: BRAND.ground, borderRadius: 10 }}>
+    <View
+      accessibilityRole="radiogroup"
+      className="flex-row p-1"
+      style={{ backgroundColor: BRAND.ground, borderRadius: 10 }}
+    >
       {options.map((o) => {
         const active = o.value === value
         return (
           <Pressable
-            accessibilityRole="tab"
-            accessibilityState={{ selected: active }}
+            accessibilityLabel={o.spoken ?? o.label}
+            accessibilityRole="radio"
+            accessibilityState={{ checked: active, selected: active }}
             className="flex-1 items-center py-2"
             key={o.value}
             onPress={() => onChange(o.value)}
