@@ -124,6 +124,7 @@ describe('exitsOf', () => {
   it('still works out exits on a database without the stored-exit columns', async () => {
     const db = createTestD1()
     await db.prepare('DROP TRIGGER trades_forget_exits').run()
+    await db.prepare('DROP INDEX trades_known_exits').run()
     for (const col of ['exit_known', 'exit_id', 'exit_at', 'exit_price']) await db.prepare(`ALTER TABLE trades DROP COLUMN ${col}`).run()
     for (const [id, ts, side, amt] of [
       ['b', 1_000, 'buy', 10],
