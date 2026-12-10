@@ -1,4 +1,5 @@
 import { ShareWeekButton } from '@/features/league/share-week'
+import Animated, { FadeInUp } from 'react-native-reanimated'
 import { useQuery } from '@tanstack/react-query'
 import { useRouter } from 'expo-router'
 import { type ReactNode, useState } from 'react'
@@ -231,33 +232,41 @@ function PodiumStep({
   const first = place === 1
   const height = first ? 104 : place === 2 ? 76 : 56
   return (
-    <Pressable accessibilityRole="button" className="flex-1 items-center gap-2" onPress={onPress}>
-      <AthleteAvatar name={jerseyName} size={first ? 76 : 58} verified={verified} wallet={wallet} />
-      <Text
-        className="text-center text-xs font-semibold leading-4"
-        numberOfLines={2}
-        style={{ color: BRAND.ink, minHeight: 32 }}
-      >
-        {name ?? `${wallet.slice(0, 4)}…`}
-      </Text>
-      <Display color={roiColor(roi)} size={first ? 26 : 22}>
-        {formatPct(roi)}
-      </Display>
-      <View
-        className="w-full items-center pt-2"
-        style={{
-          // All three steps are scoreboard; the winner's is lit with the lamp colour.
-          backgroundColor: first ? BRAND.boardLamp : BRAND.board,
-          borderTopLeftRadius: 10,
-          borderTopRightRadius: 10,
-          height,
-        }}
-      >
-        <Display color={first ? BRAND.board : BRAND.boardLamp} size={first ? 52 : 40} weight="black">
-          {place}
+    // The steps rise in reverse order, third to first, so the winner lands last.
+    <Animated.View
+      entering={FadeInUp.delay((3 - place) * 140)
+        .springify()
+        .damping(15)}
+      style={{ flex: 1 }}
+    >
+      <Pressable accessibilityRole="button" className="items-center gap-2" onPress={onPress}>
+        <AthleteAvatar name={jerseyName} size={first ? 76 : 58} verified={verified} wallet={wallet} />
+        <Text
+          className="text-center text-xs font-semibold leading-4"
+          numberOfLines={2}
+          style={{ color: BRAND.ink, minHeight: 32 }}
+        >
+          {name ?? `${wallet.slice(0, 4)}…`}
+        </Text>
+        <Display color={roiColor(roi)} size={first ? 26 : 22}>
+          {formatPct(roi)}
         </Display>
-      </View>
-    </Pressable>
+        <View
+          className="w-full items-center pt-2"
+          style={{
+            // All three steps are scoreboard; the winner's is lit with the lamp colour.
+            backgroundColor: first ? BRAND.boardLamp : BRAND.board,
+            borderTopLeftRadius: 10,
+            borderTopRightRadius: 10,
+            height,
+          }}
+        >
+          <Display color={first ? BRAND.board : BRAND.boardLamp} size={first ? 52 : 40} weight="black">
+            {place}
+          </Display>
+        </View>
+      </Pressable>
+    </Animated.View>
   )
 }
 

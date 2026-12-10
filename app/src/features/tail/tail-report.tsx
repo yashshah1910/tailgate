@@ -1,4 +1,5 @@
 import { useQuery } from '@tanstack/react-query'
+import Animated, { FadeInDown } from 'react-native-reanimated'
 import { useRouter } from 'expo-router'
 import { Pressable, Text, View } from 'react-native'
 
@@ -283,7 +284,8 @@ export function FinalWhistle({ exit, more, onSell }: { exit: MyTail; more: numbe
   const symbol = exit.token.symbol ?? 'it'
   const lit = (pct: number | null) => (pct == null ? BRAND.boardDim : pct >= 0 ? BRAND.boardUp : BRAND.boardDown)
   return (
-    <View
+    <Animated.View
+      entering={FadeInDown.springify().damping(16)}
       accessibilityLabel={`Final whistle. ${who} is out of ${symbol}${exit.leaderSoldAt ? `, ${timeAgo(exit.leaderSoldAt)}` : ''}. They made ${formatPct(exit.theirResultPct)}, you're at ${formatPct(exit.resultPct)}.`}
       className="gap-3 rounded-2xl p-4"
       style={{ backgroundColor: BRAND.board }}
@@ -357,6 +359,6 @@ export function FinalWhistle({ exit, more, onSell }: { exit: MyTail; more: numbe
           </Display>
         </Pressable>
       </View>
-    </View>
+    </Animated.View>
   )
 }

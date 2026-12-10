@@ -73,6 +73,8 @@ export function FeedCard({
             accessibilityRole="button"
             className="items-center gap-1"
             onPress={onPress}
+            // Pressed in like a stub being torn: a small give under the thumb.
+            style={({ pressed }) => ({ transform: [{ scale: pressed ? 0.94 : 1 }] })}
           >
             <Move inverse={sell && !out} size={28} value={stubPct} />
             <Text className="text-center text-xs leading-4" style={{ color: BRAND.graphite }}>
