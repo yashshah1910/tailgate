@@ -43,10 +43,23 @@ export interface TailTally {
   averagePct: number | null
 }
 
+/** A copy made without money: scored as if bought at the trader's price, kept apart from real tails. */
+export interface PracticeTail {
+  tradeId: string
+  at: number
+  token: { address: string; symbol: string | null; name: string | null; imageUrl: string | null }
+  leader: { wallet: string; name: string | null }
+  resultPct: number | null
+  theirResultPct: number | null
+  leaderSoldAt: number | null
+}
+
 export interface MyTails {
   items: MyTail[]
   leaders: (TailTally & { wallet: string; name: string | null })[]
   summary: TailTally
+  /** Missing from servers older than practice tails. */
+  practice?: { items: PracticeTail[]; summary: TailTally }
 }
 
 export function useMyTails() {
@@ -97,13 +110,14 @@ export function TailReport() {
   const { wallet } = useRequiredSession().athlete
   const done = useExitsDone(wallet)
   // The guide's second play: you've seen a tail of yours on the scoreboard.
-  const hasTail = !!q.data?.items.length
+  const hasTail = !!q.data?.items.length || !!q.data?.practice?.items.length
   useEffect(() => {
     if (hasTail) markKickoff(wallet, 'scored')
   }, [hasTail, wallet])
   if (q.error) return <ErrorState error={q.error} onRetry={() => q.refetch()} />
   if (!q.data) return null
   const { items, leaders, summary } = q.data
+  const practice = q.data.practice?.items ?? []
   const exits = openExits(items, undefined, Infinity, done)
   const nameOf = (l: { wallet: string; name: string | null }) => l.name ?? shortAddress(l.wallet)
 
@@ -249,6 +263,56 @@ export function TailReport() {
             A buy pays when the price rose by the time you sold (or since, while you hold); a sell, when it fell. Prices
             from CoinGecko.
           </Text>
+        </Card>
+      ) : null}
+      {practice.length ? (
+        <Card className="gap-3">
+          <View className="gap-1">
+            <Text className="text-base font-semibold" style={{ color: BRAND.ink }}>
+              Practice tails
+            </Text>
+            <Text className="text-xs" style={{ color: BRAND.graphite }}>
+              No money moved. Each is scored as if you had bought at the trader&apos;s price, and none counts on the
+              scoreboard above.
+            </Text>
+          </View>
+          {practice.slice(0, SHOWN).map((t) => {
+            const who = nameOf(t.leader)
+            return (
+              <Pressable
+                accessibilityHint="Opens the token"
+                accessibilityLabel={`Practice: ${t.token.symbol ?? 'a token'} after ${who}: ${formatPct(t.resultPct)} for you, ${formatPct(t.theirResultPct)} for them`}
+                accessibilityRole="button"
+                className="flex-row items-center gap-3"
+                key={t.tradeId}
+                onPress={() => router.push({ params: { mint: t.token.address }, pathname: '/me/token/[mint]' })}
+                style={({ pressed }) => ({ opacity: pressed ? 0.7 : 1 })}
+              >
+                <TokenAvatar
+                  address={t.token.address}
+                  imageUrl={t.token.imageUrl}
+                  size={32}
+                  symbol={t.token.symbol ?? '?'}
+                />
+                <View className="flex-1">
+                  <Text className="text-sm font-semibold" numberOfLines={1} style={{ color: BRAND.ink }}>
+                    {`${t.token.symbol ?? 'Token'} after ${who}`}
+                  </Text>
+                  <Text className="text-xs" style={{ color: BRAND.graphite }}>
+                    {`Practice, ${timeAgo(t.at)}${t.leaderSoldAt ? `, they sold ${timeAgo(t.leaderSoldAt)}` : ''}`}
+                  </Text>
+                </View>
+                <View className="items-end">
+                  <Display color={tone(t.resultPct)} size={22} weight="black">
+                    {formatPct(t.resultPct)}
+                  </Display>
+                  <Text className="text-xs" style={{ color: BRAND.graphite }}>
+                    {`them ${formatPct(t.theirResultPct)}`}
+                  </Text>
+                </View>
+              </Pressable>
+            )
+          })}
         </Card>
       ) : null}
       {leaders.length > 1 ? (

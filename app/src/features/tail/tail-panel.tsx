@@ -7,6 +7,7 @@ import { useRouter } from 'expo-router'
 import { useEffect, useState } from 'react'
 import { Text, View } from 'react-native'
 
+import { apiFetch } from '@/features/api/api-client'
 import type { TokenSheet } from '@/features/api/api-types'
 import { useAppCluster } from '@/features/cluster/data-access/cluster-provider'
 import { useCrews } from '@/features/crews/use-crews'
@@ -314,6 +315,7 @@ export function TailPanel({
         <Text className="text-sm" style={{ color: BRAND.graphite }}>
           Tailing swaps on Solana mainnet. Switch the network to Mainnet in Me, Network.
         </Text>
+        {tradeId && side === 'buy' ? <PracticeTail guide={guide} tradeId={tradeId} /> : null}
       </Card>
     )
   }
@@ -573,13 +575,16 @@ export function TailPanel({
             />
           </View>
         ) : (
-          <ActionButton
-            disabled={!quote.data || !!block || !tradeMode}
-            label={actionLabel}
-            loading={tail.isPending}
-            onPress={() => quote.data && confirmAndGo({ at: quote.dataUpdatedAt, quote: quote.data })}
-            size="lg"
-          />
+          <>
+            <ActionButton
+              disabled={!quote.data || !!block || !tradeMode}
+              label={actionLabel}
+              loading={tail.isPending}
+              onPress={() => quote.data && confirmAndGo({ at: quote.dataUpdatedAt, quote: quote.data })}
+              size="lg"
+            />
+            {tradeId && side === 'buy' && mode === 'buy' ? <PracticeTail guide={guide} tradeId={tradeId} /> : null}
+          </>
         )}
         {shownError ? (
           <Text
@@ -601,6 +606,51 @@ export function TailPanel({
           {`You review and sign every ${verb} in your wallet. Tailgate never trades for you.`}
         </Text>
       </Card>
+    </View>
+  )
+}
+
+/**
+ * Copy the buy without money: no swap, no wallet. Scored on Me apart from real tails, as if
+ * bought at the trader's price, so anyone can see what tailing them would have done.
+ */
+function PracticeTail({ tradeId, guide }: { tradeId: string; guide: boolean }) {
+  const { token } = useRequiredSession()
+  const queryClient = useQueryClient()
+  const router = useRouter()
+  const practice = useMutation({
+    mutationFn: () => apiFetch('/tails/practice', { body: { tradeId }, token }),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['my-tails'] }),
+  })
+  if (practice.isSuccess)
+    return (
+      <View className="gap-2">
+        <Text accessibilityLiveRegion="polite" className="text-sm" style={{ color: BRAND.ink }}>
+          Practice tail saved. No money moved: Tailgate scores it on Me as if you had bought at their price.
+        </Text>
+        <ActionButton
+          icon="stats-chart-outline"
+          label={guide ? 'Next: see if it paid' : 'See how it does'}
+          onPress={() => router.navigate('/me')}
+          size="sm"
+        />
+      </View>
+    )
+  return (
+    <View className="gap-1">
+      <ActionButton
+        icon="flask-outline"
+        label="Practise instead, no money"
+        loading={practice.isPending}
+        onPress={() => practice.mutate()}
+        size="sm"
+        variant="secondary"
+      />
+      {practice.error ? (
+        <Text className="text-sm" style={{ color: BRAND.down }}>
+          {formatError(practice.error)}
+        </Text>
+      ) : null}
     </View>
   )
 }

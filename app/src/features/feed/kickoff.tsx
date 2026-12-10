@@ -31,7 +31,7 @@ const PLAYS: Record<
 > = {
   tail: {
     icon: 'copy-outline',
-    body: 'Copy a trader’s buy while it’s still near their price, routed by Jupiter. You sign it in your wallet.',
+    body: 'Copy a trader’s buy while it’s still near their price, routed by Jupiter and signed in your wallet. Or practise one with no money.',
     cta: 'Show me one',
     title: 'Tail a buy',
   },

@@ -79,7 +79,10 @@ export function FeedScreen() {
 
   // The guided first run. It waits for your tails to load, so a play you've done never flashes undone.
   const myTails = useMyTails()
-  const kickoff = useKickoff(me.wallet, (myTails.data?.summary.tails ?? 0) > 0 || !!myTails.data?.items.length)
+  const kickoff = useKickoff(
+    me.wallet,
+    (myTails.data?.summary.tails ?? 0) > 0 || !!myTails.data?.items.length || !!myTails.data?.practice?.items.length,
+  )
   const showKickoff = kickoff.show && !!myTails.data && starter.settled && !starter.show
   // Why a move opens as a plain trade, when it does: the sheet says which.
   // Read once here: the compiler would otherwise read active.id ahead of the null check below.
