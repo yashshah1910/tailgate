@@ -11,14 +11,15 @@ export function visibleSql(trader: string, viewer: string) {
 }
 
 /**
- * SQL for the name `viewer` knows `trader` by, the same everywhere: a real crewmate's .skr name
- * first, else the nickname a live row carries in one of the viewer's crews or the demo crew.
+ * SQL for the name `viewer` knows `trader` by, the same as the feed and crew pushes show: the .skr
+ * name when the trader has a live row (crewmate, or scouted public Seeker) in one of the viewer's
+ * crews, else the nickname a live row carries there or in the demo crew.
  */
 export function leaderNameSql(trader: string, viewer: string) {
   return `COALESCE(
     (SELECT na.skr_name FROM athletes na WHERE na.wallet = ${trader} AND EXISTS (
        SELECT 1 FROM crew_members nx JOIN crew_members ny ON nx.crew_id = ny.crew_id
-       WHERE nx.wallet = ${viewer} AND nx.scouted_by IS NULL AND ny.wallet = ${trader} AND ny.scouted_by IS NULL)),
+       WHERE nx.wallet = ${viewer} AND nx.scouted_by IS NULL AND ny.wallet = ${trader} AND ${liveRow('ny')})),
     (SELECT nl.label FROM crew_members nl WHERE nl.wallet = ${trader} AND nl.label IS NOT NULL AND ${liveRow('nl')}
        AND (nl.crew_id IN (SELECT crew_id FROM crew_members WHERE wallet = ${viewer} AND scouted_by IS NULL)
          OR nl.crew_id IN (SELECT id FROM crews WHERE is_demo = 1)) LIMIT 1))`

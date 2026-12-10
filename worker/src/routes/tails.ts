@@ -5,6 +5,7 @@ import { requireSession, type AppEnv } from '../session'
 import { CoinGecko } from '../coingecko'
 import { leaderNameSql, visibleSql } from '../leader-name'
 import { liveRow } from '../live-rows'
+import { YOUR_TAIL_AT } from '../push'
 import { syncMembers } from './crews'
 import { checkTailTx, type TailTx } from '../tails'
 
@@ -91,10 +92,11 @@ tails.get('/mine', async (c) => {
          ${leaderNameSql('t.wallet', 'tl.wallet')} AS leader_name,
          -- When they sold what you tailed them buying, if you can still see them.
          CASE WHEN t.side = 'buy' AND ${visibleSql('t.wallet', 'tl.wallet')} THEN
-           (SELECT MIN(s.block_ts) FROM trades s WHERE s.wallet = t.wallet AND s.token_address = t.token_address
-              AND s.side = 'sell' AND s.block_ts > t.block_ts) END AS leader_sold_at,
+           (SELECT s.id || ':' || s.block_ts FROM trades s WHERE s.wallet = t.wallet AND s.token_address = t.token_address
+              AND s.side = 'sell' AND s.block_ts > t.block_ts ORDER BY s.block_ts, s.id LIMIT 1) END AS leader_sell,
+         -- Sold since your own swap (a sale before you tailed doesn't count).
          EXISTS (SELECT 1 FROM trades y WHERE y.wallet = tl.wallet AND y.token_address = t.token_address
-           AND y.side = 'sell' AND y.block_ts > t.block_ts) AS you_sold
+           AND y.side = 'sell' AND y.block_ts > ${YOUR_TAIL_AT}) AS you_sold
        FROM tails tl JOIN trades t ON t.id = tl.trade_id LEFT JOIN tokens k ON k.address = t.token_address
        WHERE tl.wallet = ? ORDER BY tl.created_at DESC LIMIT ?`,
       )
@@ -111,7 +113,7 @@ tails.get('/mine', async (c) => {
           image_url: string | null
           your_price: number | null
           leader_name: string | null
-          leader_sold_at: number | null
+          leader_sell: string | null
           you_sold: number
         }>()
     ).results
@@ -121,7 +123,11 @@ tails.get('/mine', async (c) => {
   // couple of minutes pulls your trades now: briefly, then in the background, announcing them like
   // any sync does (throttled per wallet inside syncWallet).
   const age = (r: { created_at: number }) => Date.now() - r.created_at
-  if (rows.some((r) => r.your_price == null && age(r) > 2 * 60_000 && age(r) < 24 * 3600_000)) {
+  // Likewise when a trader you tailed has sold and you haven't: your own sale may just not be in yet.
+  const pending = (r: (typeof rows)[number]) =>
+    (r.your_price == null && age(r) > 2 * 60_000 && age(r) < 24 * 3600_000) ||
+    (r.leader_sell != null && r.you_sold !== 1 && Date.now() - Number(r.leader_sell.split(':').pop()) < 3 * 86_400_000)
+  if (rows.some(pending)) {
     await syncMembers(c, [me])
     rows = await load()
   }
@@ -145,7 +151,9 @@ tails.get('/mine', async (c) => {
       resultPct: signed(move(entry)),
       theirResultPct: signed(move(r.their_price)),
       /** They sold what you tailed them buying; null while they hold (or for a sell you tailed). */
-      leaderSoldAt: r.leader_sold_at,
+      leaderSoldAt: r.leader_sell ? Number(r.leader_sell.slice(r.leader_sell.lastIndexOf(':') + 1)) : null,
+      /** Their sell, so "sell too" opens as a tail of it and is scored. */
+      leaderSellId: r.leader_sell ? r.leader_sell.slice(0, r.leader_sell.lastIndexOf(':')) : null,
       /** You've sold it since, so their exit is no longer news to you. */
       youSold: r.you_sold === 1,
     }

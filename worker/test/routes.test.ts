@@ -865,6 +865,58 @@ describe('pushes about a scout', () => {
     expect(proTail).toMatchObject({ leader: { name: 'The Closer' }, youSold: false })
     expect(proTail.leaderSoldAt).toBeGreaterThan(0)
     expect(report.items.find((i: any) => i.tradeId === 's1').leaderSoldAt).toBeNull()
+    expect(proTail.leaderSellId).toBe('pro-sell')
+  })
+
+  it('one exit push per device naming every token sold, and none for tailers who already sold', async () => {
+    const { notifyCrewmates } = await import('../src/push')
+    await athlete('alice')
+    await athlete('bob')
+    await env.DB.prepare(
+      "INSERT INTO crews (id, name, invite_code, created_by, created_at, is_demo) VALUES ('d', 'Open', 'DEMODM', 'x', 0, 1)",
+    ).run()
+    await env.DB.prepare("INSERT INTO crew_members (crew_id, wallet, label, joined_at) VALUES ('d', 'pro', 'The Closer', 0)").run()
+    await boughtThisWeek('pro', 'p') // p (TOKEN) and p-1 (TOKEN2)
+    for (const [sig, who, id] of [
+      ['a1', 'alice', 'p'],
+      ['a2', 'alice', 'p-1'],
+      ['b1', 'bob', 'p'],
+    ])
+      await env.DB.prepare('INSERT INTO tails (tx_signature, wallet, trade_id, created_at) VALUES (?, ?, ?, ?)')
+        .bind(sig, who, id, Date.now() - 30_000)
+        .run()
+    // Bob has already sold his.
+    await env.DB.prepare(
+      `INSERT INTO trades (id, wallet, block_ts, tx_hash, side, token_address, quote_address, token_amount, price_usd, volume_usd)
+       VALUES ('bob-out', 'bob', ?, 'hb', 'sell', ?, 'q', 10, 2, 20)`,
+    )
+      .bind(Date.now() - 10_000, TOKEN)
+      .run()
+    await env.DB.prepare("INSERT INTO push_tokens (token, wallet, updated_at) VALUES ('ExpoA', 'alice', 0), ('ExpoB', 'bob', 0)").run()
+    const sell = (id: string, token: string) => ({
+      id,
+      wallet: 'pro',
+      txHash: id,
+      tokenAddress: token,
+      quoteAddress: 'q',
+      tokenAmount: 10,
+      priceUsd: 2,
+      poolDex: null,
+      isAnomalous: false,
+      blockTs: Date.now(),
+      side: 'sell' as const,
+      volumeUsd: 20,
+    })
+    const fetchSpy = vi.mocked(fetch)
+    fetchSpy.mockClear()
+    const both = [sell('x1', TOKEN), sell('x2', TOKEN2)]
+    await Promise.all([notifyCrewmates(env, 'pro', both), notifyCrewmates(env, 'pro', both)])
+    const pushes = fetchSpy.mock.calls
+      .filter(([u]) => String(u).includes('exp.host'))
+      .flatMap(([, init]) => JSON.parse(String((init as RequestInit).body)))
+      .filter((p: any) => p.data?.side === 'sell')
+    expect(pushes.map((p: any) => p.to)).toEqual(['ExpoA'])
+    expect(pushes[0].title).toMatch(/^The Closer sold .+ and 1 more you tailed$/)
   })
 
   it('claim the slot before sending, so racing syncs make one push, and open the big buy it names', async () => {

@@ -48,6 +48,10 @@ async function sendPushes(messages: { to: string; title: string; body: string; d
   }
 }
 
+/** SQL for when a tail (`tl`) happened: your own synced swap's time, else when it was recorded. */
+export const YOUR_TAIL_AT = `COALESCE((SELECT ys.block_ts FROM trades ys WHERE ys.tx_hash = tl.tx_signature AND ys.wallet = tl.wallet
+  LIMIT 1), tl.created_at)`
+
 /** How long after you tail a buy you're told when the trader sells. */
 export const EXIT_ALERT_DAYS = 30
 
@@ -62,20 +66,44 @@ export async function notifyTailers(env: Env, wallet: string, recent: Trade[]) {
   const sells = recent.filter((t) => t.side === 'sell')
   if (!sells.length) return told
   const sold = [...new Set(sells.map((t) => t.tokenAddress))].slice(0, 90)
+  // One row per tail and device. Not for someone who has already sold it since their own swap.
   const rows = (
     await env.DB.prepare(
-      `SELECT p.token AS device, MIN(t.token_address) AS token_address, GROUP_CONCAT(tl.tx_signature) AS tails,
-         ${leaderNameSql('t.wallet', 'tl.wallet')} AS name
+      `SELECT tl.tx_signature AS tail, p.token AS device, t.token_address, ${leaderNameSql('t.wallet', 'tl.wallet')} AS name
        FROM tails tl JOIN trades t ON t.id = tl.trade_id JOIN push_tokens p ON p.wallet = tl.wallet
        WHERE t.wallet = ? AND t.side = 'buy' AND tl.created_at > ? AND tl.exit_alerted_at IS NULL
          AND t.token_address IN (${sold.map(() => '?').join(',')})
          AND ${visibleSql('t.wallet', 'tl.wallet')}
-       GROUP BY p.token`,
+         AND NOT EXISTS (SELECT 1 FROM trades y WHERE y.wallet = tl.wallet AND y.token_address = t.token_address
+           AND y.side = 'sell' AND y.block_ts > ${YOUR_TAIL_AT})`,
     )
       .bind(wallet, Date.now() - EXIT_ALERT_DAYS * 86_400_000, ...sold)
-      .all<{ device: string; token_address: string; tails: string; name: string | null }>()
+      .all<{ tail: string; device: string; token_address: string; name: string | null }>()
   ).results
   if (!rows.length) return told
+  // Claim each tail's alert before sending: overlapping syncs of the same trader (each with a
+  // different chunk of the sale) can't both push, and a tail is only ever alerted once.
+  const tails = [...new Set(rows.map((r) => r.tail))]
+  const claimed = new Set<string>()
+  for (let i = 0; i < tails.length; i += 90) {
+    const group = tails.slice(i, i + 90)
+    const res = await env.DB.prepare(
+      `UPDATE tails SET exit_alerted_at = ? WHERE tx_signature IN (${group.map(() => '?').join(',')}) AND exit_alerted_at IS NULL
+       RETURNING tx_signature`,
+    )
+      .bind(Date.now(), ...group)
+      .all<{ tx_signature: string }>()
+    for (const r of res.results) claimed.add(r.tx_signature)
+  }
+  // Per device, every token it was claimed for: one push naming them all.
+  const byDevice = new Map<string, { tokens: string[]; name: string | null }>()
+  for (const r of rows) {
+    if (!claimed.has(r.tail)) continue
+    const d = byDevice.get(r.device) ?? { tokens: [], name: r.name }
+    if (!d.tokens.includes(r.token_address)) d.tokens.push(r.token_address)
+    byDevice.set(r.device, d)
+  }
+  if (!byDevice.size) return told
   const symbols = new Map(
     (
       await env.DB.prepare(`SELECT address, symbol FROM tokens WHERE address IN (${sold.map(() => '?').join(',')})`)
@@ -83,27 +111,22 @@ export async function notifyTailers(env: Env, wallet: string, recent: Trade[]) {
         .all<{ address: string; symbol: string | null }>()
     ).results.map((r) => [r.address, r.symbol]),
   )
+  const symbol = (a: string) => symbols.get(a) ?? shortWallet(a)
   await sendPushes(
-    rows.map((r) => {
-      const sell = sells.filter((t) => t.tokenAddress === r.token_address).reduce((a, b) => (b.blockTs > a.blockTs ? b : a))
-      told.add(r.device)
+    [...byDevice].map(([device, d]) => {
+      const first = d.tokens[0]!
+      const sell = sells.filter((t) => t.tokenAddress === first).reduce((a, b) => (b.blockTs > a.blockTs ? b : a))
+      told.add(device)
+      const more = d.tokens.length - 1
       return {
-        to: r.device,
-        title: `${r.name ?? shortWallet(wallet)} sold ${symbols.get(r.token_address) ?? shortWallet(r.token_address)}`,
+        to: device,
+        title: `${d.name ?? shortWallet(wallet)} sold ${symbol(first)}${more ? ` and ${more} more you tailed` : ''}`,
         body: 'You tailed their buy. Tap to see where it stands, or sell too.',
         channelId: 'crew-trades',
         data: { at: sell.blockTs, side: 'sell', token: sell.tokenAddress, tradeId: sell.id },
       }
     }),
   )
-  // One alert per tail: a trader selling in three chunks doesn't push three times.
-  const alerted = [...new Set(rows.flatMap((r) => r.tails.split(',')))]
-  for (let i = 0; i < alerted.length; i += 90) {
-    const group = alerted.slice(i, i + 90)
-    await env.DB.prepare(`UPDATE tails SET exit_alerted_at = ? WHERE tx_signature IN (${group.map(() => '?').join(',')})`)
-      .bind(Date.now(), ...group)
-      .run()
-  }
   return told
 }
 

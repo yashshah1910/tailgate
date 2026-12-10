@@ -346,7 +346,10 @@ crews.get('/:id/feed', async (c) => {
          EXISTS (SELECT 1 FROM kudos WHERE trade_id = t.id AND from_wallet = ? AND counted = 1) AS you_gave,
          (SELECT COUNT(*) FROM tails WHERE trade_id = t.id) AS tails,
          EXISTS (SELECT 1 FROM tails WHERE trade_id = t.id AND wallet = ?) AS you_tailed,
-         (SELECT note FROM trade_notes WHERE trade_id = t.id AND wallet = t.wallet) AS note
+         (SELECT note FROM trade_notes WHERE trade_id = t.id AND wallet = t.wallet) AS note,
+         -- A buy they've since sold: copying it now is buying what they've left.
+         CASE WHEN t.side = 'buy' THEN (SELECT MIN(s.block_ts) FROM trades s WHERE s.wallet = t.wallet
+           AND s.token_address = t.token_address AND s.side = 'sell' AND s.block_ts > t.block_ts) END AS sold_at
        FROM trades t LEFT JOIN tokens k ON k.address = t.token_address
        WHERE t.wallet IN (${wallets.map(() => '?').join(',')})
          AND (t.block_ts < ? OR (t.block_ts = ? AND ? != '' AND t.id < ?))
@@ -363,6 +366,7 @@ crews.get('/:id/feed', async (c) => {
           tails: number
           you_tailed: number
           note: string | null
+          sold_at: number | null
         }
       >()
   ).results
@@ -395,6 +399,8 @@ crews.get('/:id/feed', async (c) => {
         youGaveKudos: r.you_gave === 1,
         tails: r.tails,
         youTailed: r.you_tailed === 1,
+        /** For a buy: when they first sold that token afterwards, if they have. */
+        soldAt: r.sold_at,
         // Why notes are for the crews you trade with: never shown to strangers scouting an athlete.
         note: m.scouted_by != null && m.is_athlete === 1 ? null : r.note,
       }
