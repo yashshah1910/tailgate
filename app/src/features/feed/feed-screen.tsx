@@ -57,6 +57,9 @@ export function FeedScreen() {
     queryKey: ['feed', active?.id, token],
     refetchInterval: 60_000,
   })
+  // Still on what was saved last time (a cold start, the first refresh not back yet): say so
+  // from the start, not only once the retries have given up.
+  const fromSaved = feed.dataUpdatedAt > 0 && feed.dataUpdatedAt === readSnapshot(feedKey)?.at && feed.isFetching
   // Only a pull shows the spinner; the minute-by-minute background refetch stays silent.
   const [pulling, setPulling] = useState(false)
   const onPull = () => {
@@ -134,7 +137,7 @@ export function FeedScreen() {
           <View>
             <CrewPicker activeId={active.id} crews={crews.data ?? []} onChange={setActive} />
             {/* Showing what was saved last time, the server not answering: say so, and how old. */}
-            {(feed.error || crews.error) && items.length ? (
+            {(feed.error || crews.error || fromSaved) && items.length ? (
               <Pressable
                 accessibilityHint="Tries to refresh the feed"
                 accessibilityLiveRegion="polite"
@@ -146,9 +149,15 @@ export function FeedScreen() {
                 }}
                 style={{ backgroundColor: BRAND.warnSoft }}
               >
-                <Ionicons color={BRAND.warn} name="cloud-offline-outline" size={16} />
+                <Ionicons
+                  color={BRAND.warn}
+                  name={feed.error || crews.error ? 'cloud-offline-outline' : 'time-outline'}
+                  size={16}
+                />
                 <Text className="flex-1 text-sm" style={{ color: BRAND.ink }}>
-                  {`Couldn't refresh. Last updated ${timeAgo(feed.dataUpdatedAt)}. Tap to retry.`}
+                  {feed.error || crews.error
+                    ? `Couldn't refresh. Last updated ${timeAgo(feed.dataUpdatedAt)}. Tap to retry.`
+                    : `Showing the feed from ${timeAgo(feed.dataUpdatedAt)} while it refreshes.`}
                 </Text>
               </Pressable>
             ) : null}
