@@ -16,7 +16,10 @@ export function FeedCard({ item, onPress, footer }: { item: FeedItem; onPress: (
 
   return (
     <Pressable onPress={onPress} style={({ pressed }) => ({ opacity: pressed ? 0.85 : 1 })}>
-      <View className="gap-3 rounded-3xl p-4" style={{ backgroundColor: BRAND.card, borderColor: BRAND.border, borderWidth: 1 }}>
+      <View
+        className="gap-3 rounded-3xl p-4"
+        style={{ backgroundColor: BRAND.card, borderColor: BRAND.border, borderWidth: 1 }}
+      >
         <View className="flex-row items-center justify-between">
           <AthleteName name={item.athlete.name} verified={item.athlete.verified} wallet={item.athlete.wallet} />
           <Text className="text-xs text-neutral-500">{timeAgo(item.at)}</Text>
@@ -43,7 +46,9 @@ export function FeedCard({ item, onPress, footer }: { item: FeedItem; onPress: (
         {item.isAnomalous ? (
           <View className="flex-row items-center gap-1">
             <Ionicons color={BRAND.muted} name="alert-circle-outline" size={14} />
-            <Text className="text-xs text-neutral-500">CoinGecko flagged this trade as anomalous. It does not count for the league.</Text>
+            <Text className="text-xs text-neutral-500">
+              CoinGecko flagged this trade as anomalous. It does not count for the league.
+            </Text>
           </View>
         ) : null}
         {footer}

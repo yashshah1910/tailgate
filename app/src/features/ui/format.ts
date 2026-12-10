@@ -7,7 +7,13 @@ export function formatUsd(v: number | null | undefined, opts: { signed?: boolean
   const sign = opts.signed ? (v > 0 ? '+' : v < 0 ? '−' : '') : v < 0 ? '−' : ''
   const a = Math.abs(v)
   const body =
-    a >= 1_000_000 ? `${(a / 1_000_000).toFixed(2)}M` : a >= 10_000 ? `${(a / 1000).toFixed(1)}k` : a >= 100 ? a.toFixed(0) : a.toFixed(2)
+    a >= 1_000_000
+      ? `${(a / 1_000_000).toFixed(2)}M`
+      : a >= 10_000
+        ? `${(a / 1000).toFixed(1)}k`
+        : a >= 100
+          ? a.toFixed(0)
+          : a.toFixed(2)
   return `${sign}$${body}`
 }
 

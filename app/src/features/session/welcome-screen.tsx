@@ -9,9 +9,21 @@ import { formatError } from '@/features/wallet/util/format-error'
 import { BRAND } from '@/features/ui/brand'
 
 const POINTS: { icon: keyof typeof Ionicons.glyphMap; title: string; body: string }[] = [
-  { icon: 'pulse', title: 'Real trades, posted for you', body: "Your crew's swaps show up on their own, read from the chain by CoinGecko. No screenshots." },
-  { icon: 'shield-checkmark', title: 'One Seeker, one athlete', body: 'The Seeker Genesis Token is your identity. No side wallets, no fake leaderboards.' },
-  { icon: 'flash', title: 'Tail in one tap', body: 'See the chart, the safety checks and the price impact, then follow the move from Seed Vault.' },
+  {
+    icon: 'pulse',
+    title: 'Real trades, posted for you',
+    body: "Your crew's swaps show up on their own, read from the chain by CoinGecko. No screenshots.",
+  },
+  {
+    icon: 'shield-checkmark',
+    title: 'One Seeker, one athlete',
+    body: 'The Seeker Genesis Token is your identity. No side wallets, no fake leaderboards.',
+  },
+  {
+    icon: 'flash',
+    title: 'Tail in one tap',
+    body: 'See the chart, the safety checks and the price impact, then follow the move from Seed Vault.',
+  },
 ]
 
 export function WelcomeScreen() {
@@ -30,7 +42,10 @@ export function WelcomeScreen() {
         <View className="gap-6">
           {POINTS.map((p) => (
             <View className="flex-row gap-4" key={p.title}>
-              <View className="h-11 w-11 items-center justify-center rounded-2xl" style={{ backgroundColor: BRAND.accentSoft }}>
+              <View
+                className="h-11 w-11 items-center justify-center rounded-2xl"
+                style={{ backgroundColor: BRAND.accentSoft }}
+              >
                 <Ionicons color={BRAND.accent} name={p.icon} size={22} />
               </View>
               <View className="flex-1 gap-1">

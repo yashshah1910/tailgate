@@ -30,7 +30,13 @@ export function TailPanel({ sheet }: { sheet: TokenSheet }) {
 
   const quote = useQuery({
     enabled: isMainnet && amount != null,
-    queryFn: () => getQuote({ amount: amount!, inputMint: payWith === 'USDC' ? USDC_MINT : SOL_MINT, outputMint: sheet.address, slippageBps: SLIPPAGE_BPS }),
+    queryFn: () =>
+      getQuote({
+        amount: amount!,
+        inputMint: payWith === 'USDC' ? USDC_MINT : SOL_MINT,
+        outputMint: sheet.address,
+        slippageBps: SLIPPAGE_BPS,
+      }),
     queryKey: ['jup-quote', sheet.address, payWith, usd],
     refetchInterval: 20_000,
     retry: false,
@@ -39,7 +45,12 @@ export function TailPanel({ sheet }: { sheet: TokenSheet }) {
   const tail = useMutation({
     mutationFn: async () => {
       const account = wallet.account ?? (await wallet.connect())
-      const q = await getQuote({ amount: amount!, inputMint: payWith === 'USDC' ? USDC_MINT : SOL_MINT, outputMint: sheet.address, slippageBps: SLIPPAGE_BPS })
+      const q = await getQuote({
+        amount: amount!,
+        inputMint: payWith === 'USDC' ? USDC_MINT : SOL_MINT,
+        outputMint: sheet.address,
+        slippageBps: SLIPPAGE_BPS,
+      })
       const { swapTransaction } = await buildSwap(q, account.address.toString())
       const tx = getTransactionDecoder().decode(getBase64Encoder().encode(swapTransaction))
       const slot = await client.rpc.getSlot({ commitment: 'confirmed' }).send()
@@ -56,7 +67,9 @@ export function TailPanel({ sheet }: { sheet: TokenSheet }) {
   if (!isMainnet) {
     return (
       <Card>
-        <Text className="text-sm text-neutral-400">Tailing swaps on Solana mainnet. Switch the cluster to Mainnet in Me → Settings.</Text>
+        <Text className="text-sm text-neutral-400">
+          Tailing swaps on Solana mainnet. Switch the cluster to Mainnet in Me → Settings.
+        </Text>
       </Card>
     )
   }
@@ -83,7 +96,10 @@ export function TailPanel({ sheet }: { sheet: TokenSheet }) {
         ) : quote.data ? (
           <>
             <Text className="text-sm text-neutral-300">
-              You get about <Text className="font-bold text-white">{outTokens != null ? formatAmount(outTokens) : '…'} {sheet.symbol}</Text>
+              You get about{' '}
+              <Text className="font-bold text-white">
+                {outTokens != null ? formatAmount(outTokens) : '…'} {sheet.symbol}
+              </Text>
               {' via '}
               {quote.data.routePlan.map((r) => r.swapInfo.label).join(' → ')}
             </Text>
@@ -97,27 +113,43 @@ export function TailPanel({ sheet }: { sheet: TokenSheet }) {
       {tail.data ? (
         <View className="gap-2">
           <Text className="font-semibold" style={{ color: BRAND.up }}>
-            Tailed. It will show in your crew's feed in a minute or two.
+            Tailed. It will show in your crew&apos;s feed in a minute or two.
           </Text>
-          <Button onPress={() => void Linking.openURL(`https://solscan.io/tx/${tail.data}`)} size="sm" variant="secondary">
+          <Button
+            onPress={() => void Linking.openURL(`https://solscan.io/tx/${tail.data}`)}
+            size="sm"
+            variant="secondary"
+          >
             <Button.Label>View on Solscan</Button.Label>
           </Button>
         </View>
       ) : (
         <Button isDisabled={!quote.data || tail.isPending} onPress={() => tail.mutate()} size="lg">
-          {tail.isPending ? <Spinner color="white" size="sm" /> : <Button.Label>{`Tail ${formatUsd(usd)}`}</Button.Label>}
+          {tail.isPending ? (
+            <Spinner color="white" size="sm" />
+          ) : (
+            <Button.Label>{`Tail ${formatUsd(usd)}`}</Button.Label>
+          )}
         </Button>
       )}
       {tail.error ? <Text className="text-sm text-red-400">{formatError(tail.error)}</Text> : null}
-      <Text className="text-xs text-neutral-500">You review and sign every tail in your wallet. Tailgate never trades for you.</Text>
+      <Text className="text-xs text-neutral-500">
+        You review and sign every tail in your wallet. Tailgate never trades for you.
+      </Text>
     </Card>
   )
 }
 
 /** Jupiter returns raw units; infer decimals from the quote and CoinGecko's price. */
-function guessDecimals(quote: { inAmount: string; outAmount: string; inputMint: string } | undefined, sheet: TokenSheet) {
+function guessDecimals(
+  quote: { inAmount: string; outAmount: string; inputMint: string } | undefined,
+  sheet: TokenSheet,
+) {
   if (!quote || !sheet.priceUsd) return null
-  const inUsd = quote.inputMint === USDC_MINT ? Number(quote.inAmount) / 1e6 : (Number(quote.inAmount) / 1e9) * (sheet.solPriceUsd ?? 0)
+  const inUsd =
+    quote.inputMint === USDC_MINT
+      ? Number(quote.inAmount) / 1e6
+      : (Number(quote.inAmount) / 1e9) * (sheet.solPriceUsd ?? 0)
   const tokens = inUsd / sheet.priceUsd
   if (!(tokens > 0)) return null
   return Math.round(Math.log10(Number(quote.outAmount) / tokens))

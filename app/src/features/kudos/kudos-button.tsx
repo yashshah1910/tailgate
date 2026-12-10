@@ -22,7 +22,10 @@ export function KudosButton({ item }: { item: FeedItem }) {
           onPress={() => kudos.mutate(item)}
           style={{ opacity: isOwn ? 0.5 : 1 }}
         >
-          <View className="flex-row items-center gap-2 rounded-full px-3 py-1.5" style={{ backgroundColor: kudos.isSuccess ? BRAND.accent : BRAND.accentSoft }}>
+          <View
+            className="flex-row items-center gap-2 rounded-full px-3 py-1.5"
+            style={{ backgroundColor: kudos.isSuccess ? BRAND.accent : BRAND.accentSoft }}
+          >
             {kudos.isPending ? <Spinner size="sm" /> : <Text>🔥</Text>}
             <Text className="text-sm font-semibold" style={{ color: kudos.isSuccess ? '#000' : BRAND.accent }}>
               {kudos.isSuccess ? 'Sent' : isOwn ? 'Your trade' : `Kudos · ${KUDOS_SKR} SKR`}

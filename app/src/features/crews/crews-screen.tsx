@@ -48,7 +48,10 @@ export function CrewsScreen() {
       {(crews.data ?? []).map((c) => (
         <Pressable key={c.id} onPress={() => router.push({ params: { id: c.id }, pathname: '/crews/[id]' })}>
           <Card className="flex-row items-center gap-3">
-            <View className="h-11 w-11 items-center justify-center rounded-2xl" style={{ backgroundColor: BRAND.accentSoft }}>
+            <View
+              className="h-11 w-11 items-center justify-center rounded-2xl"
+              style={{ backgroundColor: BRAND.accentSoft }}
+            >
               <Ionicons color={BRAND.accent} name={c.isDemo ? 'eye-outline' : 'people'} size={20} />
             </View>
             <View className="flex-1">
@@ -74,7 +77,13 @@ export function CrewsScreen() {
 
       <Card className="gap-3">
         <Text className="text-base font-bold text-white">Join with an invite code</Text>
-        <Field autoCapitalize="characters" maxLength={6} onChangeText={setCode} placeholder="6-letter code" value={code} />
+        <Field
+          autoCapitalize="characters"
+          maxLength={6}
+          onChangeText={setCode}
+          placeholder="6-letter code"
+          value={code}
+        />
         <Button isDisabled={code.trim().length < 6 || join.isPending} onPress={() => join.mutate()} variant="secondary">
           <Button.Label>Join crew</Button.Label>
         </Button>

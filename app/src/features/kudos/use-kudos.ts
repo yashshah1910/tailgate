@@ -11,7 +11,12 @@ import {
   signAndSendTransactionMessageWithSigners,
 } from '@solana/kit'
 import { getAddMemoInstruction } from '@solana-program/memo'
-import { findAssociatedTokenPda, getCreateAssociatedTokenIdempotentInstruction, getTransferCheckedInstruction, TOKEN_PROGRAM_ADDRESS } from '@solana-program/token'
+import {
+  findAssociatedTokenPda,
+  getCreateAssociatedTokenIdempotentInstruction,
+  getTransferCheckedInstruction,
+  TOKEN_PROGRAM_ADDRESS,
+} from '@solana-program/token'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { useMobileWallet } from '@wallet-ui/react-native-kit'
 
@@ -49,10 +54,23 @@ export function useKudos() {
       const instructions: Instruction[] = [getAddMemoInstruction({ memo: `tailgate:kudos:${item.id}` })]
       if (isMainnet) {
         const recipient = address(item.athlete.wallet)
-        const [source] = await findAssociatedTokenPda({ mint: SKR_MINT, owner: account.address, tokenProgram: TOKEN_PROGRAM_ADDRESS })
-        const [destination] = await findAssociatedTokenPda({ mint: SKR_MINT, owner: recipient, tokenProgram: TOKEN_PROGRAM_ADDRESS })
+        const [source] = await findAssociatedTokenPda({
+          mint: SKR_MINT,
+          owner: account.address,
+          tokenProgram: TOKEN_PROGRAM_ADDRESS,
+        })
+        const [destination] = await findAssociatedTokenPda({
+          mint: SKR_MINT,
+          owner: recipient,
+          tokenProgram: TOKEN_PROGRAM_ADDRESS,
+        })
         instructions.push(
-          getCreateAssociatedTokenIdempotentInstruction({ ata: destination, mint: SKR_MINT, owner: recipient, payer: signer }),
+          getCreateAssociatedTokenIdempotentInstruction({
+            ata: destination,
+            mint: SKR_MINT,
+            owner: recipient,
+            payer: signer,
+          }),
           getTransferCheckedInstruction({
             amount: BigInt(KUDOS_SKR * 10 ** SKR_DECIMALS),
             authority: signer,

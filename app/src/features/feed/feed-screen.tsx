@@ -20,7 +20,8 @@ export function FeedScreen() {
 
   const feed = useInfiniteQuery({
     enabled: !!active,
-    getNextPageParam: (last: { items: FeedItem[] }) => (last.items.length < 40 ? undefined : last.items[last.items.length - 1]?.at),
+    getNextPageParam: (last: { items: FeedItem[] }) =>
+      last.items.length < 40 ? undefined : last.items[last.items.length - 1]?.at,
     initialPageParam: undefined as number | undefined,
     queryFn: ({ pageParam }) =>
       apiFetch<{ items: FeedItem[] }>(`/crews/${active!.id}/feed${pageParam ? `?before=${pageParam}` : ''}`, { token }),
@@ -32,7 +33,11 @@ export function FeedScreen() {
   if (crews.error) return <ErrorState error={crews.error} onRetry={() => crews.refetch()} />
   if (!active) {
     return (
-      <EmptyState body="Start a crew with friends, or join one with an invite code." icon="people-outline" title="No crew yet">
+      <EmptyState
+        body="Start a crew with friends, or join one with an invite code."
+        icon="people-outline"
+        title="No crew yet"
+      >
         <Button onPress={() => router.navigate('/crews')}>
           <Button.Label>Find a crew</Button.Label>
         </Button>
@@ -50,7 +55,11 @@ export function FeedScreen() {
         ) : feed.error ? (
           <ErrorState error={feed.error} onRetry={() => feed.refetch()} />
         ) : (
-          <EmptyState body="Trades appear here on their own when anyone in the crew swaps on Solana." icon="pulse-outline" title="Quiet week" />
+          <EmptyState
+            body="Trades appear here on their own when anyone in the crew swaps on Solana."
+            icon="pulse-outline"
+            title="Quiet week"
+          />
         )
       }
       ListFooterComponent={items.length ? <DataByCoinGecko /> : undefined}
@@ -59,7 +68,8 @@ export function FeedScreen() {
           <CrewPicker activeId={active.id} crews={crews.data ?? []} onChange={setActive} />
           {active.isDemo ? (
             <Text className="px-4 pb-3 text-xs text-neutral-500">
-              Demo crew: public Solana wallets, shown so you can try Tailgate before your friends join. Their trades are real.
+              Demo crew: public Solana wallets, shown so you can try Tailgate before your friends join. Their trades are
+              real.
             </Text>
           ) : null}
         </View>
@@ -70,13 +80,17 @@ export function FeedScreen() {
       onEndReached={() => {
         if (feed.hasNextPage && !feed.isFetchingNextPage) void feed.fetchNextPage()
       }}
-      refreshControl={<RefreshControl onRefresh={() => void feed.refetch()} refreshing={feed.isRefetching} tintColor={BRAND.accent} />}
+      refreshControl={
+        <RefreshControl onRefresh={() => void feed.refetch()} refreshing={feed.isRefetching} tintColor={BRAND.accent} />
+      }
       renderItem={({ item }) => (
         <View className="px-4">
           <FeedCard
             footer={<KudosButton item={item} />}
             item={item}
-            onPress={() => router.push({ params: { crew: active.id, mint: item.token.address }, pathname: '/token/[mint]' })}
+            onPress={() =>
+              router.push({ params: { crew: active.id, mint: item.token.address }, pathname: '/token/[mint]' })
+            }
           />
         </View>
       )}

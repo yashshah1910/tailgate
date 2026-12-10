@@ -108,7 +108,14 @@ export interface AthleteCard {
   realizedPnlUsd: number | null
   unrealizedPnlUsd: number | null
   tokensTraded: number
-  topTokens: { address: string; symbol: string; name: string; realizedPnlUsd: number | null; unrealizedPnlUsd: number | null; boughtUsd: number | null }[]
+  topTokens: {
+    address: string
+    symbol: string
+    name: string
+    realizedPnlUsd: number | null
+    unrealizedPnlUsd: number | null
+    boughtUsd: number | null
+  }[]
   holdingsUsd: number | null
   holdings: { address: string; symbol: string; name: string; valueUsd: number | null; change24hPct: number | null }[]
 }

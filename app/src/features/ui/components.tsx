@@ -9,16 +9,31 @@ import { formatPct, shortAddress } from '@/features/ui/format'
 
 export function Card({ children, className = '' }: { children: ReactNode; className?: string }) {
   return (
-    <View className={`rounded-3xl p-4 ${className}`} style={{ backgroundColor: BRAND.card, borderColor: BRAND.border, borderWidth: 1 }}>
+    <View
+      className={`rounded-3xl p-4 ${className}`}
+      style={{ backgroundColor: BRAND.card, borderColor: BRAND.border, borderWidth: 1 }}
+    >
       {children}
     </View>
   )
 }
 
-export function TokenAvatar({ imageUrl, symbol, size = 40 }: { imageUrl: string | null; symbol: string | null; size?: number }) {
-  if (imageUrl) return <Image source={{ uri: imageUrl }} style={{ borderRadius: size / 2, height: size, width: size }} />
+export function TokenAvatar({
+  imageUrl,
+  symbol,
+  size = 40,
+}: {
+  imageUrl: string | null
+  symbol: string | null
+  size?: number
+}) {
+  if (imageUrl)
+    return <Image source={{ uri: imageUrl }} style={{ borderRadius: size / 2, height: size, width: size }} />
   return (
-    <View className="items-center justify-center" style={{ backgroundColor: BRAND.border, borderRadius: size / 2, height: size, width: size }}>
+    <View
+      className="items-center justify-center"
+      style={{ backgroundColor: BRAND.border, borderRadius: size / 2, height: size, width: size }}
+    >
       <Text className="font-bold text-white" style={{ fontSize: size * 0.32 }}>
         {(symbol ?? '?').slice(0, 3)}
       </Text>
@@ -27,7 +42,17 @@ export function TokenAvatar({ imageUrl, symbol, size = 40 }: { imageUrl: string 
 }
 
 /** A name with the Seeker check when the athlete is verified by Genesis Token. */
-export function AthleteName({ name, wallet, verified, className = '' }: { name: string | null; wallet: string; verified: boolean; className?: string }) {
+export function AthleteName({
+  name,
+  wallet,
+  verified,
+  className = '',
+}: {
+  name: string | null
+  wallet: string
+  verified: boolean
+  className?: string
+}) {
   return (
     <View className="flex-row items-center gap-1">
       <Text className={`font-semibold text-white ${className}`} numberOfLines={1}>
@@ -52,7 +77,12 @@ export function Pill({ label, active, onPress }: { label: string; active?: boole
     <Text
       className="overflow-hidden rounded-full px-4 py-2 text-sm font-semibold"
       onPress={onPress}
-      style={{ backgroundColor: active ? BRAND.accent : BRAND.card, color: active ? '#000' : '#fff', borderColor: BRAND.border, borderWidth: 1 }}
+      style={{
+        backgroundColor: active ? BRAND.accent : BRAND.card,
+        color: active ? '#000' : '#fff',
+        borderColor: BRAND.border,
+        borderWidth: 1,
+      }}
     >
       {label}
     </Text>
@@ -72,7 +102,9 @@ export function ErrorState({ error, onRetry }: { error: unknown; onRetry?: () =>
   return (
     <View className="items-center gap-3 py-16">
       <Ionicons color={BRAND.down} name="cloud-offline-outline" size={32} />
-      <Text className="text-center text-neutral-300">{error instanceof Error ? error.message : 'Something went wrong.'}</Text>
+      <Text className="text-center text-neutral-300">
+        {error instanceof Error ? error.message : 'Something went wrong.'}
+      </Text>
       {onRetry ? (
         <Button onPress={onRetry} size="sm" variant="secondary">
           <Button.Label>Try again</Button.Label>
@@ -82,7 +114,17 @@ export function ErrorState({ error, onRetry }: { error: unknown; onRetry?: () =>
   )
 }
 
-export function EmptyState({ icon, title, body, children }: { icon: keyof typeof Ionicons.glyphMap; title: string; body: string; children?: ReactNode }) {
+export function EmptyState({
+  icon,
+  title,
+  body,
+  children,
+}: {
+  icon: keyof typeof Ionicons.glyphMap
+  title: string
+  body: string
+  children?: ReactNode
+}) {
   return (
     <View className="items-center gap-3 px-6 py-16">
       <Ionicons color={BRAND.accent} name={icon} size={36} />

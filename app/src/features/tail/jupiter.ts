@@ -16,7 +16,17 @@ export interface JupiterQuote {
   routePlan: { swapInfo: { label: string } }[]
 }
 
-export async function getQuote({ inputMint, outputMint, amount, slippageBps }: { inputMint: string; outputMint: string; amount: bigint; slippageBps: number }) {
+export async function getQuote({
+  inputMint,
+  outputMint,
+  amount,
+  slippageBps,
+}: {
+  inputMint: string
+  outputMint: string
+  amount: bigint
+  slippageBps: number
+}) {
   const url = `${JUPITER}/quote?inputMint=${inputMint}&outputMint=${outputMint}&amount=${amount}&slippageBps=${slippageBps}`
   const res = await fetch(url)
   const json = await res.json()

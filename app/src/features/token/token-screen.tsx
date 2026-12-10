@@ -15,7 +15,15 @@ import { formatPct, formatPrice, formatUsd, shortAddress, timeAgo } from '@/feat
 
 const SAMPLE_TAIL_USD = 25
 
-export function TokenScreen({ mint, crewId, tailButton }: { mint: string; crewId?: string; tailButton?: (sheet: TokenSheet) => ReactNode }) {
+export function TokenScreen({
+  mint,
+  crewId,
+  tailButton,
+}: {
+  mint: string
+  crewId?: string
+  tailButton?: (sheet: TokenSheet) => ReactNode
+}) {
   const { token } = useRequiredSession()
   const q = useQuery({
     queryFn: () => apiFetch<TokenSheet>(`/token/${mint}${crewId ? `?crew=${crewId}` : ''}`, { token }),
@@ -70,13 +78,30 @@ export function TokenScreen({ mint, crewId, tailButton }: { mint: string; crewId
           ) : null}
           <Row
             icon="water-outline"
-            label={s.pool ? `Deepest pool ${s.pool.name}: ${formatUsd(s.pool.reserveUsd)} liquidity` : 'No active pool found'}
+            label={
+              s.pool ? `Deepest pool ${s.pool.name}: ${formatUsd(s.pool.reserveUsd)} liquidity` : 'No active pool found'
+            }
             value={impact != null ? `~${impact.toFixed(2)}% for ${formatUsd(SAMPLE_TAIL_USD)}` : '—'}
             warn={impact == null || impact > 2}
           />
-          <Row icon="ribbon-outline" label="GeckoTerminal trust score" value={s.safety.gtScore != null ? `${Math.round(s.safety.gtScore)}/100` : '—'} warn={(s.safety.gtScore ?? 0) < 50} />
-          <Row icon="key-outline" label="Mint authority" value={s.safety.mintAuthorityRevoked ? 'Revoked' : 'Active'} warn={!s.safety.mintAuthorityRevoked} />
-          <Row icon="snow-outline" label="Freeze authority" value={s.safety.freezeAuthorityRevoked ? 'Revoked' : 'Active'} warn={!s.safety.freezeAuthorityRevoked} />
+          <Row
+            icon="ribbon-outline"
+            label="GeckoTerminal trust score"
+            value={s.safety.gtScore != null ? `${Math.round(s.safety.gtScore)}/100` : '—'}
+            warn={(s.safety.gtScore ?? 0) < 50}
+          />
+          <Row
+            icon="key-outline"
+            label="Mint authority"
+            value={s.safety.mintAuthorityRevoked ? 'Revoked' : 'Active'}
+            warn={!s.safety.mintAuthorityRevoked}
+          />
+          <Row
+            icon="snow-outline"
+            label="Freeze authority"
+            value={s.safety.freezeAuthorityRevoked ? 'Revoked' : 'Active'}
+            warn={!s.safety.freezeAuthorityRevoked}
+          />
           <Row
             icon="pie-chart-outline"
             label="Top 10 holders own"
@@ -95,13 +120,32 @@ export function TokenScreen({ mint, crewId, tailButton }: { mint: string; crewId
 function Legend({ color, label, filled }: { color: string; label: string; filled?: boolean }) {
   return (
     <View className="flex-row items-center gap-2">
-      <View style={{ backgroundColor: filled ? color : 'transparent', borderColor: color, borderRadius: 6, borderWidth: 2, height: 12, width: 12 }} />
+      <View
+        style={{
+          backgroundColor: filled ? color : 'transparent',
+          borderColor: color,
+          borderRadius: 6,
+          borderWidth: 2,
+          height: 12,
+          width: 12,
+        }}
+      />
       <Text className="text-xs text-neutral-400">{label}</Text>
     </View>
   )
 }
 
-function Row({ icon, label, value, warn }: { icon: keyof typeof Ionicons.glyphMap; label: string; value: string; warn?: boolean }) {
+function Row({
+  icon,
+  label,
+  value,
+  warn,
+}: {
+  icon: keyof typeof Ionicons.glyphMap
+  label: string
+  value: string
+  warn?: boolean
+}) {
   return (
     <View className="flex-row items-center gap-3">
       <Ionicons color={BRAND.muted} name={icon} size={18} />

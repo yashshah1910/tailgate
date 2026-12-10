@@ -17,7 +17,11 @@ export function useCrews() {
 
 export function useCrew(id: string | undefined) {
   const { token } = useRequiredSession()
-  return useQuery({ enabled: !!id, queryFn: () => apiFetch<CrewDetail>(`/crews/${id}`, { token }), queryKey: ['crew', id, token] })
+  return useQuery({
+    enabled: !!id,
+    queryFn: () => apiFetch<CrewDetail>(`/crews/${id}`, { token }),
+    queryKey: ['crew', id, token],
+  })
 }
 
 /** The crew shown on Feed and League; defaults to your newest crew, then the demo crew. */

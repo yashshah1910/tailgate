@@ -7,13 +7,24 @@ import { apiFetch } from '@/features/api/api-client'
 import type { AthleteCard } from '@/features/api/api-types'
 import { useRequiredSession } from '@/features/session/session-provider'
 import { BRAND } from '@/features/ui/brand'
-import { AthleteName, Card, ChangeText, DataByCoinGecko, ErrorState, Loading, TokenAvatar } from '@/features/ui/components'
+import {
+  AthleteName,
+  Card,
+  ChangeText,
+  DataByCoinGecko,
+  ErrorState,
+  Loading,
+  TokenAvatar,
+} from '@/features/ui/components'
 import { formatUsd, shortAddress } from '@/features/ui/format'
 
 /** Lifetime PnL and holdings from CoinGecko's wallet endpoints. */
 export function AthleteCardView({ wallet, header }: { wallet: string; header?: ReactNode }) {
   const { token, athlete } = useRequiredSession()
-  const q = useQuery({ queryFn: () => apiFetch<AthleteCard>(`/athletes/${wallet}`, { token }), queryKey: ['athlete', wallet, token] })
+  const q = useQuery({
+    queryFn: () => apiFetch<AthleteCard>(`/athletes/${wallet}`, { token }),
+    queryKey: ['athlete', wallet, token],
+  })
   const isYou = wallet === athlete.wallet
 
   if (q.isLoading) return <Loading label="Reading lifetime PnL from CoinGecko…" />
@@ -28,13 +39,22 @@ export function AthleteCardView({ wallet, header }: { wallet: string; header?: R
         {header}
         <Card className="gap-4">
           <View className="flex-row items-center justify-between">
-            <AthleteName className="text-xl" name={isYou ? (a.name ?? 'You') : a.name} verified={a.verified} wallet={a.wallet} />
+            <AthleteName
+              className="text-xl"
+              name={isYou ? (a.name ?? 'You') : a.name}
+              verified={a.verified}
+              wallet={a.wallet}
+            />
             <Text className="text-xs font-semibold" style={{ color: a.verified ? BRAND.accent : BRAND.muted }}>
               {a.verified ? 'GENESIS VERIFIED' : 'GUEST'}
             </Text>
           </View>
           <View className="flex-row">
-            <Stat label="Lifetime PnL" value={formatUsd(total, { signed: true })} color={total == null ? '#fff' : total >= 0 ? BRAND.up : BRAND.down} />
+            <Stat
+              label="Lifetime PnL"
+              value={formatUsd(total, { signed: true })}
+              color={total == null ? '#fff' : total >= 0 ? BRAND.up : BRAND.down}
+            />
             <Stat label="Realized" value={formatUsd(a.realizedPnlUsd, { signed: true })} />
             <Stat label="Holdings" value={formatUsd(a.holdingsUsd)} />
           </View>
@@ -47,7 +67,9 @@ export function AthleteCardView({ wallet, header }: { wallet: string; header?: R
             <TokenAvatar imageUrl={null} size={36} symbol={t.symbol} />
             <View className="flex-1">
               <Text className="font-semibold text-white">{t.symbol}</Text>
-              <Text className="text-xs text-neutral-500">{t.boughtUsd != null ? `${formatUsd(t.boughtUsd)} bought` : t.name}</Text>
+              <Text className="text-xs text-neutral-500">
+                {t.boughtUsd != null ? `${formatUsd(t.boughtUsd)} bought` : t.name}
+              </Text>
             </View>
             <Text className="font-semibold" style={{ color: (t.realizedPnlUsd ?? 0) >= 0 ? BRAND.up : BRAND.down }}>
               {formatUsd(t.realizedPnlUsd, { signed: true })}

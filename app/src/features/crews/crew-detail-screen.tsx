@@ -52,16 +52,24 @@ export function CrewDetailScreen({ id }: { id: string }) {
         ) : null}
         {c.isDemo ? (
           <Text className="text-sm text-neutral-400">
-            A read-only crew of public Solana wallets so you can see Tailgate working before your friends join. Their trades are real and live.
+            A read-only crew of public Solana wallets so you can see Tailgate working before your friends join. Their
+            trades are real and live.
           </Text>
         ) : null}
 
         <Text className="pt-2 text-base font-bold text-white">Athletes</Text>
         {c.members.map((m) => (
-          <Pressable key={m.wallet} onPress={() => router.push({ params: { wallet: m.wallet }, pathname: '/me/athlete/[wallet]' })}>
+          <Pressable
+            key={m.wallet}
+            onPress={() => router.push({ params: { wallet: m.wallet }, pathname: '/me/athlete/[wallet]' })}
+          >
             <Card className="flex-row items-center justify-between">
               <View className="gap-1">
-                <AthleteName name={m.wallet === athlete.wallet ? 'You' : m.name} verified={m.verified} wallet={m.wallet} />
+                <AthleteName
+                  name={m.wallet === athlete.wallet ? 'You' : m.name}
+                  verified={m.verified}
+                  wallet={m.wallet}
+                />
                 <Text className="text-xs text-neutral-500">
                   {shortAddress(m.wallet)}
                   {m.verified ? ' · Seeker verified' : m.isDemoWallet ? ' · demo wallet' : ' · guest'}
