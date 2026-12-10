@@ -6,6 +6,7 @@ import type { Env } from './env'
 import { athletes } from './routes/athletes'
 import { auth } from './routes/auth'
 import { crews } from './routes/crews'
+import { invite } from './routes/invite'
 import { kudos } from './routes/kudos'
 import { league } from './routes/league'
 import { push } from './routes/push'
@@ -20,6 +21,7 @@ app.get('/health', (c) => c.json({ ok: true }))
 app.route('/auth', auth)
 app.route('/athletes', athletes)
 app.route('/crews', crews)
+app.route('/i', invite)
 app.route('/kudos', kudos)
 app.route('/league', league)
 app.route('/push', push)

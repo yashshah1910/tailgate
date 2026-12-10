@@ -277,3 +277,28 @@ describe('token sheet', () => {
     expect(fetchSpy).not.toHaveBeenCalled()
   })
 })
+
+describe('invites', () => {
+  it('previews a crew by code and says whether you are in it', async () => {
+    const alice = await athlete('alice')
+    const bob = await athlete('bob')
+    await crew('friends', ['alice'], 'FRND42')
+    const forBob = await call('/crews/preview?code=frnd42', bob)
+    expect(forBob.body).toMatchObject({ id: 'friends', name: 'friends', members: 1, joined: false, full: false })
+    expect((await call('/crews/preview?code=FRND42', alice)).body.joined).toBe(true)
+    expect((await call('/crews/preview?code=NOPE00', bob)).status).toBe(404)
+  })
+
+  it('serves an https landing page that escapes the crew name and opens the app', async () => {
+    await crew('x', ['alice'], 'ABC123')
+    await env.DB.prepare("UPDATE crews SET name = '<b>Degens</b>' WHERE id = 'x'").run()
+    const res = await worker.fetch(new Request('https://api.test/i/abc123'), env, ctx)
+    const html = await res.text()
+    expect(res.status).toBe(200)
+    expect(html).toContain('&#60;b&#62;Degens')
+    expect(html).not.toContain('<b>Degens')
+    expect(html).toContain('intent://crews?code=ABC123')
+    const missing = await worker.fetch(new Request('https://api.test/i/ZZZZZZ'), env, ctx)
+    expect(missing.status).toBe(404)
+  })
+})

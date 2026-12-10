@@ -97,6 +97,20 @@ crews.post('/', async (c) => {
   return c.json({ id, name: clean, inviteCode: code }, 201)
 })
 
+/** What an invite code leads to, so the app can show the crew before you join it. */
+crews.get('/preview', async (c) => {
+  const code = (c.req.query('code') ?? '').trim().toUpperCase()
+  const crew = await c.env.DB.prepare(
+    `SELECT c.id, c.name, (SELECT COUNT(*) FROM crew_members WHERE crew_id = c.id) AS members,
+       EXISTS (SELECT 1 FROM crew_members WHERE crew_id = c.id AND wallet = ?) AS joined
+     FROM crews c WHERE c.invite_code = ? AND c.is_demo = 0`,
+  )
+    .bind(c.var.wallet, code)
+    .first<{ id: string; name: string; members: number; joined: number }>()
+  if (!crew) throw new HTTPException(404, { message: 'No crew with that invite code.' })
+  return c.json({ id: crew.id, name: crew.name, members: crew.members, joined: crew.joined === 1, full: crew.members >= MAX_CREW_MEMBERS })
+})
+
 crews.post('/join', async (c) => {
   const { code } = await c.req.json<{ code?: string }>()
   const crew = await c.env.DB.prepare('SELECT id, name FROM crews WHERE invite_code = ? AND is_demo = 0')
