@@ -32,8 +32,15 @@ kudos.post('/', async (c) => {
   const check = checkKudosTx(tx, c.var.wallet, trade.wallet, body.tradeId)
   if (!check.ok) throw new HTTPException(400, { message: check.reason })
 
-  // Practice kudos (devnet, or no SKR reached the trader) are recorded but never counted.
-  const counted = body.cluster !== 'devnet' && check.skr
+  // Only crewmates' kudos count (the public demo crew doesn't make you a crewmate), so throwaway
+  // wallets can't pump a stranger's count. Practice kudos (devnet, no SKR) are kept but not counted.
+  const crewmates = await c.env.DB.prepare(
+    `SELECT 1 FROM crew_members a JOIN crew_members b ON b.crew_id = a.crew_id JOIN crews k ON k.id = a.crew_id
+     WHERE a.wallet = ? AND b.wallet = ? AND k.is_demo = 0 LIMIT 1`,
+  )
+    .bind(c.var.wallet, trade.wallet)
+    .first()
+  const counted = body.cluster !== 'devnet' && check.skr && crewmates != null
   if (counted) {
     const already = await c.env.DB.prepare('SELECT 1 FROM kudos WHERE from_wallet = ? AND trade_id = ? AND counted = 1')
       .bind(c.var.wallet, body.tradeId)

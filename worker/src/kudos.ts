@@ -1,4 +1,6 @@
 export const SKR_MINT = 'SKRbvo6Gf7GondiT3BbTfuRDPqLWei4j2Qy2NPGZhW3'
+/** 1 SKR (6 decimals): the price of a kudos. Dust transfers don't count. */
+export const KUDOS_MIN_BASE_UNITS = 1_000_000n
 
 export function kudosMemo(tradeId: string) {
   return `tailgate:kudos:${tradeId}`
@@ -43,8 +45,23 @@ export function checkKudosTx(tx: ParsedTx | null, from: string, to: string, trad
   }
   const skr = ixs.some((ix) => {
     if (ix.program !== 'spl-token' || typeof ix.parsed !== 'object' || ix.parsed == null) return false
-    const p = ix.parsed as { type?: string; info?: { mint?: string; authority?: string; destination?: string } }
-    return p.type === 'transferChecked' && p.info?.mint === SKR_MINT && p.info.authority === from && ownerOf(p.info.destination) === to
+    const p = ix.parsed as {
+      type?: string
+      info?: { mint?: string; authority?: string; destination?: string; tokenAmount?: { amount?: string } }
+    }
+    let amount = 0n
+    try {
+      amount = BigInt(p.info?.tokenAmount?.amount ?? '0')
+    } catch {
+      return false
+    }
+    return (
+      p.type === 'transferChecked' &&
+      p.info?.mint === SKR_MINT &&
+      p.info.authority === from &&
+      amount >= KUDOS_MIN_BASE_UNITS &&
+      ownerOf(p.info.destination) === to
+    )
   })
   return { ok: true as const, skr }
 }

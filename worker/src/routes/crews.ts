@@ -1,6 +1,7 @@
 import { Hono } from 'hono'
 import { HTTPException } from 'hono/http-exception'
 import { CoinGecko } from '../coingecko'
+import { notifyCrewmates } from '../push'
 import { publicScore, rankScores, scoreWeek, weekRange } from '../scoring'
 import { requireSession, type AppEnv } from '../session'
 import { rowToTrade, syncWallet, type TradeRow } from '../sync'
@@ -63,7 +64,8 @@ const SYNC_BUDGET_MS = 1500
  * Failures leave the cached feed in place.
  */
 async function syncMembers(c: { env: AppEnv['Bindings']; executionCtx: { waitUntil(p: Promise<unknown>): void } }, wallets: string[]) {
-  const work = Promise.allSettled(wallets.map((w) => syncWallet(c.env, w)))
+  // Trades first seen here are announced too; otherwise the cron would treat them as old news.
+  const work = Promise.allSettled(wallets.map(async (w) => notifyCrewmates(c.env, w, await syncWallet(c.env, w))))
   c.executionCtx.waitUntil(work)
   await Promise.race([work, new Promise((resolve) => setTimeout(resolve, SYNC_BUDGET_MS))])
 }
@@ -143,7 +145,7 @@ crews.get('/:id/feed', async (c) => {
     await c.env.DB.prepare(
       `SELECT t.*, k.symbol, k.name AS token_name, k.image_url,
          (SELECT COUNT(*) FROM kudos WHERE trade_id = t.id AND counted = 1) AS kudos,
-         EXISTS (SELECT 1 FROM kudos WHERE trade_id = t.id AND from_wallet = ?) AS you_gave
+         EXISTS (SELECT 1 FROM kudos WHERE trade_id = t.id AND from_wallet = ? AND counted = 1) AS you_gave
        FROM trades t LEFT JOIN tokens k ON k.address = t.token_address
        WHERE t.wallet IN (${wallets.map(() => '?').join(',')})
          AND (t.block_ts < ? OR (t.block_ts = ? AND ? != '' AND t.id < ?))

@@ -2,14 +2,17 @@ import { describe, expect, it } from 'vitest'
 import { checkKudosTx, kudosMemo, SKR_MINT, type ParsedTx } from '../src/kudos'
 
 /** alice tips; bobAta is the SKR account receiving it, owned by `owner` (bob unless overridden). */
-function tx(over: { err?: unknown; signer?: string; memo?: string; skr?: boolean; owner?: string } = {}): ParsedTx {
+function tx(over: { err?: unknown; signer?: string; memo?: string; skr?: boolean; owner?: string; amount?: string } = {}): ParsedTx {
   const instructions: ParsedTx['transaction']['message']['instructions'] = [
     { program: 'spl-memo', parsed: over.memo ?? kudosMemo('trade1') },
   ]
   if (over.skr)
     instructions.push({
       program: 'spl-token',
-      parsed: { type: 'transferChecked', info: { mint: SKR_MINT, authority: 'alice', destination: 'bobAta' } },
+      parsed: {
+        type: 'transferChecked',
+        info: { mint: SKR_MINT, authority: 'alice', destination: 'bobAta', tokenAmount: { amount: over.amount ?? '1000000' } },
+      },
     })
   return {
     meta: { err: over.err ?? null, postTokenBalances: [{ accountIndex: 2, mint: SKR_MINT, owner: over.owner ?? 'bob' }] },
@@ -35,6 +38,9 @@ describe('checkKudosTx', () => {
   })
   it('does not count SKR sent to someone else', () => {
     expect(checkKudosTx(tx({ skr: true, owner: 'mallory' }), 'alice', 'bob', 'trade1')).toEqual({ ok: true, skr: false })
+  })
+  it('does not count dust as a kudos', () => {
+    expect(checkKudosTx(tx({ skr: true, amount: '1' }), 'alice', 'bob', 'trade1')).toEqual({ ok: true, skr: false })
   })
   it('rejects failed, foreign or unrelated transactions', () => {
     expect(checkKudosTx(null, 'alice', 'bob', 'trade1').ok).toBe(false)

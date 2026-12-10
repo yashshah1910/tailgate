@@ -31,7 +31,7 @@ async function sendPushes(messages: { to: string; title: string; body: string; d
 }
 
 /** Notifies crewmates about trades made in the last 30 minutes. */
-async function notifyCrewmates(env: Env, wallet: string, trades: Trade[]) {
+export async function notifyCrewmates(env: Env, wallet: string, trades: Trade[]) {
   const recent = trades.filter((t) => !t.isAnomalous && Date.now() - t.blockTs < NOTIFY_WINDOW_MS)
   if (!recent.length) return
   const who = await env.DB.prepare(
