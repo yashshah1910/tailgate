@@ -12,6 +12,7 @@ import { AthleteCardView } from '@/features/athlete/athlete-card-screen'
 import { forgetPushToken, registeredPushToken } from '@/features/push/push'
 import { usePushStatus } from '@/features/push/use-push'
 import { useRequiredSession } from '@/features/session/session-provider'
+import { TailReport } from '@/features/tail/tail-report'
 import { BRAND } from '@/features/ui/brand'
 import { SectionTitle } from '@/features/ui/components'
 
@@ -28,6 +29,7 @@ export function MeScreen() {
     <AthleteCardView
       footer={
         <View className="gap-3 pt-2">
+          <TailReport />
           <SectionTitle>Settings</SectionTitle>
           <View style={{ backgroundColor: BRAND.stock, borderRadius: 14, overflow: 'hidden' }}>
             <SettingRow

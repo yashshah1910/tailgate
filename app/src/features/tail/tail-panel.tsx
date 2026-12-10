@@ -219,7 +219,12 @@ export function TailPanel({
     if (followed && signature)
       // Best effort: the swap stands whether or not the crew count updates.
       reportTail(token, followed, signature)
-        .then(() => queryClient.invalidateQueries({ queryKey: ['feed'] }))
+        .then(() =>
+          Promise.all([
+            queryClient.invalidateQueries({ queryKey: ['feed'] }),
+            queryClient.invalidateQueries({ queryKey: ['my-tails'] }),
+          ]),
+        )
         .catch(() => undefined)
   }
   useEffect(() => {

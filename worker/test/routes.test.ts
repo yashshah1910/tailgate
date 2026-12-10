@@ -727,15 +727,74 @@ describe('pushes about a scout', () => {
     expect(push.title).not.toContain('Whale')
   })
 
-  it("drops a crew's scouts when its last member leaves", async () => {
+  it("scores each of your tails from the price you got, next to the trader's own move", async () => {
     const alice = await athlete('alice')
-    await crew('mine', ['alice'])
+    await athlete('bob')
+    await crew('friends', ['alice', 'bob'])
+    await boughtThisWeek('bob', 'b1', [TOKEN])
+    await env.DB.prepare("INSERT INTO tails (tx_signature, wallet, trade_id, created_at) VALUES ('mysig', 'alice', 'b1', ?)")
+      .bind(Date.now())
+      .run()
+    // Not synced yet: the trader's $1 stands in for alice's price.
+    let mine = (await call('/tails/mine', alice)).body
+    expect(mine.items[0]).toMatchObject({ estimated: true, leader: { wallet: 'bob' }, side: 'buy', tradeId: 'b1' })
+    expect(mine.items[0].resultPct).toBeCloseTo(100)
+    // Her own swap, synced at $1.25: she paid more than bob did.
+    await env.DB.prepare(
+      `INSERT INTO trades (id, wallet, block_ts, tx_hash, side, token_address, quote_address, token_amount, price_usd, volume_usd)
+       VALUES ('a1', 'alice', ?, 'mysig', 'buy', ?, 'q', 10, 1.25, 12.5)`,
+    )
+      .bind(Date.now(), TOKEN)
+      .run()
+    mine = (await call('/tails/mine', alice)).body
+    expect(mine.items[0].estimated).toBe(false)
+    expect(mine.items[0].resultPct).toBeCloseTo(60)
+    expect(mine.items[0].theirResultPct).toBeCloseTo(100)
+    expect(mine.summary).toMatchObject({ paid: 1, scored: 1, tails: 1 })
+    expect((await call('/tails/mine', await athlete('carol'))).body.items).toEqual([])
+  })
+
+  it('reads wallets someone gets pushes about every run, and everyone else at most every half hour', async () => {
+    const { runScheduledSync } = await import('../src/push')
+    await athlete('alice')
+    await crew('friends', ['alice', 'Bobfriend111111111111111111111111111111111'])
+    await env.DB.prepare("INSERT INTO push_tokens (token, wallet, updated_at) VALUES ('ExpoA', 'alice', 0)").run()
+    const idleRecent = 'Seekerrecent1111111111111111111111111111111'
+    const idleOld = 'Seeker0ld111111111111111111111111111111111'
+    for (const w of [idleRecent, idleOld]) {
+      await athlete(w)
+      await env.DB.prepare('UPDATE athletes SET sgt_mint = ? WHERE wallet = ?').bind(`sgt-${w}`, w).run()
+    }
+    const now = Date.now()
+    await env.DB.prepare('INSERT INTO wallet_sync (wallet, synced_at) VALUES (?, ?), (?, ?), (?, ?)')
+      .bind(idleRecent, now - 10 * 60_000, idleOld, now - 40 * 60_000, 'Bobfriend111111111111111111111111111111111', now - 10 * 60_000)
+      .run()
+    const fetchSpy = vi.mocked(fetch)
+    fetchSpy.mockClear()
+    await runScheduledSync(env)
+    const asked = (w: string) => fetchSpy.mock.calls.some(([u]) => String(u).includes(w))
+    expect(asked('Bobfriend111111111111111111111111111111111')).toBe(true)
+    expect(asked(idleOld)).toBe(true)
+    expect(asked(idleRecent)).toBe(false)
+  })
+
+  it('hands the crew to the next member when its starter leaves, and closes it when the last one does', async () => {
+    const alice = await athlete('alice')
+    const bob = await athlete('bob')
+    await crew('mine', ['alice', 'bob'])
     await env.DB.prepare(
       "INSERT INTO crew_members (crew_id, wallet, label, joined_at, scouted_by) VALUES ('mine', 'w1', 'Whale', 0, 'alice')",
     ).run()
     await call('/crews/mine/leave', alice, { method: 'POST' })
+    const after = await env.DB.prepare("SELECT created_by FROM crews WHERE id = 'mine'").first<any>()
+    expect(after.created_by).toBe('bob')
+    expect((await call('/crews/mine/code', bob, { method: 'POST' })).status).toBe(200)
+    const code = (await env.DB.prepare("SELECT invite_code FROM crews WHERE id = 'mine'").first<any>()).invite_code
+    await call('/crews/mine/leave', bob, { method: 'POST' })
     const left = await env.DB.prepare("SELECT COUNT(*) AS n FROM crew_members WHERE crew_id = 'mine'").first<{ n: number }>()
     expect(left!.n).toBe(0)
+    const closed = await env.DB.prepare("SELECT invite_code FROM crews WHERE id = 'mine'").first<any>()
+    expect(closed.invite_code).not.toBe(code)
   })
 
   it('claim the slot before sending, so racing syncs make one push, and open the big buy it names', async () => {

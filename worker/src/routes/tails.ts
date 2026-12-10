@@ -2,6 +2,7 @@ import { createSolanaRpc, signature as toSignature } from '@solana/kit'
 import { Hono } from 'hono'
 import { HTTPException } from 'hono/http-exception'
 import { requireSession, type AppEnv } from '../session'
+import { CoinGecko } from '../coingecko'
 import { checkTailTx, type TailTx } from '../tails'
 
 export const tails = new Hono<AppEnv>()
@@ -61,4 +62,78 @@ tails.post('/', async (c) => {
   }
   const count = await c.env.DB.prepare('SELECT COUNT(*) AS n FROM tails WHERE trade_id = ?').bind(body.tradeId).first<{ n: number }>()
   return c.json({ ok: true, tails: count?.n ?? 0 })
+})
+
+/** At most this many recent tails are scored: enough to judge copying, small enough for one price call. */
+const MY_TAILS = 50
+
+/**
+ * Did tailing pay? Every tail you made, newest first, scored at CoinGecko's current price from the
+ * price you got (your own swap, once synced; until then the trader's price). A buy pays when the
+ * price rose since; a sell pays when it fell. The trader's own move is alongside, to compare.
+ */
+tails.get('/mine', async (c) => {
+  const me = c.var.wallet
+  const rows = (
+    await c.env.DB.prepare(
+      `SELECT tl.trade_id, tl.created_at, t.wallet AS leader, t.side, t.price_usd AS their_price, t.token_address,
+         k.symbol, k.name AS token_name, k.image_url,
+         (SELECT m.price_usd FROM trades m WHERE m.tx_hash = tl.tx_signature AND m.wallet = tl.wallet LIMIT 1) AS your_price,
+         -- The name you know them by: your crew's nickname for a scout, or a crewmate's .skr name.
+         COALESCE(
+           (SELECT label FROM crew_members WHERE wallet = t.wallet AND label IS NOT NULL
+              AND crew_id IN (SELECT crew_id FROM crew_members WHERE wallet = ? AND scouted_by IS NULL) LIMIT 1),
+           (SELECT a.skr_name FROM athletes a WHERE a.wallet = t.wallet AND EXISTS (
+              SELECT 1 FROM crew_members x JOIN crew_members y ON x.crew_id = y.crew_id
+              WHERE x.wallet = ? AND x.scouted_by IS NULL AND y.wallet = t.wallet AND y.scouted_by IS NULL))
+         ) AS leader_name
+       FROM tails tl JOIN trades t ON t.id = tl.trade_id LEFT JOIN tokens k ON k.address = t.token_address
+       WHERE tl.wallet = ? ORDER BY tl.created_at DESC LIMIT ?`,
+    )
+      .bind(me, me, me, MY_TAILS)
+      .all<{
+        trade_id: string
+        created_at: number
+        leader: string
+        side: 'buy' | 'sell'
+        their_price: number
+        token_address: string
+        symbol: string | null
+        token_name: string | null
+        image_url: string | null
+        your_price: number | null
+        leader_name: string | null
+      }>()
+  ).results
+  const prices: Record<string, number> = rows.length
+    ? await new CoinGecko(c.env).tokenPrices(rows.map((r) => r.token_address)).catch(() => ({}))
+    : {}
+  const items = rows.map((r) => {
+    const now = prices[r.token_address]
+    const entry = r.your_price ?? r.their_price
+    const move = (from: number) => (now != null && from > 0 ? (now / from - 1) * 100 : null)
+    // Good for you is up after a buy, down after a sell.
+    const signed = (pct: number | null) => (pct == null ? null : r.side === 'buy' ? pct : -pct)
+    return {
+      tradeId: r.trade_id,
+      at: r.created_at,
+      side: r.side,
+      token: { address: r.token_address, symbol: r.symbol, name: r.token_name, imageUrl: r.image_url },
+      leader: { wallet: r.leader, name: r.leader_name },
+      /** True until your own swap is synced: the trader's price stands in for yours. */
+      estimated: r.your_price == null,
+      resultPct: signed(move(entry)),
+      theirResultPct: signed(move(r.their_price)),
+    }
+  })
+  const scored = items.filter((i) => i.resultPct != null).map((i) => i.resultPct!)
+  return c.json({
+    items,
+    summary: {
+      tails: items.length,
+      scored: scored.length,
+      paid: scored.filter((p) => p > 0).length,
+      averagePct: scored.length ? scored.reduce((a, b) => a + b, 0) / scored.length : null,
+    },
+  })
 })
