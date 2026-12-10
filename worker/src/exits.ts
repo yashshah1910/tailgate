@@ -3,6 +3,14 @@ import { liveRow } from './live-rows'
 /** A trader is out of a buy once they've sold at least this share of it: a trim isn't an exit. */
 export const EXIT_SHARE = 0.5
 
+/**
+ * Slack on that line, as a share of the bag: a wallet's "sell half" of an odd balance, or sums
+ * that don't add up exactly in floating point, still land a hair under it and still count.
+ */
+const EXIT_SLACK = 1e-4
+/** The share the sells must reach: EXIT_SHARE, less the slack. */
+const EXIT_LINE = EXIT_SHARE * (1 - EXIT_SLACK)
+
 /** SQL: trade `x` is no later than sell `s` (time, then id): the running totals up to that sell. */
 const upTo = (x: string) => `${x}.block_ts <= s.block_ts AND (${x}.block_ts < s.block_ts OR ${x}.id <= s.id)`
 
@@ -18,7 +26,7 @@ export function halfSoldSql(wallet: string, token: string, from: string, expr: s
     WHERE s.wallet = ${wallet} AND s.token_address = ${token} AND s.side = 'sell' AND s.block_ts > ${from}
       AND (SELECT SUM(s2.token_amount) FROM trades s2 WHERE s2.wallet = s.wallet AND s2.token_address = s.token_address
         AND s2.side = 'sell' AND s2.block_ts > ${from} AND ${upTo('s2')})
-      >= ${EXIT_SHARE} * (
+      >= ${EXIT_LINE} * (
         MAX(0, COALESCE((SELECT SUM(CASE WHEN p.side = 'buy' THEN p.token_amount ELSE -p.token_amount END)
           FROM trades p WHERE p.wallet = s.wallet AND p.token_address = s.token_address AND p.block_ts < ${from}), 0))
         + COALESCE((SELECT SUM(b2.token_amount) FROM trades b2 WHERE b2.wallet = s.wallet
@@ -118,7 +126,7 @@ export function exitFromLedger(ledger: LedgerRow[], from: number): Exit | null {
     sold += amt
     soldUsd += x.volume_usd ?? 0
     if (x.token_amount != null) anySold = true
-    if (anySold && sold >= EXIT_SHARE * (Math.max(0, held) + bought))
+    if (anySold && sold >= EXIT_LINE * (Math.max(0, held) + bought))
       return { at: x.block_ts, avgPriceUsd: sold > 0 ? soldUsd / sold : 0, id: x.id }
   }
   return null

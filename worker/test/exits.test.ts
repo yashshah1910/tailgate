@@ -30,7 +30,18 @@ describe('exitsOf', () => {
             `INSERT INTO trades (id, wallet, block_ts, tx_hash, side, token_address, quote_address, token_amount, price_usd, volume_usd)
              VALUES (?, ?, ?, ?, ?, ?, 'So11111111111111111111111111111111111111112', ?, ?, ?)`,
           )
-          .bind(`t${String(i).padStart(2, '0')}`, W, ts, `tx${seed}-${i}`, side, T, 1 + Math.floor(r() * 9), 1, 1 + r() * 4)
+          .bind(
+            `t${String(i).padStart(2, '0')}`,
+            W,
+            ts,
+            `tx${seed}-${i}`,
+            side,
+            T,
+            // Whole amounts on odd seeds, fractional ones on even, some of them tiny.
+            seed % 2 ? 1 + Math.floor(r() * 9) : Math.round(r() * 1e6) / 1e5 + 1e-6,
+            1,
+            1 + r() * 4,
+          )
           .run()
       }
       const sql = (
@@ -53,6 +64,15 @@ describe('exitsOf', () => {
     }
     // The histories do reach exits, so the match isn't only on nulls.
     expect(found).toBeGreaterThan(10)
+  })
+
+  it('counts a sale of half an odd balance, and halves that only miss in floating point', () => {
+    const buy = (id: string, ts: number, amt: number) => ({ block_ts: ts, id, side: 'buy', token_amount: amt, volume_usd: amt })
+    const sell = (id: string, ts: number, amt: number) => ({ block_ts: ts, id, side: 'sell', token_amount: amt, volume_usd: amt })
+    expect(exitFromLedger([buy('a', 1, 0.1), buy('b', 1, 0.2), sell('c', 2, 0.15)], 1)?.id).toBe('c')
+    expect(exitFromLedger([buy('a', 1, 1.000001), sell('b', 2, 0.5)], 1)?.id).toBe('b')
+    // A real trim is still a trim.
+    expect(exitFromLedger([buy('a', 1, 1), sell('b', 2, 0.49)], 1)).toBeNull()
   })
 
   it("doesn't count a trim of an older bag as getting out of a new buy", () => {
