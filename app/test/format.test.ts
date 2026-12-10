@@ -11,6 +11,7 @@ import {
   rosterCount,
   spokenPct,
   timeAgo,
+  trackRecordLine,
 } from '@/features/ui/format'
 import { bragMessage } from '@/features/league/brag'
 
@@ -128,5 +129,19 @@ describe('bragMessage', () => {
     )
     expect(msg).toContain("I'm 2nd in Sunday Degens this week, +41.3%")
     expect(msg).not.toMatch(/\$/)
+  })
+})
+
+describe('trackRecordLine', () => {
+  it('reads as profit and hit rate', () => {
+    expect(trackRecordLine({ realizedUsd: 41_230, tokens: 14, wins: 9, closed: 14 })).toBe(
+      '+$41.2k realized, 9 of 14 tokens sold at a profit',
+    )
+    expect(trackRecordLine({ realizedUsd: 25_190, tokens: 79, wins: null, closed: null })).toBe(
+      '+$25.2k realized across 79 tokens',
+    )
+    expect(trackRecordLine({ realizedUsd: 8100, tokens: 1, wins: 1, closed: 1 })).toBe(
+      '+$8.1k realized, 1 of 1 token sold at a profit',
+    )
   })
 })

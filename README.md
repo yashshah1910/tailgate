@@ -11,7 +11,7 @@ Friends who trade together live in group chats full of PnL screenshots. Screensh
 ## What Tailgate does
 
 - **Automatic feed.** Every swap your crewmates make on Solana appears in the crew feed within minutes, priced by CoinGecko. Nobody posts anything, so nobody can pick only their wins.
-- **Scouts: useful on day one, alone.** Follow any Solana wallet or `.skr` name you rate, no invite needed, or a verified athlete straight from the Seeker League. Their swaps land in your feed and weekly table like a crewmate's, so you can tail them before a single friend joins. The form suggests today's biggest net buyers in trending pools, from CoinGecko's pool trades. A crew scouts up to 10 wallets; Tailgate athletes outside the public board can't be scouted, and scouted Seekers show in percentages only.
+- **Scouts: useful on day one, alone.** Follow any Solana wallet or `.skr` name you rate, no invite needed, or a verified athlete straight from the Seeker League. Their swaps land in your feed and weekly table like a crewmate's, so you can tail them before a single friend joins. The form suggests winning traders buying today's trending tokens: net buyers from CoinGecko's pool trades, kept only if their wallet PnL shows realized profit. A crew scouts up to 10 wallets; Tailgate athletes outside the public board can't be scouted, and scouted Seekers show in percentages only.
 - **One Seeker, one athlete.** Sign-in checks the wallet for a Seeker Genesis Token on the server. The token's mint is the athlete's identity, so the Seeker League can't be farmed with side wallets. Wallets without one join crews as guests.
 - **Weekly crew table.** Return on the money each athlete put in this week, with open positions marked to CoinGecko's live price. Anomalous trades (as flagged by CoinGecko) don't count.
 - **Token sheet before you tail.** A 7-day chart with the crew's entries and exits on it, plus a safety strip: GeckoTerminal trust score, mint and freeze authority, top-10 holder share, the deepest pool and an impact estimate.
@@ -38,7 +38,8 @@ All calls go through the API worker, which holds the key; the app never sees it.
 | Safety strip | `GET /onchain/networks/solana/tokens/{address}/info` |
 | Liquidity and impact estimate | `GET /onchain/networks/solana/tokens/{address}/pools` |
 | Pulse: trending on Solana | `GET /onchain/networks/solana/trending_pools?include=base_token` |
-| Scout ideas: big net buyers in trending pools (bots and flippers left out) | `GET /onchain/networks/solana/pools/{pool}/trades?trade_volume_in_usd_greater_than=1000` |
+| Scout ideas: net buyers in trending pools; small-trade sample to spot bots | `GET /onchain/networks/solana/pools/{pool}/trades` (≥ $1k, and all sizes) |
+| Scout ideas: each candidate's realized profit and hit rate; routers and losers left out | `GET /onchain/wallets/{wallet}/pnl` |
 
 Measured on 10 Dec 2026: for very active wallets the newest indexed trade was 1–2 minutes old, so a 5-minute sync keeps the feed close to real time.
 

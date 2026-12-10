@@ -388,7 +388,7 @@ describe('scouts', () => {
     ).run()
     expect((await add(alice, 'demo', SCOUT)).status).toBe(403)
     await athlete('Athe3te111111111111111111111111111111111111')
-    expect((await add(alice, 'friends', 'Athe3te111111111111111111111111111111111111')).status).toBe(409)
+    expect((await add(alice, 'friends', 'Athe3te111111111111111111111111111111111111')).status).toBe(400)
     expect((await add(alice, 'friends', 'not a wallet!')).status).toBe(400)
   })
 
@@ -510,6 +510,41 @@ describe('scouts stay outside the crew', () => {
     const detail = await call('/crews/friends', seeker)
     expect(detail.status).toBe(200)
     expect(detail.body.members.find((m: any) => m.wallet === SEEKER).isScout).toBe(false)
+  })
+
+  it('hides dollars for any Tailgate athlete followed as a scout, whatever their crew setting', async () => {
+    const alice = await athlete('alice')
+    await crew('friends', ['alice'])
+    await athlete('guest1', { showAmounts: true })
+    await env.DB.prepare(
+      "INSERT INTO crew_members (crew_id, wallet, label, joined_at, scouted_by) VALUES ('friends', 'guest1', 'G', 0, 'alice')",
+    ).run()
+    await boughtThisWeek('guest1')
+    const feed = await call('/crews/friends/feed', alice)
+    const theirs = feed.body.items.filter((t: any) => t.athlete.wallet === 'guest1')
+    expect(theirs.length).toBeGreaterThan(0)
+    for (const t of theirs) expect(t.volumeUsd).toBeNull()
+  })
+
+  it('ranks a brag among athletes only, lets a scout join a full crew, and keeps the code when a scout is dropped', async () => {
+    const { alice } = await scoutedSeeker()
+    await boughtThisWeek('alice')
+    await boughtThisWeek(SEEKER)
+    const brag = await call('/crews/friends/brag', alice, { method: 'POST' })
+    expect(brag.status).toBe(201)
+    const row = await env.DB.prepare('SELECT of_n FROM brags WHERE id = ?').bind(brag.body.id).first<any>()
+    expect(row.of_n).toBe(1)
+    const before = (await call('/crews/friends', alice)).body.inviteCode
+    const dropped = await call(`/crews/friends/members/${SEEKER}`, alice, { method: 'DELETE' })
+    expect(dropped.body.inviteCode).toBe(before)
+  })
+
+  it('suggests scouts to any signed-in athlete, and to no one else', async () => {
+    const alice = await athlete('alice')
+    expect((await call('/crews/scout-ideas')).status).toBe(401)
+    const res = await call('/crews/scout-ideas', alice)
+    expect(res.status).toBe(200)
+    expect(Array.isArray(res.body.ideas)).toBe(true)
   })
 
   it('refuses a scout nickname with a slur, and answers a malformed name with a 400, not a 500', async () => {

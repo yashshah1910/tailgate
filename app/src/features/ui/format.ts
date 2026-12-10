@@ -121,3 +121,16 @@ export function ordinal(n: number) {
   if (tens >= 11 && tens <= 13) return `${n}th`
   return `${n}${['th', 'st', 'nd', 'rd'][n % 10] ?? 'th'}`
 }
+
+/** A suggested trader's record: "+$41.2k realized, 9 of 14 tokens sold at a profit", or "across 79 tokens". */
+export function trackRecordLine(r: {
+  realizedUsd: number
+  tokens: number
+  wins: number | null
+  closed: number | null
+}) {
+  const profit = `${formatUsd(r.realizedUsd, { signed: true })} realized`
+  return r.wins != null && r.closed != null
+    ? `${profit}, ${r.wins} of ${r.closed} ${r.closed === 1 ? 'token' : 'tokens'} sold at a profit`
+    : `${profit} across ${r.tokens} tokens`
+}

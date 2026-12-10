@@ -7,12 +7,14 @@ import { useActiveCrew, useCrew } from '@/features/crews/use-crews'
 import { useRequiredSession } from '@/features/session/session-provider'
 import { BRAND } from '@/features/ui/brand'
 import { ActionButton, Card } from '@/features/ui/components'
+import { trackRecordLine } from '@/features/ui/format'
 import { formatError } from '@/features/wallet/util/format-error'
 
 interface ScoutIdea {
   wallet: string
   label: string
   reason: string
+  record: { realizedUsd: number; tokens: number; wins: number | null; closed: number | null } | null
 }
 
 /**
@@ -47,6 +49,10 @@ export function ScoutForm({ crewId, autoFocus = false }: { crewId: string; autoF
     },
   })
   const submit = () => add.mutate({ label: label.trim() || undefined, target: target.trim() })
+  const withRecords = (ideas.data?.ideas ?? []).some((i) => i.record)
+  const suggested = new Set((ideas.data?.ideas ?? []).map((i) => i.wallet))
+  // A suggestion's result shows on its own row; the line under the form is for what was typed.
+  const typed = add.variables != null && !suggested.has(add.variables.target)
   const input = {
     backgroundColor: BRAND.ground,
     borderColor: BRAND.rule,
@@ -63,6 +69,57 @@ export function ScoutForm({ crewId, autoFocus = false }: { crewId: string; autoF
         Follow any Solana wallet or .skr name you rate. Their swaps land in this crew&apos;s feed and weekly table,
         priced by CoinGecko, and you can tail them like a crewmate&apos;s.
       </Text>
+      {ideas.data?.ideas.length ? (
+        <View className="gap-3">
+          <Text className="text-sm font-semibold" style={{ color: BRAND.ink }}>
+            {withRecords ? 'Winning traders buying today’s trending tokens' : 'Big buyers in today’s trending pools'}
+          </Text>
+          {ideas.data.ideas.map((i) => {
+            const added = onRoster.has(i.wallet)
+            const failed = add.isError && add.variables?.target === i.wallet
+            return (
+              <View className="flex-row items-center gap-3" key={i.wallet}>
+                <View className="flex-1 gap-0.5">
+                  <Text className="text-sm font-semibold" numberOfLines={1} style={{ color: BRAND.ink }}>
+                    {`${i.wallet.slice(0, 4)}…${i.wallet.slice(-4)}`}
+                  </Text>
+                  <Text className="text-xs" numberOfLines={1} style={{ color: BRAND.graphite }}>
+                    {i.reason}
+                  </Text>
+                  {i.record ? (
+                    <Text className="text-xs font-semibold" numberOfLines={2} style={{ color: BRAND.up }}>
+                      {trackRecordLine(i.record)}
+                    </Text>
+                  ) : null}
+                  {failed ? (
+                    <Text className="text-xs" style={{ color: BRAND.down }}>
+                      {formatError(add.error)}
+                    </Text>
+                  ) : null}
+                </View>
+                <ActionButton
+                  accessibilityLabel={added ? `Scouting ${i.label}` : `Scout ${i.label}`}
+                  disabled={added}
+                  icon={added ? 'checkmark' : undefined}
+                  label={added ? 'Scouting' : 'Scout'}
+                  loading={add.isPending && add.variables?.target === i.wallet}
+                  onPress={() => add.mutate({ label: i.label, target: i.wallet })}
+                  size="sm"
+                  variant="secondary"
+                />
+              </View>
+            )
+          })}
+          <Text className="text-xs leading-4" style={{ color: BRAND.graphite }}>
+            {withRecords
+              ? 'Net buyers in CoinGecko’s trending pools today, with profit from their wallet PnL. Bots and flippers are left out. Past wins don’t promise future ones.'
+              : 'Net buyers in CoinGecko’s trending pools today. Bots and flippers are left out.'}
+          </Text>
+          <Text className="pt-1 text-sm font-semibold" style={{ color: BRAND.ink }}>
+            Or follow a wallet you know
+          </Text>
+        </View>
+      ) : null}
       <TextInput
         accessibilityLabel="Wallet address or .skr name"
         autoCapitalize="none"
@@ -94,7 +151,7 @@ export function ScoutForm({ crewId, autoFocus = false }: { crewId: string; autoF
         onPress={submit}
       />
       <View accessibilityLiveRegion="polite">
-        {add.error ? (
+        {!typed ? null : add.error ? (
           <Text className="text-sm" style={{ color: BRAND.down }}>
             {formatError(add.error)}
           </Text>
@@ -104,38 +161,6 @@ export function ScoutForm({ crewId, autoFocus = false }: { crewId: string; autoF
           </Text>
         ) : null}
       </View>
-      {ideas.data?.ideas.filter((i) => !onRoster.has(i.wallet)).length ? (
-        <View className="gap-2 pt-1">
-          <Text className="text-sm font-semibold" style={{ color: BRAND.ink }}>
-            Big buyers in today&apos;s trending pools
-          </Text>
-          {ideas.data.ideas
-            .filter((i) => !onRoster.has(i.wallet))
-            .map((i) => (
-              <View className="flex-row items-center gap-3" key={i.wallet}>
-                <View className="flex-1">
-                  <Text className="text-sm font-semibold" numberOfLines={1} style={{ color: BRAND.ink }}>
-                    {`${i.wallet.slice(0, 4)}…${i.wallet.slice(-4)}`}
-                  </Text>
-                  <Text className="text-xs" numberOfLines={1} style={{ color: BRAND.graphite }}>
-                    {i.reason}
-                  </Text>
-                </View>
-                <ActionButton
-                  accessibilityLabel={`Scout ${i.label}`}
-                  label="Scout"
-                  loading={add.isPending && add.variables?.target === i.wallet}
-                  onPress={() => add.mutate({ label: i.label, target: i.wallet })}
-                  size="sm"
-                  variant="secondary"
-                />
-              </View>
-            ))}
-          <Text className="text-xs" style={{ color: BRAND.graphite }}>
-            From CoinGecko&apos;s pool trades. Bots and quick flippers are left out.
-          </Text>
-        </View>
-      ) : null}
     </Card>
   )
 }

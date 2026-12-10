@@ -115,6 +115,17 @@ describe('sign in with Solana', () => {
     expect(row.sgt_mint).toBeNull()
   })
 
+  it('stops every crew scouting a wallet that signs in without a Seeker on the public board', async () => {
+    const w = newWallet()
+    await env.DB.prepare("INSERT INTO crews (id, name, invite_code, created_by, created_at) VALUES ('s', 's', 'SSSSSS', 'x', 0)").run()
+    await env.DB.prepare("INSERT INTO crew_members (crew_id, wallet, label, joined_at, scouted_by) VALUES ('s', ?, 'Whale', 0, 'x')")
+      .bind(w.address)
+      .run()
+    expect((await signIn(w)).res.status).toBe(200)
+    const left = await env.DB.prepare('SELECT COUNT(*) AS n FROM crew_members WHERE wallet = ?').bind(w.address).first<any>()
+    expect(left.n).toBe(0)
+  })
+
   it("answers 503 when Solana can't be reached, rather than calling the user a guest", async () => {
     seeker.fail = true
     const { res } = await signIn()

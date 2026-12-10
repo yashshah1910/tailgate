@@ -3,6 +3,7 @@ import { createSolanaRpc } from '@solana/kit'
 import { Hono } from 'hono'
 import { HTTPException } from 'hono/http-exception'
 import { CoinGecko } from '../coingecko'
+import { rateLimit } from '../rate-limit'
 import { scoutIdeas } from '../scout-ideas'
 import { isOffensive } from '../moderation'
 import { notifyCrewmates } from '../push'
@@ -28,6 +29,8 @@ interface MemberRow {
   skr_name: string | null
   sgt_mint: string | null
   show_amounts: number | null
+  /** 1 when the wallet has signed in to Tailgate. */
+  is_athlete: number
 }
 
 async function loadCrew(c: { env: AppEnv['Bindings'] }, crewId: string, wallet: string) {
@@ -37,7 +40,7 @@ async function loadCrew(c: { env: AppEnv['Bindings'] }, crewId: string, wallet: 
   if (!crew) throw new HTTPException(404, { message: 'Crew not found.' })
   const members = (
     await c.env.DB.prepare(
-      `SELECT m.wallet, m.label, m.scouted_by, a.skr_name, a.sgt_mint, a.show_amounts
+      `SELECT m.wallet, m.label, m.scouted_by, a.skr_name, a.sgt_mint, a.show_amounts, a.wallet IS NOT NULL AS is_athlete
        FROM crew_members m LEFT JOIN athletes a ON a.wallet = m.wallet
        WHERE m.crew_id = ? ORDER BY m.joined_at`,
     )
@@ -63,12 +66,12 @@ function memberView(m: MemberRow, viewer?: string) {
 }
 
 /**
- * Dollar amounts stay off for an athlete who hides them, and for a Seeker athlete followed as a
- * scout: they agreed to a public board in percentages, not to strangers seeing their sizes.
+ * Dollar amounts stay off for an athlete who hides them, and for any Tailgate athlete followed as
+ * a scout: they agreed to a public board in percentages, not to strangers seeing their sizes.
  */
 function amountsHidden(m: MemberRow, viewer: string) {
   if (m.wallet === viewer) return false
-  return m.show_amounts === 0 || (m.scouted_by != null && m.sgt_mint != null)
+  return m.show_amounts === 0 || (m.scouted_by != null && m.is_athlete === 1)
 }
 
 /** Scouts one crew can watch: enough for a shortlist of traders, few enough to sync every few minutes. */
@@ -160,13 +163,21 @@ crews.get('/preview', async (c) => {
   const crew = await c.env.DB.prepare(
     `SELECT c.id, c.name, (SELECT COUNT(*) FROM crew_members WHERE crew_id = c.id AND scouted_by IS NULL) AS members,
        (SELECT COUNT(*) FROM crew_members WHERE crew_id = c.id) AS rows,
-       EXISTS (SELECT 1 FROM crew_members WHERE crew_id = c.id AND wallet = ? AND scouted_by IS NULL) AS joined
+       EXISTS (SELECT 1 FROM crew_members WHERE crew_id = c.id AND wallet = ? AND scouted_by IS NULL) AS joined,
+       EXISTS (SELECT 1 FROM crew_members WHERE crew_id = c.id AND wallet = ?) AS has_row
      FROM crews c WHERE c.invite_code = ? AND c.is_demo = 0`,
   )
-    .bind(c.var.wallet, code)
-    .first<{ id: string; name: string; members: number; rows: number; joined: number }>()
+    .bind(c.var.wallet, c.var.wallet, code)
+    .first<{ id: string; name: string; members: number; rows: number; joined: number; has_row: number }>()
   if (!crew) throw new HTTPException(404, { message: 'No crew with that invite code.' })
-  return c.json({ id: crew.id, name: crew.name, members: crew.members, joined: crew.joined === 1, full: crew.rows >= MAX_CREW_MEMBERS })
+  return c.json({
+    id: crew.id,
+    name: crew.name,
+    members: crew.members,
+    joined: crew.joined === 1,
+    // Someone the crew already scouts takes no new place by joining.
+    full: crew.has_row !== 1 && crew.rows >= MAX_CREW_MEMBERS,
+  })
 })
 
 crews.post('/join', async (c) => {
@@ -175,12 +186,11 @@ crews.post('/join', async (c) => {
     .bind((code ?? '').trim().toUpperCase())
     .first<{ id: string; name: string }>()
   if (!crew) throw new HTTPException(404, { message: 'No crew with that invite code.' })
-  const size = await c.env.DB.prepare(
-    'SELECT COUNT(*) AS n, MAX(wallet = ? AND scouted_by IS NULL) AS joined FROM crew_members WHERE crew_id = ?',
-  )
+  const size = await c.env.DB.prepare('SELECT COUNT(*) AS n, MAX(wallet = ?) AS has_row FROM crew_members WHERE crew_id = ?')
     .bind(c.var.wallet, crew.id)
-    .first<{ n: number; joined: number | null }>()
-  if (!size?.joined && (size?.n ?? 0) >= MAX_CREW_MEMBERS)
+    .first<{ n: number; has_row: number | null }>()
+  // Already a member, or a scout turning into one: no new place is taken.
+  if (!size?.has_row && (size?.n ?? 0) >= MAX_CREW_MEMBERS)
     throw new HTTPException(409, { message: `This crew is full (${MAX_CREW_MEMBERS} athletes).` })
   // Joining with the code turns a scout row into a real membership: their name, their kudos.
   await c.env.DB.prepare(
@@ -222,9 +232,12 @@ crews.delete('/:id/members/:wallet', async (c) => {
   const crew = await loadOwnCrew(c, c.req.param('id'))
   const wallet = c.req.param('wallet')
   if (wallet === c.var.wallet) throw new HTTPException(400, { message: 'To leave your own crew, use Leave crew.' })
-  const gone = await c.env.DB.prepare('DELETE FROM crew_members WHERE crew_id = ? AND wallet = ?').bind(crew.id, wallet).run()
-  if (!gone.meta.changes) throw new HTTPException(404, { message: "They aren't in this crew." })
-  return c.json({ inviteCode: await newCode(c.env, crew.id) })
+  const gone = await c.env.DB.prepare('DELETE FROM crew_members WHERE crew_id = ? AND wallet = ? RETURNING scouted_by')
+    .bind(crew.id, wallet)
+    .first<{ scouted_by: string | null }>()
+  if (!gone) throw new HTTPException(404, { message: "They aren't in this crew." })
+  // A scout never had the code, so dropping one leaves the code everyone else holds alone.
+  return c.json({ inviteCode: gone.scouted_by != null ? crew.invite_code : await newCode(c.env, crew.id) })
 })
 
 /** Wallets worth scouting, so the form never starts from a blank box: trending pools' big buyers. */
@@ -234,24 +247,27 @@ crews.get('/scout-ideas', async (c) => c.json({ ideas: await scoutIdeas(c.env, n
  * Scout a public wallet: any member can add a trader the crew rates, by address or .skr name, with
  * no invite. Their trades join the feed and the table; they don't get a say in the crew.
  */
-crews.post('/:id/scouts', async (c) => {
+crews.post('/:id/scouts', rateLimit('AUTH_LIMITER'), async (c) => {
   const { crew, members, isMember } = await loadCrew(c, c.req.param('id'), c.var.wallet)
   if (crew.is_demo === 1 || !isMember) throw new HTTPException(403, { message: 'Only crew members can scout for it.' })
-  const body = await c.req.json<{ target?: string; label?: string }>()
-  const target = await scoutTarget(c.env, body.target ?? '')
-  if (!target) throw new HTTPException(400, { message: 'That isn’t a Solana address or a .skr name we can find.' })
-  if (members.some((m) => m.wallet === target.wallet)) throw new HTTPException(409, { message: 'That wallet is already in this crew.' })
-  // Tailgate athletes choose who sees them. Only verified Seekers on the public Seeker League board
-  // can be scouted (and then in percentages only); anyone else joins with an invite.
-  const athlete = await c.env.DB.prepare('SELECT sgt_mint IS NOT NULL AND in_seeker_league = 1 AS public FROM athletes WHERE wallet = ?')
-    .bind(target.wallet)
-    .first<{ public: number }>()
-  if (athlete && !athlete.public) throw new HTTPException(409, { message: 'You can’t scout that wallet. Send them your invite instead.' })
   if (members.filter((m) => m.scouted_by != null).length >= MAX_SCOUTS)
     throw new HTTPException(409, { message: `A crew can scout ${MAX_SCOUTS} wallets. Drop one to add another.` })
   if (members.length >= MAX_CREW_MEMBERS) throw new HTTPException(409, { message: `This crew is full (${MAX_CREW_MEMBERS}).` })
+  const body = await c.req.json<{ target?: string; label?: string }>()
   const nickname = (body.label ?? '').trim().slice(0, 24)
   if (isOffensive(nickname)) throw new HTTPException(400, { message: 'That nickname has a slur in it. Pick another.' })
+  const target = await scoutTarget(c.env, body.target ?? '')
+  // Tailgate athletes choose who sees them. Only verified Seekers on the public Seeker League board
+  // can be scouted (and then in percentages only). Any other athlete gets the same answer as an
+  // unknown wallet, so this can't be used to find out who uses Tailgate.
+  const athlete = target
+    ? await c.env.DB.prepare('SELECT sgt_mint IS NOT NULL AND in_seeker_league = 1 AS public FROM athletes WHERE wallet = ?')
+        .bind(target.wallet)
+        .first<{ public: number }>()
+    : null
+  if (!target || (athlete && !athlete.public))
+    throw new HTTPException(400, { message: 'We can’t scout that one. Check the address or .skr name, or send them your invite.' })
+  if (members.some((m) => m.wallet === target.wallet)) throw new HTTPException(409, { message: 'That wallet is already in this crew.' })
   const label = nickname || target.name || `${target.wallet.slice(0, 4)}…${target.wallet.slice(-4)}`
   await c.env.DB.prepare('INSERT INTO crew_members (crew_id, wallet, label, joined_at, scouted_by) VALUES (?, ?, ?, ?, ?)')
     .bind(crew.id, target.wallet, label, Date.now(), c.var.wallet)
@@ -423,7 +439,12 @@ crews.get('/:id/league', async (c) => {
 crews.post('/:id/brag', async (c) => {
   const { crew, members, isMember } = await loadCrew(c, c.req.param('id'), c.var.wallet)
   if (crew.is_demo === 1 || !isMember) throw new HTTPException(403, { message: 'Share your week from one of your own crews.' })
-  const { range, scores } = await weekScores(c, crew.id, members)
+  // Your place is among the crew's athletes; scouts are on the table, not in the count.
+  const { range, scores } = await weekScores(
+    c,
+    crew.id,
+    members.filter((m) => m.scouted_by == null),
+  )
   const i = scores.findIndex((s) => s.wallet === c.var.wallet)
   const mine = scores[i]
   if (!mine || mine.boughtUsd <= 0) throw new HTTPException(409, { message: 'Make a trade this week first, then share how it went.' })
@@ -431,20 +452,18 @@ crews.post('/:id/brag', async (c) => {
   const best = mine.best
     ? await c.env.DB.prepare('SELECT symbol FROM tokens WHERE address = ?').bind(mine.best.tokenAddress).first<{ symbol: string | null }>()
     : null
-  // One brag per athlete, crew and week: sharing again refreshes it, so links already sent stay current.
-  const existing = await c.env.DB.prepare('SELECT id FROM brags WHERE crew_id = ? AND wallet = ? AND week_start = ?')
-    .bind(crew.id, c.var.wallet, range.start)
-    .first<{ id: string }>()
-  const id = existing?.id ?? crypto.randomUUID().replace(/-/g, '').slice(0, 12)
   const name = me.skr_name ?? me.label ?? `${me.wallet.slice(0, 4)}…${me.wallet.slice(-4)}`
-  await c.env.DB.prepare(
+  // One brag per athlete, crew and week (a unique index): sharing again refreshes it, so links
+  // already sent stay current, and a double tap can't make two.
+  const saved = await c.env.DB.prepare(
     `INSERT INTO brags (id, crew_id, wallet, name, roi_pct, rank, of_n, best_symbol, best_pct, week_start, created_at)
      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-     ON CONFLICT(id) DO UPDATE SET name = excluded.name, roi_pct = excluded.roi_pct, rank = excluded.rank, of_n = excluded.of_n,
-       best_symbol = excluded.best_symbol, best_pct = excluded.best_pct, created_at = excluded.created_at`,
+     ON CONFLICT(crew_id, wallet, week_start) DO UPDATE SET name = excluded.name, roi_pct = excluded.roi_pct, rank = excluded.rank,
+       of_n = excluded.of_n, best_symbol = excluded.best_symbol, best_pct = excluded.best_pct, created_at = excluded.created_at
+     RETURNING id`,
   )
     .bind(
-      id,
+      crypto.randomUUID().replace(/-/g, '').slice(0, 12),
       crew.id,
       c.var.wallet,
       name,
@@ -456,6 +475,7 @@ crews.post('/:id/brag', async (c) => {
       range.start,
       Date.now(),
     )
-    .run()
+    .first<{ id: string }>()
+  const id = saved!.id
   return c.json({ id, inviteCode: crew.invite_code, name, roiPct: mine.roiPct, rank: mine.ranked ? i + 1 : null }, 201)
 })

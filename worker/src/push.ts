@@ -82,9 +82,9 @@ export async function notifyCrewmates(env: Env, wallet: string, trades: Trade[])
     digestHeadline(
       who?.skr_name ?? r.label ?? shortWallet(wallet),
       listed,
-      // A wallet with no Tailgate account is public on chain; an athlete's choice holds, and a
-      // Seeker followed as a scout is shown in percentages, as on the public board.
-      who ? who.show_amounts !== 0 && !(r.scouted_by != null && who.sgt_mint != null) : true,
+      // A wallet with no Tailgate account is public on chain; an athlete's choice holds, and an
+      // athlete followed as a scout is shown in percentages, as on the public board.
+      who ? who.show_amounts !== 0 && r.scouted_by == null : true,
     )
   // One push per device per sync, however many trades: a busy trader can't flood their crew.
   await sendPushes(

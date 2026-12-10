@@ -1,60 +1,141 @@
-import type { CoinGecko, PoolTrade, TrendingToken } from './coingecko'
+import type { CoinGecko, PoolTrade, TrendingToken, WalletPnlAttributes } from './coingecko'
 import type { Env } from './env'
+import { isOffensive } from './moderation'
+import { TtlCache } from './ttl-cache'
+
+/** A wallet's closed positions, from CoinGecko's wallet PnL. */
+export interface TrackRecord {
+  realizedUsd: number
+  /** Every token the wallet has traded. */
+  tokens: number
+  /**
+   * Tokens sold at a profit, out of `closed` tokens sold at all. Only when CoinGecko listed every
+   * token the wallet traded: its list is sorted by profit, so a partial one would flatter them.
+   */
+  wins: number | null
+  closed: number | null
+}
 
 export interface ScoutIdea {
   wallet: string
-  /** A nickname to scout them under, e.g. "TWO buyer". */
+  /** A nickname to scout them under, e.g. "TWO buyer 5xzD". */
   label: string
   /** Why they're suggested, in a line. */
   reason: string
-  boughtUsd: number
+  netUsd: number
+  record: TrackRecord | null
 }
 
-/** Trades in one pool's sample beyond this look like a bot or a market maker, not a trader to follow. */
+/** More trades than this in one pool's sample looks like a bot or a market maker, not a trader to follow. */
 const MAX_TRADES_PER_WALLET = 6
+/**
+ * A person trades dozens of tokens; routers, market makers and sniping bots trade tens of
+ * thousands. Past this, a wallet isn't someone to follow.
+ */
+const MAX_TOKENS = 200
+/** Net buys under this are noise, not conviction. */
+const MIN_NET_USD = 1000
 
 function dollars(v: number) {
   return '$' + Math.round(v).toLocaleString('en-US')
 }
 
 /**
- * The biggest buyers in today's trending pools: real wallets putting real money into what the
- * chain is trading, from CoinGecko's pool trades. Bots (many trades) and flippers (sold more than
- * they bought) are left out, and so is anything already known as a Tailgate account.
+ * The biggest net buyers in today's trending pools: wallets putting real money into what the chain
+ * is trading, from CoinGecko's pool trades. `recent` is each pool's latest trades of any size, to
+ * spot bots that trade small and often; `big` is its trades of $1k and up, for conviction. Bots,
+ * flippers (sold as much as they bought) and anything already a Tailgate account are left out.
  */
-export function pickIdeas(pools: { token: TrendingToken; trades: PoolTrade[] }[], exclude: Set<string>, limit = 5): ScoutIdea[] {
+export function pickIdeas(
+  pools: { token: TrendingToken; big: PoolTrade[]; recent: PoolTrade[] }[],
+  exclude: Set<string>,
+  limit = 5,
+): ScoutIdea[] {
   const best = new Map<string, ScoutIdea>()
-  for (const { token, trades } of pools) {
-    const per = new Map<string, { buys: number; sells: number; n: number }>()
-    for (const t of trades) {
-      const w = per.get(t.wallet) ?? { buys: 0, sells: 0, n: 0 }
+  for (const { token, big, recent } of pools) {
+    const symbol = token.symbol ?? token.name ?? 'this token'
+    if (isOffensive(symbol, token.name ?? '')) continue
+    const busy = new Map<string, number>()
+    for (const t of recent) busy.set(t.wallet, (busy.get(t.wallet) ?? 0) + 1)
+    const per = new Map<string, { net: number; n: number }>()
+    for (const t of big) {
+      const w = per.get(t.wallet) ?? { net: 0, n: 0 }
       w.n += 1
-      if (t.side === 'buy') w.buys += t.volumeUsd
-      else w.sells += t.volumeUsd
+      w.net += t.side === 'buy' ? t.volumeUsd : -t.volumeUsd
       per.set(t.wallet, w)
     }
-    const symbol = token.symbol ?? token.name ?? 'this token'
     for (const [wallet, w] of per) {
-      if (exclude.has(wallet) || w.n > MAX_TRADES_PER_WALLET || w.buys <= w.sells || w.buys < 1000) continue
-      if ((best.get(wallet)?.boughtUsd ?? 0) >= w.buys) continue
+      if (exclude.has(wallet) || w.net < MIN_NET_USD) continue
+      if (w.n > MAX_TRADES_PER_WALLET || (busy.get(wallet) ?? 0) > MAX_TRADES_PER_WALLET) continue
+      if ((best.get(wallet)?.netUsd ?? 0) >= w.net) continue
       best.set(wallet, {
         wallet,
-        label: `${symbol} buyer`.slice(0, 24),
-        reason: `Bought ${dollars(w.buys)} of ${symbol}, trending today`,
-        boughtUsd: w.buys,
+        // The wallet's first letters keep two buyers of the same token apart in the feed.
+        label: `${symbol.slice(0, 12)} buyer ${wallet.slice(0, 4)}`,
+        reason: `Net bought ${dollars(w.net)} of ${symbol} today`,
+        netUsd: w.net,
+        record: null,
       })
     }
   }
-  return [...best.values()].sort((a, b) => b.boughtUsd - a.boughtUsd).slice(0, limit)
+  return [...best.values()].sort((a, b) => b.netUsd - a.netUsd).slice(0, limit)
 }
 
-/** Ideas from the top three trending pools; an empty list if CoinGecko can't be reached. */
-export async function scoutIdeas(env: Env, cg: CoinGecko) {
+/** Realized profit and hit rate over the tokens a wallet has sold. Null when it has sold nothing. */
+export function trackRecord(pnl: WalletPnlAttributes): TrackRecord | null {
+  const closed = pnl.token_stats.filter((t) => Number(t.total_sell_usd) > 0 && t.realized_pnl_usd != null)
+  if (!closed.length) return null
+  const realizedUsd = Number(pnl.total_realized_pnl_usd ?? closed.reduce((s, t) => s + Number(t.realized_pnl_usd), 0))
+  if (!Number.isFinite(realizedUsd)) return null
+  const tokens = Math.max(pnl.total_tokens, pnl.token_stats.length)
+  const complete = pnl.token_stats.length >= tokens
+  return {
+    realizedUsd,
+    tokens,
+    wins: complete ? closed.filter((t) => Number(t.realized_pnl_usd) > 0).length : null,
+    closed: complete ? closed.length : null,
+  }
+}
+
+/** Someone worth following: in profit, trading like a person, and (when we can tell) winning more often than not. */
+function isWinner(r: TrackRecord | null): r is TrackRecord {
+  if (!r || r.realizedUsd <= 0 || r.tokens > MAX_TOKENS) return false
+  return r.wins == null || r.closed == null || r.wins * 2 > r.closed
+}
+
+/**
+ * Keeps the candidates with a winning record (realized profit, a person's number of tokens, and
+ * more winners than losers among the tokens they've sold, when that's known), best record first. If CoinGecko's wallet PnL can't be reached at all,
+ * the candidates come back as they were, without records, rather than nothing.
+ */
+export function rankByRecord(candidates: ScoutIdea[], records: (TrackRecord | null | undefined)[], limit = 5) {
+  if (records.every((r) => r === undefined)) return candidates.slice(0, limit)
+  return candidates
+    .map((c, i) => ({ ...c, record: records[i] ?? null }))
+    .filter((c) => isWinner(c.record))
+    .sort((a, b) => b.record!.realizedUsd - a.record!.realizedUsd)
+    .slice(0, limit)
+}
+
+const cache = new TtlCache<Promise<unknown>>(4)
+
+/** Ideas from the top three trending pools, the same for everyone for five minutes. */
+export function scoutIdeas(env: Env, cg: CoinGecko) {
+  return cache.wrap('ideas', 300_000, () => loadIdeas(env, cg))
+}
+
+async function loadIdeas(env: Env, cg: CoinGecko): Promise<ScoutIdea[]> {
   const trending = await cg.trendingTokens(3).catch(() => [])
   const pools = await Promise.all(
-    trending.map(async (token) => ({ token, trades: await cg.poolTrades(token.poolAddress, 1000).catch(() => []) })),
+    trending.map(async (token) => {
+      const [big, recent] = await Promise.all([
+        cg.poolTrades(token.poolAddress, MIN_NET_USD).catch(() => []),
+        cg.poolTrades(token.poolAddress, 0).catch(() => []),
+      ])
+      return { token, big, recent }
+    }),
   )
-  const wallets = [...new Set(pools.flatMap((p) => p.trades.map((t) => t.wallet)))]
+  const wallets = [...new Set(pools.flatMap((p) => p.big.map((t) => t.wallet)))]
   // Tailgate athletes choose who sees them: never suggested, whatever they bought.
   const athletes = new Set<string>()
   for (let i = 0; i < wallets.length; i += 90) {
@@ -64,5 +145,15 @@ export async function scoutIdeas(env: Env, cg: CoinGecko) {
       .all<{ wallet: string }>()
     for (const r of rows.results) athletes.add(r.wallet)
   }
-  return pickIdeas(pools, athletes)
+  const candidates = pickIdeas(pools, athletes, 8)
+  // undefined: the lookup failed; null: it worked and they've closed nothing.
+  const records = await Promise.all(
+    candidates.map((c) =>
+      cg
+        .walletPnl(c.wallet)
+        .then((r) => trackRecord(r.data.attributes))
+        .catch(() => undefined),
+    ),
+  )
+  return rankByRecord(candidates, records)
 }
