@@ -1,5 +1,5 @@
-import { Loading } from '@/features/ui/components'
+import { LeagueScreen } from '@/features/league/league-screen'
 
-export default function Screen() {
-  return <Loading />
+export default function League() {
+  return <LeagueScreen />
 }
