@@ -1,0 +1,34 @@
+import { describe, expect, it } from 'vitest'
+
+import { canTail, scoutChip } from '@/features/tail/tail-rules'
+
+const now = 1_000_000_000_000
+const hour = 3600_000
+
+describe("a scout's trade on the feed", () => {
+  it('offers a tail on a fresh buy near their price', () => {
+    expect(scoutChip({ at: now - hour, changePct: 12, side: 'buy' }, now)).toBe('tail')
+    expect(scoutChip({ at: now - hour, changePct: null, side: 'buy' }, now)).toBe('tail')
+  })
+
+  it('only says how far it moved once copying would be chasing, up or down', () => {
+    expect(scoutChip({ at: now - hour, changePct: 63.6, side: 'buy' }, now)).toBe('moved')
+    expect(scoutChip({ at: now - hour, changePct: -71.2, side: 'buy' }, now)).toBe('moved')
+  })
+
+  it('offers nothing on sells or on trades past the tail window', () => {
+    expect(scoutChip({ at: now - hour, changePct: 1, side: 'sell' }, now)).toBeNull()
+    expect(scoutChip({ at: now - 25 * hour, changePct: 1, side: 'buy' }, now)).toBeNull()
+    expect(canTail(now - 23 * hour, now)).toBe(true)
+    expect(canTail(now - 24 * hour, now)).toBe(false)
+  })
+})
+
+describe('the verdict on tailing', () => {
+  it('waits for a scored tail, then counts the ones that paid', async () => {
+    const { tailVerdict } = await import('@/features/tail/tail-rules')
+    expect(tailVerdict({ averagePct: null, paid: 0, scored: 0, tails: 2 })).toBeNull()
+    expect(tailVerdict({ averagePct: 8.44, paid: 2, scored: 3, tails: 3 })).toBe('2 of 3 tails paid, +8.4% on average')
+    expect(tailVerdict({ averagePct: -12, paid: 0, scored: 1, tails: 1 })).toBe('0 of 1 tail paid, −12.0% on average')
+  })
+})

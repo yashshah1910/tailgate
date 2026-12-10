@@ -38,6 +38,8 @@ export function useStarterScouts() {
   const own = (crews.data ?? []).filter((c) => !c.isDemo && c.joined)
   const empty = own.every((c) => c.name === SCOUTS_CREW && !c.scouts && c.members <= 1)
   return {
+    // Settled: we know whether the card shows, so the demo banner isn't swapped for it a moment later.
+    settled: !!crews.data && (dismissed || !empty || ideas.isFetched),
     show: !!crews.data && !dismissed && empty && !!ideas.data?.ideas.length,
     dismiss: () => {
       prefs.set(key, true)
@@ -51,8 +53,7 @@ export function useStarterScouts() {
  * buying today's trending tokens, and one tap to follow all three in a crew of their own. Their
  * feed has their own picks in it a minute after signing in, before a single friend joins.
  */
-/** clearHeader: nothing sits between the card and the screen title, whose corner holds Settings. */
-export function StarterScouts({ clearHeader, onDismiss }: { clearHeader?: boolean; onDismiss: () => void }) {
+export function StarterScouts({ onDismiss }: { onDismiss: () => void }) {
   const { token } = useRequiredSession()
   const router = useRouter()
   const queryClient = useQueryClient()
@@ -89,7 +90,7 @@ export function StarterScouts({ clearHeader, onDismiss }: { clearHeader?: boolea
   if (!top.length) return null
 
   return (
-    <Card className={`mx-3 mb-3 gap-3 ${clearHeader ? 'mt-10' : ''}`}>
+    <Card className="mx-3 mb-3 gap-3">
       <View className="flex-row items-start justify-between gap-3">
         <Display size={28} weight="black">
           Start your feed

@@ -136,3 +136,33 @@ export function impactLine(quoted: number | null, felt: number | null, slippageB
   const base = `Price impact ${quoted != null ? `${quoted.toFixed(2)}%` : '—'}, max slippage ${slippageBps / 100}%`
   return felt != null && felt > (quoted ?? 0) + 2 ? `${base}. About ${felt.toFixed(0)}% above CoinGecko's price.` : base
 }
+
+/** How long a trade can be tailed: the server counts tails of trades up to a day old. */
+export const TAIL_WINDOW_MS = 24 * 3600_000
+
+/** Past this move since the trade, copying it is chasing: the price you'd get isn't theirs. */
+export const CHASE_PCT = 30
+
+export function canTail(at: number, now = Date.now()) {
+  return now - at < TAIL_WINDOW_MS
+}
+
+/**
+ * What a scout's trade offers on the feed. A fresh buy near their price is worth copying; one that
+ * has since moved a lot only says how far, so nobody chases it by reflex. Sells and day-old trades
+ * offer nothing: you rarely hold a scout's token, and an old move is history.
+ */
+export function scoutChip(
+  trade: { side: 'buy' | 'sell'; at: number; changePct: number | null },
+  now = Date.now(),
+): 'tail' | 'moved' | null {
+  if (trade.side !== 'buy' || !canTail(trade.at, now)) return null
+  return trade.changePct != null && Math.abs(trade.changePct) >= CHASE_PCT ? 'moved' : 'tail'
+}
+
+/** The verdict on copying: "2 of 3 tails paid, +8.4% on average", or null before any can be scored. */
+export function tailVerdict(s: { tails: number; scored: number; paid: number; averagePct: number | null }) {
+  if (!s.scored || s.averagePct == null) return null
+  const avg = `${s.averagePct > 0 ? '+' : s.averagePct < 0 ? '−' : ''}${Math.abs(s.averagePct).toFixed(1)}%`
+  return `${s.paid} of ${s.scored} ${s.scored === 1 ? 'tail' : 'tails'} paid, ${avg} on average`
+}

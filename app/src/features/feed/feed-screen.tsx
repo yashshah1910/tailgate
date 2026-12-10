@@ -15,14 +15,8 @@ import { useRequiredSession } from '@/features/session/session-provider'
 import { BRAND } from '@/features/ui/brand'
 import { FeedSkeleton } from '@/features/feed/feed-skeleton'
 import { StarterScouts, useStarterScouts } from '@/features/crews/starter-scouts'
+import { scoutChip } from '@/features/tail/tail-rules'
 import { ActionButton, DataByCoinGecko, EmptyState, ErrorState, Loading } from '@/features/ui/components'
-
-/** How long a scout's trade is offered for tailing: tails of older trades aren't counted either. */
-const TAIL_FRESH_MS = 24 * 3600_000
-
-function freshForTail(at: number) {
-  return Date.now() - at < TAIL_FRESH_MS
-}
 
 export function FeedScreen() {
   const { token } = useRequiredSession()
@@ -93,10 +87,8 @@ export function FeedScreen() {
         <View>
           <CrewPicker activeId={active.id} crews={crews.data ?? []} onChange={setActive} />
           {/* No crew of your own yet: offer a feed of your own picks instead of the demo banner. */}
-          {starter.show ? (
-            <StarterScouts clearHeader={(crews.data ?? []).length < 2} onDismiss={starter.dismiss} />
-          ) : null}
-          {active.isDemo && !starter.show ? (
+          {starter.show ? <StarterScouts onDismiss={starter.dismiss} /> : null}
+          {active.isDemo && starter.settled && !starter.show ? (
             <Pressable
               accessibilityRole="button"
               className="flex-row items-center gap-3 px-4 py-3"
@@ -144,37 +136,14 @@ export function FeedScreen() {
         const item = row.entry
         const openTrade = () =>
           router.push({
-            params: { crew: active.id, mint: item.token.address, side: item.side, trade: item.id },
+            params: { at: String(item.at), crew: active.id, mint: item.token.address, side: item.side, trade: item.id },
             pathname: '/token/[mint]',
           })
         return (
           <FeedCard
             // A scout isn't a crewmate, so no kudos: the one thing to do with their move is copy it,
-            // while it's fresh. A day on, the card still opens the token, but nothing invites a copy.
-            action={
-              item.athlete.isScout && freshForTail(item.at) ? (
-                <Pressable
-                  accessibilityHint="Opens the token with a quote to make the same trade"
-                  accessibilityLabel={`Tail this ${item.side === 'sell' ? 'sell' : 'buy'}`}
-                  accessibilityRole="button"
-                  hitSlop={10}
-                  onPress={openTrade}
-                  style={({ pressed }) => ({ opacity: pressed ? 0.7 : 1 })}
-                >
-                  <View
-                    className="flex-row items-center gap-1 rounded-full px-3 py-1.5"
-                    style={{ backgroundColor: BRAND.accent }}
-                  >
-                    <Ionicons color="#FFFFFF" name="copy-outline" size={14} />
-                    <Text className="text-xs font-semibold" style={{ color: '#FFFFFF' }}>
-                      {item.side === 'sell' ? 'Tail this sell' : 'Tail this buy'}
-                    </Text>
-                  </View>
-                </Pressable>
-              ) : item.athlete.isScout ? undefined : (
-                <KudosButton item={item} />
-              )
-            }
+            // while it's fresh and near their price (see scoutChip).
+            action={item.athlete.isScout ? <ScoutChip item={item} onPress={openTrade} /> : <KudosButton item={item} />}
             item={item}
             onPress={openTrade}
             onPressAthlete={() =>
@@ -184,5 +153,44 @@ export function FeedScreen() {
         )
       }}
     />
+  )
+}
+
+function ScoutChip({ item, onPress }: { item: FeedItem; onPress: () => void }) {
+  const kind = scoutChip(item)
+  if (!kind) return null
+  const pct = Math.round(Math.abs(item.changePct ?? 0))
+  const moved = `${(item.changePct ?? 0) > 0 ? 'Up' : 'Down'} ${pct}% since`
+  return (
+    <Pressable
+      accessibilityHint={kind === 'tail' ? 'Opens the token with a quote to make the same trade' : 'Opens the token'}
+      accessibilityLabel={kind === 'tail' ? 'Tail this buy' : `Too far to copy: ${moved.toLowerCase()} they bought`}
+      accessibilityRole="button"
+      hitSlop={10}
+      onPress={onPress}
+      style={({ pressed }) => ({ opacity: pressed ? 0.7 : 1 })}
+    >
+      {kind === 'tail' ? (
+        <View
+          className="flex-row items-center gap-1 rounded-full px-3 py-1.5"
+          style={{ backgroundColor: BRAND.accent }}
+        >
+          <Ionicons color="#FFFFFF" name="copy-outline" size={14} />
+          <Text className="text-xs font-semibold" style={{ color: '#FFFFFF' }}>
+            Tail this buy
+          </Text>
+        </View>
+      ) : (
+        <View
+          className="flex-row items-center gap-1 rounded-full px-3 py-1.5"
+          style={{ borderColor: BRAND.rule, borderWidth: 1 }}
+        >
+          <Ionicons color={BRAND.graphite} name="time-outline" size={14} />
+          <Text className="text-xs font-semibold" style={{ color: BRAND.graphite }}>
+            Too far to copy
+          </Text>
+        </View>
+      )}
+    </Pressable>
   )
 }
