@@ -163,18 +163,30 @@ function CrewTable() {
                   : 'not ranked yet'
               }
               right={
-                <View className="items-end">
-                  <Display color={boardColor(r.ranked ? r.roiPct : null)} size={26}>
-                    {r.ranked ? formatPct(r.roiPct) : '—'}
-                  </Display>
-                  <Text className="text-xs" style={{ color: BRAND.boardDim }}>
-                    {!r.ranked
-                      ? 'not ranked'
-                      : r.pnlUsd != null
-                        ? formatUsd(r.pnlUsd, { signed: true })
-                        : 'amounts hidden'}
-                  </Text>
-                </View>
+                !r.ranked && r.athlete.wallet === athlete.wallet ? (
+                  // Your own row, not ranked yet: how far you are from the board, not a dash.
+                  <View className="items-end">
+                    <Display color={BRAND.boardLamp} size={22}>
+                      {toRank(r, q.data.rules)}
+                    </Display>
+                    <Text className="text-xs" style={{ color: BRAND.boardDim }}>
+                      to get ranked
+                    </Text>
+                  </View>
+                ) : (
+                  <View className="items-end">
+                    <Display color={boardColor(r.ranked ? r.roiPct : null)} size={26}>
+                      {r.ranked ? formatPct(r.roiPct) : '—'}
+                    </Display>
+                    <Text className="text-xs" style={{ color: BRAND.boardDim }}>
+                      {!r.ranked
+                        ? 'not ranked'
+                        : r.pnlUsd != null
+                          ? formatUsd(r.pnlUsd, { signed: true })
+                          : 'amounts hidden'}
+                    </Text>
+                  </View>
+                )
               }
               // Each phrase holds together (non-breaking spaces), so a line only breaks between them.
               subtitle={[
@@ -558,6 +570,13 @@ function capitalize(t: string) {
 }
 
 /** The ranking rule as the server scores it, e.g. "put $50 or more into two or more tokens". */
+/** What's left before you rank: "$50 to go", or the token count once the stake is in. */
+function toRank(r: CrewLeagueRow, rules: RankRules = { minStakeUsd: 50, minTokens: 2 }) {
+  const left = rules.minStakeUsd - (r.boughtUsd ?? 0)
+  if (left > 0) return `$${Math.ceil(left)} to go`
+  return `${rules.minTokens}+ tokens`
+}
+
 export function rankRule(rules: RankRules = { minStakeUsd: 50, minTokens: 2 }) {
   const n = COUNT_WORDS[rules.minTokens] ?? String(rules.minTokens)
   return `put $${rules.minStakeUsd} or more into ${n} or more ${rules.minTokens === 1 ? 'token' : 'tokens'}`

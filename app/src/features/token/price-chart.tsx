@@ -67,9 +67,9 @@ export function PriceChart({ chart, entries }: { chart: TokenSheet['chart']; ent
                 cy={y(closeAt(Math.min(e.at, t1)))}
                 fill={e.side === 'buy' ? BRAND.accent : BRAND.stock}
                 key={`${e.wallet}-${e.at}-${i}`}
-                r={5}
+                r={7}
                 stroke={e.side === 'buy' ? BRAND.stock : BRAND.accent}
-                strokeWidth={2}
+                strokeWidth={2.5}
               />
             ))}
         </Svg>

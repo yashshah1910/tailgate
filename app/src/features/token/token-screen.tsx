@@ -163,7 +163,10 @@ export function TokenScreen({
         <SectionTitle
           right={
             checks.known ? (
-              <Text className="pb-1 text-sm font-semibold" style={{ color: checks.flagged ? BRAND.warn : BRAND.up }}>
+              <Text
+                className="pb-1 text-sm font-semibold"
+                style={{ color: checks.flagged ? BRAND.warn : checks.missing ? BRAND.graphite : BRAND.up }}
+              >
                 {tallyLabel(checks)}
               </Text>
             ) : null
@@ -273,32 +276,42 @@ export function TokenScreen({
       </ScrollView>
       {tailButton && panelY != null && !panelSeen && panelY > viewport - 160 ? (
         // The action is below the fold: one tap takes you there, so the sheet reads top-down
-        // without hiding what it's for.
-        <Pressable
-          accessibilityHint="Scrolls to the trade panel"
-          accessibilityRole="button"
-          onPress={() => scroll.current?.scrollTo({ animated: true, y: panelY - 12 })}
-          style={({ pressed }) => ({
-            alignItems: 'center',
-            backgroundColor: BRAND.accent,
-            borderRadius: 16,
-            bottom: 16,
-            elevation: 6,
-            flexDirection: 'row',
-            gap: 8,
-            justifyContent: 'center',
-            left: 16,
-            opacity: pressed ? 0.9 : 1,
-            paddingVertical: 16,
+        // without hiding what it's for. It sits on a strip of the page colour, so nothing
+        // scrolls through behind it.
+        <View
+          style={{
+            backgroundColor: 'rgba(230, 232, 236, 0.94)',
+            borderTopColor: BRAND.rule,
+            borderTopWidth: 1,
+            bottom: 0,
+            left: 0,
+            paddingHorizontal: 16,
+            paddingVertical: 12,
             position: 'absolute',
-            right: 16,
-          })}
+            right: 0,
+          }}
         >
-          <Display color={BRAND.onAccent} size={22} weight="black">
-            {actionLabel}
-          </Display>
-          <Ionicons color={BRAND.onAccent} name="arrow-down" size={20} />
-        </Pressable>
+          <Pressable
+            accessibilityHint="Scrolls to the trade panel"
+            accessibilityRole="button"
+            onPress={() => scroll.current?.scrollTo({ animated: true, y: panelY - 12 })}
+            style={({ pressed }) => ({
+              alignItems: 'center',
+              backgroundColor: BRAND.accent,
+              borderRadius: 16,
+              flexDirection: 'row',
+              gap: 8,
+              justifyContent: 'center',
+              opacity: pressed ? 0.9 : 1,
+              paddingVertical: 16,
+            })}
+          >
+            <Display color={BRAND.onAccent} size={22} weight="black">
+              {actionLabel}
+            </Display>
+            <Ionicons color={BRAND.onAccent} name="arrow-down" size={20} />
+          </Pressable>
+        </View>
       ) : null}
     </>
   )
