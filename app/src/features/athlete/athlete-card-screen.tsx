@@ -33,8 +33,18 @@ export function AthleteCardView({ wallet, footer }: { wallet: string; footer?: R
   })
   const isYou = wallet === athlete.wallet
 
-  if (q.isLoading) return <Loading label="Reading lifetime PnL from CoinGecko…" />
-  if (q.error || !q.data) return <ErrorState error={q.error} onRetry={() => q.refetch()} />
+  // Keep the footer (Settings, Sign out on the Me tab) reachable even when the card can't load.
+  if (q.isLoading || q.error || !q.data)
+    return (
+      <ScrollView contentContainerClassName="gap-5 px-4 pb-10">
+        {q.isLoading ? (
+          <Loading label="Reading lifetime PnL from CoinGecko…" />
+        ) : (
+          <ErrorState error={q.error} onRetry={() => q.refetch()} />
+        )}
+        {footer}
+      </ScrollView>
+    )
   const a = q.data
   const total = a.realizedPnlUsd != null && a.unrealizedPnlUsd != null ? a.realizedPnlUsd + a.unrealizedPnlUsd : null
   const subtitle = a.name ? shortAddress(a.wallet) : isYou ? 'Your wallet' : 'Solana wallet'
