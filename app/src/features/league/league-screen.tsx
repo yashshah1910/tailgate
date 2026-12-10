@@ -124,7 +124,7 @@ function CrewTable() {
 
   return (
     <ScrollView
-      contentContainerClassName="gap-5 pb-8"
+      contentContainerClassName="gap-5 pb-8 pt-4"
       refreshControl={
         <RefreshControl onRefresh={() => void q.refetch()} refreshing={q.isRefetching} tintColor={BRAND.accent} />
       }
@@ -316,7 +316,7 @@ function SeekerLeague() {
   if (q.error || !q.data) return <ErrorState error={q.error} onRetry={() => q.refetch()} />
   return (
     <ScrollView
-      contentContainerClassName="gap-4 pb-8"
+      contentContainerClassName="gap-4 pb-8 pt-4"
       refreshControl={
         <RefreshControl onRefresh={() => void q.refetch()} refreshing={q.isRefetching} tintColor={BRAND.accent} />
       }
@@ -381,7 +381,7 @@ function Pulse() {
   if (q.error || !q.data) return <ErrorState error={q.error} onRetry={() => q.refetch()} />
   return (
     <ScrollView
-      contentContainerClassName="gap-4 pb-8"
+      contentContainerClassName="gap-4 pb-8 pt-4"
       refreshControl={
         <RefreshControl onRefresh={() => void q.refetch()} refreshing={q.isRefetching} tintColor={BRAND.accent} />
       }
