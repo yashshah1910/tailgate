@@ -1,4 +1,5 @@
 import { getBase58Decoder, getBase64Encoder, getTransactionDecoder } from '@solana/kit'
+import Ionicons from '@/features/ui/ionicons'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useMobileWallet } from '@wallet-ui/react-native-kit'
 import * as Linking from 'expo-linking'
@@ -64,11 +65,14 @@ export function TailPanel({
   sheet,
   side = 'buy',
   tradeId,
+  note,
 }: {
   sheet: TokenSheet
   side?: 'buy' | 'sell'
   /** The crewmate's trade being followed, so the feed can show who tailed it. */
   tradeId?: string
+  /** Why a move opened from the feed is a plain trade here rather than a tail. */
+  note?: string
 }) {
   const { token, athlete } = useRequiredSession()
   // A tail in flight belongs to one wallet and one token: signing in as someone else on this phone
@@ -366,6 +370,14 @@ export function TailPanel({
   return (
     <View className="gap-3">
       <SectionTitle>{title}</SectionTitle>
+      {note ? (
+        <View className="flex-row gap-2 rounded-xl px-3 py-2" style={{ backgroundColor: BRAND.warnSoft }}>
+          <Ionicons color={BRAND.warn} name="information-circle-outline" size={18} />
+          <Text className="flex-1 text-sm leading-5" style={{ color: BRAND.ink }}>
+            {note}
+          </Text>
+        </View>
+      ) : null}
       <Card className="gap-4">
         {side === 'sell' ? (
           <Text accessibilityLiveRegion="polite" className="text-sm leading-5" style={{ color: BRAND.graphite }}>
