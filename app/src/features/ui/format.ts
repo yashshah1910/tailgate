@@ -45,3 +45,9 @@ export function timeAgo(ts: number, now = Date.now()) {
   if (h < 24) return `${h} h ago`
   return `${Math.round(h / 24)} d ago`
 }
+
+/** A percentage as a screen reader should say it: "up 12.5 percent". */
+export function spokenPct(v: number | null | undefined) {
+  if (v == null || !Number.isFinite(v)) return 'no change data'
+  return `${v >= 0 ? 'up' : 'down'} ${Math.abs(v).toFixed(Math.abs(v) >= 100 ? 0 : 1)} percent`
+}

@@ -20,7 +20,7 @@ import {
   Segmented,
   TokenAvatar,
 } from '@/features/ui/components'
-import { formatPct, formatPrice, formatUsd } from '@/features/ui/format'
+import { formatPct, formatPrice, formatUsd, shortAddress, spokenPct } from '@/features/ui/format'
 
 type Tab = 'crew' | 'seekers' | 'pulse'
 
@@ -134,6 +134,11 @@ function CrewTable() {
               name={nameOf(r)}
               onPress={() => openAthlete(r.athlete.wallet)}
               rank={r.rank}
+              rightLabel={
+                r.ranked
+                  ? `${spokenPct(r.roiPct)} this week${r.pnlUsd != null ? `, ${formatUsd(r.pnlUsd, { signed: true })}` : ''}`
+                  : 'not ranked yet'
+              }
               right={
                 <View className="items-end">
                   <Display color={roiColor(r.ranked ? r.roiPct : null)} size={24}>
@@ -219,6 +224,7 @@ function TableRow({
   verified,
   subtitle,
   right,
+  rightLabel,
   first,
   onPress,
 }: {
@@ -228,11 +234,14 @@ function TableRow({
   verified: boolean
   subtitle: string
   right: ReactNode
+  /** What `right` shows, as a screen reader should say it. */
+  rightLabel: string
   first: boolean
   onPress?: () => void
 }) {
   return (
     <Pressable
+      accessibilityLabel={`${rank != null ? `Rank ${rank}` : 'Not ranked'}, ${name ?? shortAddress(wallet)}${verified ? ', Seeker verified' : ''}, ${rightLabel}, ${subtitle}`}
       accessibilityRole="button"
       className="flex-row items-center gap-3 px-4 py-3"
       disabled={!onPress}
@@ -304,6 +313,7 @@ function SeekerLeague() {
                   {formatPct(r.roiPct)}
                 </Display>
               }
+              rightLabel={`${spokenPct(r.roiPct)} this week`}
               subtitle={`${r.trades} trades${r.winRate != null ? `, ${Math.round(r.winRate * 100)}% green` : ''}`}
               verified
               wallet={r.wallet}
@@ -346,6 +356,7 @@ function Pulse() {
             const total = t.buyers + t.sellers || 1
             return (
               <Pressable
+                accessibilityLabel={`${t.symbol ?? t.address.slice(0, 4)}, ${formatPrice(t.priceUsd)}, ${t.buyers} bought, ${t.sellers} sold`}
                 accessibilityRole="button"
                 className="gap-2 px-4 py-3"
                 key={t.address}

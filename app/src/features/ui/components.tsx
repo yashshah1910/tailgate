@@ -4,7 +4,7 @@ import { type ReactNode, useState } from 'react'
 import { Image, Pressable, Text, type TextStyle, View } from 'react-native'
 
 import { BRAND, FONT, JERSEYS } from '@/features/ui/brand'
-import { formatPct, shortAddress } from '@/features/ui/format'
+import { formatPct, shortAddress, spokenPct } from '@/features/ui/format'
 
 /**
  * GeckoTerminal's image CDN answers 403 to Android's default okhttp user agent,
@@ -292,11 +292,7 @@ export function Move({
   const color = good ? BRAND.up : BRAND.down
   const pct = Math.abs(value).toFixed(Math.abs(value) >= 100 ? 0 : 1)
   return (
-    <View
-      accessibilityLabel={`${value >= 0 ? 'up' : 'down'} ${pct} percent`}
-      accessible
-      className="flex-row items-center gap-1"
-    >
+    <View accessibilityLabel={spokenPct(value)} accessible className="flex-row items-center gap-1">
       <Ionicons color={color} name={value >= 0 ? 'caret-up' : 'caret-down'} size={size * 0.55} />
       <Display color={color} size={size}>
         {`${pct}%`}

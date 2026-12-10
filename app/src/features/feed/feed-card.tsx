@@ -5,7 +5,7 @@ import { Pressable, Text, View } from 'react-native'
 import { dexName, type FeedEntry } from '@/features/feed/group'
 import { BRAND } from '@/features/ui/brand'
 import { AthleteAvatar, AthleteName, Display, Move, TokenAvatar } from '@/features/ui/components'
-import { formatAmount, formatPrice, formatUsd, timeAgo } from '@/features/ui/format'
+import { formatAmount, formatPrice, formatUsd, shortAddress, spokenPct, timeAgo } from '@/features/ui/format'
 
 const AVATAR = 44
 
@@ -35,6 +35,8 @@ export function FeedCard({
     <View className="gap-3 px-4 py-4" style={{ borderBottomColor: BRAND.border, borderBottomWidth: 1 }}>
       <View className="flex-row items-center gap-3">
         <Pressable
+          accessibilityHint={onPressAthlete ? 'Opens their athlete card' : undefined}
+          accessibilityLabel={`${item.athlete.name ?? shortAddress(item.athlete.wallet)}${item.athlete.verified ? ', Seeker verified' : ''}. ${verb}${runs}${where ? ` on ${where}` : ''}, ${timeAgo(item.at)}`}
           accessibilityRole="button"
           className="flex-1 flex-row items-center gap-3"
           disabled={!onPressAthlete}
@@ -58,6 +60,7 @@ export function FeedCard({
 
       <Pressable
         accessibilityHint="Opens the chart and safety checks"
+        accessibilityLabel={`${symbol}, ${item.volumeUsd != null ? formatUsd(item.volumeUsd) : item.tokenAmount != null ? formatAmount(item.tokenAmount) : ''} at ${formatPrice(item.priceUsd)}, ${spokenPct(item.changePct)} ${sell ? 'since they sold' : 'since they bought'}`}
         accessibilityRole="button"
         onPress={onPress}
         style={({ pressed }) => ({ marginLeft: AVATAR + 12, opacity: pressed ? 0.85 : 1 })}
