@@ -47,10 +47,71 @@ async function sendPushes(messages: { to: string; title: string; body: string; d
   }
 }
 
+/** How long after you tail a buy you're told when the trader sells. */
+export const EXIT_ALERT_DAYS = 30
+
+/**
+ * Copying someone in is half the trade: when they sell a token whose buy you tailed, you're told,
+ * so you're not left holding after they've gone. Only while you'd still see their trades: a live
+ * row in a crew you're really in, or the public demo crew. Returns the devices told, so the
+ * ordinary crew push doesn't tell them again.
+ */
+export async function notifyTailers(env: Env, wallet: string, recent: Trade[]) {
+  const told = new Set<string>()
+  const sells = recent.filter((t) => t.side === 'sell')
+  if (!sells.length) return told
+  const sold = [...new Set(sells.map((t) => t.tokenAddress))].slice(0, 90)
+  const rows = (
+    await env.DB.prepare(
+      `SELECT p.token AS device, MIN(t.token_address) AS token_address,
+         COALESCE(
+           (SELECT label FROM crew_members WHERE wallet = t.wallet AND label IS NOT NULL
+              AND (crew_id IN (SELECT crew_id FROM crew_members WHERE wallet = tl.wallet AND scouted_by IS NULL)
+                OR crew_id IN (SELECT id FROM crews WHERE is_demo = 1)) LIMIT 1),
+           (SELECT a.skr_name FROM athletes a WHERE a.wallet = t.wallet AND EXISTS (
+              SELECT 1 FROM crew_members x JOIN crew_members y ON x.crew_id = y.crew_id
+              WHERE x.wallet = tl.wallet AND x.scouted_by IS NULL AND y.wallet = t.wallet AND y.scouted_by IS NULL))
+         ) AS name
+       FROM tails tl JOIN trades t ON t.id = tl.trade_id JOIN push_tokens p ON p.wallet = tl.wallet
+       WHERE t.wallet = ? AND t.side = 'buy' AND tl.created_at > ?
+         AND t.token_address IN (${sold.map(() => '?').join(',')})
+         AND (EXISTS (SELECT 1 FROM crew_members m1 JOIN crew_members m2 ON m2.crew_id = m1.crew_id
+                WHERE m1.wallet = t.wallet AND ${liveRow('m1')} AND m2.wallet = tl.wallet AND m2.scouted_by IS NULL)
+           OR EXISTS (SELECT 1 FROM crew_members d JOIN crews k ON k.id = d.crew_id WHERE k.is_demo = 1 AND d.wallet = t.wallet))
+       GROUP BY p.token`,
+    )
+      .bind(wallet, Date.now() - EXIT_ALERT_DAYS * 86_400_000, ...sold)
+      .all<{ device: string; token_address: string; name: string | null }>()
+  ).results
+  if (!rows.length) return told
+  const symbols = new Map(
+    (
+      await env.DB.prepare(`SELECT address, symbol FROM tokens WHERE address IN (${sold.map(() => '?').join(',')})`)
+        .bind(...sold)
+        .all<{ address: string; symbol: string | null }>()
+    ).results.map((r) => [r.address, r.symbol]),
+  )
+  await sendPushes(
+    rows.map((r) => {
+      const sell = sells.filter((t) => t.tokenAddress === r.token_address).reduce((a, b) => (b.blockTs > a.blockTs ? b : a))
+      told.add(r.device)
+      return {
+        to: r.device,
+        title: `${r.name ?? shortWallet(wallet)} sold ${symbols.get(r.token_address) ?? shortWallet(r.token_address)}`,
+        body: 'You tailed their buy. Tap to see where it stands, or sell too.',
+        channelId: 'crew-trades',
+        data: { at: sell.blockTs, side: 'sell', token: sell.tokenAddress, tradeId: sell.id },
+      }
+    }),
+  )
+  return told
+}
+
 /** Notifies crewmates about trades made in the last 30 minutes. */
 export async function notifyCrewmates(env: Env, wallet: string, trades: Trade[]) {
   const recent = trades.filter((t) => !t.isAnomalous && Date.now() - t.blockTs < NOTIFY_WINDOW_MS)
   if (!recent.length) return
+  const told = await notifyTailers(env, wallet, recent)
   const who = await env.DB.prepare('SELECT skr_name, sgt_mint, show_amounts FROM athletes WHERE wallet = ?')
     .bind(wallet)
     .first<{ skr_name: string | null; sgt_mint: string | null; show_amounts: number }>()
@@ -77,6 +138,8 @@ export async function notifyCrewmates(env: Env, wallet: string, trades: Trade[])
     // A scout is someone you watch, not a friend: only their big buys, and not more than one
     // scout push per device every 15 minutes, so ten busy scouts can't bury the phone.
     .filter((r) => !r.as_scout || Date.now() - r.scout_pushed_at >= SCOUT_PUSH_GAP_MS)
+    // Already told about this sell as someone who tailed it.
+    .filter((r) => !told.has(r.token))
   if (!recipients.length) return
   // Symbols in one query, not one per trade.
   const addresses = [...new Set(recent.map((t) => t.tokenAddress))]
@@ -134,7 +197,14 @@ export async function notifyCrewmates(env: Env, wallet: string, trades: Trade[])
         body: shown.length === 1 ? 'Tap to see the chart, or tail it.' : 'Tap to see the latest, or open your feed.',
         // The Android channel the app creates; users can mute it on its own.
         channelId: 'crew-trades',
-        data: { at: focus.blockTs, crewId: r.crew_id, side: focus.side, token: focus.tokenAddress, tradeId: focus.id },
+        data: {
+          at: focus.blockTs,
+          crewId: r.crew_id,
+          price: focus.priceUsd,
+          side: focus.side,
+          token: focus.tokenAddress,
+          tradeId: focus.id,
+        },
       }
     }),
   )

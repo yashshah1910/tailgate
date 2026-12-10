@@ -798,6 +798,48 @@ describe('pushes about a scout', () => {
     expect(closed.invite_code).not.toBe(code)
   })
 
+  it('tells you when a trader you tailed sells, once, and only while you can still see them', async () => {
+    const { notifyCrewmates } = await import('../src/push')
+    await athlete('alice')
+    await env.DB.prepare(
+      "INSERT INTO crews (id, name, invite_code, created_by, created_at, is_demo) VALUES ('d', 'Open', 'DEMODM', 'x', 0, 1)",
+    ).run()
+    await env.DB.prepare("INSERT INTO crew_members (crew_id, wallet, label, joined_at) VALUES ('d', 'pro', 'The Closer', 0)").run()
+    for (const [id, w] of [
+      ['p1', 'pro'],
+      ['s1', 'stranger'],
+    ] as const) {
+      await boughtThisWeek(w, id, [TOKEN])
+      await env.DB.prepare('INSERT INTO tails (tx_signature, wallet, trade_id, created_at) VALUES (?, ?, ?, ?)')
+        .bind(`sig-${id}`, 'alice', id, Date.now())
+        .run()
+    }
+    await env.DB.prepare("INSERT INTO push_tokens (token, wallet, updated_at) VALUES ('ExpoA', 'alice', 0)").run()
+    const sell = (w: string) => ({
+      id: `${w}-sell`,
+      wallet: w,
+      txHash: 'h',
+      tokenAddress: TOKEN,
+      quoteAddress: 'q',
+      tokenAmount: 10,
+      priceUsd: 2,
+      poolDex: null,
+      isAnomalous: false,
+      blockTs: Date.now(),
+      side: 'sell' as const,
+      volumeUsd: 20,
+    })
+    const fetchSpy = vi.mocked(fetch)
+    fetchSpy.mockClear()
+    await notifyCrewmates(env, 'pro', [sell('pro')])
+    await notifyCrewmates(env, 'stranger', [sell('stranger')])
+    const sent = fetchSpy.mock.calls.filter(([u]) => String(u).includes('exp.host'))
+    expect(sent).toHaveLength(1)
+    const push = JSON.parse(String((sent[0]![1] as RequestInit).body))[0]
+    expect(push.title).toMatch(/^The Closer sold /)
+    expect(push.data).toMatchObject({ side: 'sell', token: TOKEN, tradeId: 'pro-sell' })
+  })
+
   it('claim the slot before sending, so racing syncs make one push, and open the big buy it names', async () => {
     const { notifyCrewmates } = await import('../src/push')
     const SEEKER = 'Seeker1111111111111111111111111111111111111'
