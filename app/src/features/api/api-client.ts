@@ -1,3 +1,5 @@
+import { AppState } from 'react-native'
+
 // The Tailgate API (worker/). It holds the CoinGecko key, so the app never does.
 // Set EXPO_PUBLIC_API_URL in app/.env; 10.0.2.2 is the host machine from the Android emulator.
 export const API_URL = (process.env.EXPO_PUBLIC_API_URL ?? 'http://10.0.2.2:8787').replace(/\/$/, '')
@@ -11,11 +13,46 @@ export class ApiError extends Error {
   }
 }
 
+export class NetworkError extends Error {}
+
+/** Resolves once the app is in the foreground (or after `timeoutMs`). */
+function whenActive(timeoutMs = 5000) {
+  if (AppState.currentState === 'active') return Promise.resolve()
+  return new Promise<void>((resolve) => {
+    const timer = setTimeout(done, timeoutMs)
+    const sub = AppState.addEventListener('change', (state) => state === 'active' && done())
+    function done() {
+      clearTimeout(timer)
+      sub.remove()
+      resolve()
+    }
+  })
+}
+
+const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
+
+/**
+ * Calls right after a wallet prompt run while Android still treats the app as in the background,
+ * where its network is blocked and lookups fail. Wait for the foreground and retry a network error twice.
+ */
+async function fetchWithRetry(url: string, init: RequestInit) {
+  for (let attempt = 0; ; attempt++) {
+    await whenActive()
+    try {
+      return await fetch(url, init)
+    } catch (err) {
+      if (attempt >= 2)
+        throw new NetworkError("Can't reach Tailgate. Check your connection and try again.", { cause: err })
+      await sleep(600 * (attempt + 1))
+    }
+  }
+}
+
 export async function apiFetch<T>(
   path: string,
   { body, method = body ? 'POST' : 'GET', token }: { body?: unknown; method?: string; token?: string | null } = {},
 ): Promise<T> {
-  const res = await fetch(API_URL + path, {
+  const res = await fetchWithRetry(API_URL + path, {
     body: body === undefined ? undefined : JSON.stringify(body),
     headers: {
       accept: 'application/json',
