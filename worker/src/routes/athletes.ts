@@ -2,6 +2,7 @@ import { Hono } from 'hono'
 import { HTTPException } from 'hono/http-exception'
 import { CoinGecko } from '../coingecko'
 import { requireSession, type AppEnv } from '../session'
+import { QUOTE_TOKENS } from '../trades'
 
 export const athletes = new Hono<AppEnv>()
 athletes.use('*', requireSession)
@@ -51,6 +52,14 @@ athletes.get('/:wallet', async (c) => {
   const b = balances.data.attributes
   const usd = (v: string | null) => (hideAmounts || v == null ? null : Number(v))
 
+  // SOL and stablecoins are what people trade with, not calls. Rank the rest by total PnL
+  // (realized plus paper) and keep the five best and three worst.
+  const calls = p.token_stats
+    .filter((t) => !QUOTE_TOKENS.has(t.address))
+    .map((t) => ({ t, total: Number(t.realized_pnl_usd ?? 0) + Number(t.unrealized_pnl_usd ?? 0) }))
+    .sort((x, y) => y.total - x.total)
+  const picked = calls.length > 8 ? [...calls.slice(0, 5), ...calls.slice(-3)] : calls
+
   return c.json({
     wallet,
     name: athlete?.skr_name ?? athlete?.label ?? null,
@@ -58,7 +67,7 @@ athletes.get('/:wallet', async (c) => {
     realizedPnlUsd: usd(p.total_realized_pnl_usd),
     unrealizedPnlUsd: usd(p.total_unrealized_pnl_usd),
     tokensTraded: p.total_tokens,
-    topTokens: p.token_stats.slice(0, 8).map((t) => ({
+    topTokens: picked.map(({ t }) => ({
       address: t.address,
       symbol: t.symbol,
       name: t.name,
