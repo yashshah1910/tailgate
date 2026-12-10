@@ -1,10 +1,11 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react'
+import * as SecureStore from 'expo-secure-store'
 import { createMMKV } from 'react-native-mmkv'
 
 import { setUnauthorizedHandler } from '@/features/api/api-client'
 import type { Athlete } from '@/features/api/api-types'
 
-const storage = createMMKV({ id: 'tailgate-session' })
+const legacy = createMMKV({ id: 'tailgate-session' })
 const KEY = 'session'
 
 export interface Session {
@@ -22,24 +23,33 @@ const SessionContext = createContext<SessionContextValue | null>(null)
 
 function readStored(): Session | null {
   try {
-    const raw = storage.getString(KEY)
+    const raw = SecureStore.getItem(KEY) ?? migrateFromMmkv()
     return raw ? (JSON.parse(raw) as Session) : null
   } catch {
     return null
   }
 }
 
-/** Keeps the API session (a bearer token, never a private key) across app restarts. */
+/** Sessions saved before the token moved to the Android Keystore: move them over once. */
+function migrateFromMmkv() {
+  const raw = legacy.getString(KEY)
+  if (!raw) return null
+  SecureStore.setItem(KEY, raw)
+  legacy.remove(KEY)
+  return raw
+}
+
+/** Keeps the API session (a bearer token, never a private key) across restarts, in the Android Keystore. */
 export function SessionProvider({ children }: { children: ReactNode }) {
   const [session, setState] = useState<Session | null>(readStored)
 
   const setSession = useCallback((next: Session) => {
-    storage.set(KEY, JSON.stringify(next))
+    SecureStore.setItem(KEY, JSON.stringify(next))
     setState(next)
   }, [])
 
   const clearSession = useCallback(() => {
-    storage.remove(KEY)
+    void SecureStore.deleteItemAsync(KEY)
     setState(null)
   }, [])
 

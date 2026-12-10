@@ -43,7 +43,8 @@
         }
       ],
       "expo-status-bar",
-      "expo-font"
+      "expo-font",
+      "expo-secure-store"
     ],
     "scheme": "tailgate",
     "slug": "tailgate",
