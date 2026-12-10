@@ -487,7 +487,7 @@ export function ActionButton({
   danger?: boolean
 }) {
   const off = disabled || loading
-  const bg = variant === 'primary' ? (off && !loading ? BRAND.rule : BRAND.accent) : 'transparent'
+  const bg = variant === 'primary' ? (off && !loading ? BRAND.rule : danger ? BRAND.down : BRAND.accent) : 'transparent'
   const fg =
     variant === 'primary'
       ? off && !loading

@@ -1,7 +1,7 @@
 import Ionicons from '@/features/ui/ionicons'
 import { useRouter } from 'expo-router'
 import { Spinner } from 'heroui-native/spinner'
-import { Alert, Pressable, Text, View } from 'react-native'
+import { Pressable, Text, View } from 'react-native'
 
 import type { FeedItem } from '@/features/api/api-types'
 import { useAppCluster } from '@/features/cluster/data-access/cluster-provider'
@@ -9,6 +9,7 @@ import { getPendingKudos } from '@/features/kudos/pending-kudos'
 import { KUDOS_SKR, useKudos } from '@/features/kudos/use-kudos'
 import { useRequiredSession } from '@/features/session/session-provider'
 import { BRAND } from '@/features/ui/brand'
+import { confirmAction } from '@/features/ui/confirm-sheet'
 import { formatError } from '@/features/wallet/util/format-error'
 
 /**
@@ -32,18 +33,26 @@ export function KudosButton({ item }: { item: FeedItem }) {
   const pending = !sent && !kudos.isPending && getPendingKudos(item.id) != null
   const label = pending ? 'Finish' : isMainnet ? `${KUDOS_SKR} SKR` : 'Kudos'
 
-  const send = () => kudos.mutate(item, { onError: (e) => Alert.alert('Kudos not sent', formatError(e)) })
+  const send = () =>
+    kudos.mutate(item, {
+      onError: (e) =>
+        confirmAction({
+          body: formatError(e),
+          cancel: 'Not now',
+          confirm: 'Try again',
+          onConfirm: send,
+          title: 'Kudos not sent',
+        }),
+    })
   const confirm = () => {
     if (!isMainnet || pending) return send()
     const who = item.athlete.name ?? 'this trader'
-    Alert.alert(
-      `Send ${KUDOS_SKR} SKR to ${who}?`,
-      "It goes straight to their wallet. If they've never held SKR, your wallet also pays about 0.002 SOL to open their SKR account.",
-      [
-        { style: 'cancel', text: 'Cancel' },
-        { onPress: send, text: `Send ${KUDOS_SKR} SKR` },
-      ],
-    )
+    confirmAction({
+      body: "It goes straight to their wallet. If they've never held SKR, your wallet also pays about 0.002 SOL to open their SKR account.",
+      confirm: `Send ${KUDOS_SKR} SKR`,
+      onConfirm: send,
+      title: `Send ${KUDOS_SKR} SKR to ${who}?`,
+    })
   }
 
   return (
@@ -63,14 +72,13 @@ export function KudosButton({ item }: { item: FeedItem }) {
           accessibilityRole="button"
           hitSlop={10}
           onPress={() =>
-            Alert.alert(
-              'Kudos are for your crew',
-              `A kudos sends ${KUDOS_SKR} SKR straight to a crewmate's wallet for a good call. These demo wallets are strangers, so start a crew with your friends to give and get them.`,
-              [
-                { style: 'cancel', text: 'Not now' },
-                { onPress: () => router.navigate('/crews'), text: 'Start a crew' },
-              ],
-            )
+            confirmAction({
+              body: `A kudos sends ${KUDOS_SKR} SKR straight to a crewmate's wallet for a good call. These demo wallets are strangers, so start a crew with your friends to give and get them.`,
+              cancel: 'Not now',
+              confirm: 'Start a crew',
+              onConfirm: () => router.navigate('/crews'),
+              title: 'Kudos are for your crew',
+            })
           }
           style={({ pressed }) => ({ opacity: pressed ? 0.7 : 1 })}
         >

@@ -20,6 +20,7 @@ import { usePushNotifications } from '@/features/push/use-push'
 import { SessionProvider, useSession } from '@/features/session/session-provider'
 import { WelcomeScreen } from '@/features/session/welcome-screen'
 import { BRAND } from '@/features/ui/brand'
+import { ConfirmHost } from '@/features/ui/confirm-sheet'
 import { JerseyProvider } from '@/features/ui/jerseys'
 
 void SplashScreen.preventAutoHideAsync()
@@ -79,6 +80,7 @@ function AppTabs() {
   return (
     <>
       <PrivacyPrompt />
+      <ConfirmHost />
       <ActiveCrewJerseys>
         <Tabs
           screenOptions={{

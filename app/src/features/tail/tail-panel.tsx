@@ -3,7 +3,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useMobileWallet } from '@wallet-ui/react-native-kit'
 import * as Linking from 'expo-linking'
 import { useEffect, useState } from 'react'
-import { Alert, Text, View } from 'react-native'
+import { Text, View } from 'react-native'
 
 import type { TokenSheet } from '@/features/api/api-types'
 import { useAppCluster } from '@/features/cluster/data-access/cluster-provider'
@@ -12,6 +12,7 @@ import { reportTail } from '@/features/tail/report-tail'
 import { assertCanPay, assertCanSell, tokenBalance } from '@/features/tail/can-pay'
 import { buildSwap, getQuote, type JupiterQuote, SOL_MINT, toInputAmount, USDC_MINT } from '@/features/tail/jupiter'
 import { BRAND } from '@/features/ui/brand'
+import { confirmAction } from '@/features/ui/confirm-sheet'
 import { ActionButton, Card, Segmented, SectionTitle } from '@/features/ui/components'
 import { displaySymbol, formatAmount, formatUsd, groupDigits } from '@/features/ui/format'
 import { clearPendingTail, getPendingTail, savePendingTail } from '@/features/tail/pending-tail'
@@ -280,14 +281,13 @@ export function TailPanel({
         title: `This moves the price ${impact.toFixed(1)}%`,
       })
     if (!flags.length) return tail.mutate(shown)
-    Alert.alert(
-      flags.length === 1 ? flags[0]!.title : `${flags.length} flags on this token`,
-      flags.length === 1 ? flags[0]!.body : flags.map((f) => `• ${f.title}: ${f.body}`).join('\n\n'),
-      [
-        { style: 'cancel', text: 'Cancel' },
-        { onPress: () => tail.mutate(shown), text: mode === 'sell' ? 'Sell anyway' : 'Go ahead anyway' },
-      ],
-    )
+    confirmAction({
+      confirm: mode === 'sell' ? 'Sell anyway' : 'Go ahead anyway',
+      danger: true,
+      flags,
+      onConfirm: () => tail.mutate(shown),
+      title: flags.length === 1 ? 'One flag on this token' : `${flags.length} flags on this token`,
+    })
   }
 
   return (

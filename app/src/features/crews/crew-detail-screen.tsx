@@ -1,12 +1,13 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { Stack, useRouter } from 'expo-router'
 import { inviteLink } from '@/features/crews/pending-invite'
-import { Alert, Pressable, ScrollView, Share, Text, View } from 'react-native'
+import { Pressable, ScrollView, Share, Text, View } from 'react-native'
 
 import { API_URL, apiFetch } from '@/features/api/api-client'
 import { useCrew } from '@/features/crews/use-crews'
 import { useRequiredSession } from '@/features/session/session-provider'
 import { BRAND } from '@/features/ui/brand'
+import { confirmAction } from '@/features/ui/confirm-sheet'
 import { JerseyProvider } from '@/features/ui/jerseys'
 import {
   ActionButton,
@@ -52,20 +53,30 @@ export function CrewDetailScreen({ id }: { id: string }) {
   if (crew.error || !crew.data) return <ErrorState error={crew.error} onRetry={() => crew.refetch()} />
   const c = crew.data
   const confirmLeave = () =>
-    Alert.alert(`Leave ${c.name}?`, 'You can rejoin later with the invite code.', [
-      { style: 'cancel', text: 'Stay' },
-      { onPress: () => leave.mutate(), style: 'destructive', text: 'Leave crew' },
-    ])
+    confirmAction({
+      body: 'You can rejoin later with the invite code.',
+      cancel: 'Stay',
+      confirm: 'Leave crew',
+      danger: true,
+      onConfirm: () => leave.mutate(),
+      title: `Leave ${c.name}?`,
+    })
   const confirmRotate = () =>
-    Alert.alert('Make a new invite code?', 'The current code and any links you shared stop working.', [
-      { style: 'cancel', text: 'Keep it' },
-      { onPress: () => rotate.mutate(), text: 'New code' },
-    ])
+    confirmAction({
+      body: 'The current code and any links you shared stop working.',
+      cancel: 'Keep it',
+      confirm: 'Make a new code',
+      onConfirm: () => rotate.mutate(),
+      title: 'Make a new invite code?',
+    })
   const confirmRemove = (wallet: string, name: string) =>
-    Alert.alert(`Remove ${name}?`, "They leave the crew, and the invite code changes so they can't rejoin with it.", [
-      { style: 'cancel', text: 'Cancel' },
-      { onPress: () => remove.mutate(wallet), style: 'destructive', text: 'Remove' },
-    ])
+    confirmAction({
+      body: "They leave the crew, and the invite code changes so they can't rejoin with it.",
+      confirm: `Remove ${name}`,
+      danger: true,
+      onConfirm: () => remove.mutate(wallet),
+      title: `Remove ${name}?`,
+    })
 
   return (
     // This crew's own kits, even when it isn't the one on Feed and League.
