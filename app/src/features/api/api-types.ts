@@ -117,6 +117,8 @@ export interface TokenSheet {
     honeypot: string
     /** A regulated issuer (e.g. xStocks) holding the mint authority, known from the chain. */
     issuer?: string | null
+    /** Token-2022 extensions that let someone else move, block, tax or freeze tokens; null if unread. */
+    extensions?: string[] | null
     holders: number | null
     top10HolderPct: number | null
   }

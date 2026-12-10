@@ -267,7 +267,14 @@ export function TailPanel({
   }
 
   const heldTokens = decimals != null ? formatAmount(Number(held) / 10 ** decimals) : null
-  const title = side === 'buy' ? 'Tail this move' : mode === 'buy' ? `Buy ${symbol}` : 'Tail this sell'
+  // Without a crewmate's trade (a trending token, say) it's a plain buy, and says so.
+  const title = !tradeId
+    ? `Buy ${symbol}`
+    : side === 'buy'
+      ? 'Tail this move'
+      : mode === 'buy'
+        ? `Buy ${symbol}`
+        : 'Tail this sell'
   const actionLabel = tail.isPending
     ? inFlight
       ? 'Waiting for your wallet…'

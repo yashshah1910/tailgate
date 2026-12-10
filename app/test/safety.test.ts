@@ -15,6 +15,7 @@ function sheet(over: Partial<TokenSheet['safety']> = {}, reserveUsd: number | nu
     pool: reserveUsd == null ? null : { address: 'POOL', name: 'TOK / SOL', reserveUsd, volume24hUsd: 0 },
     priceUsd: 1,
     safety: {
+      extensions: [],
       freezeAuthorityRevoked: true,
       gtScore: 80,
       holders: 1000,
@@ -40,9 +41,20 @@ describe('safety', () => {
     expect(safetyTally(s).flagged).toBe(1)
   })
 
+  it('flags Token-2022 extensions that let someone else move or block tokens, unless the issuer is known', () => {
+    const s = sheet({ extensions: ['permanentDelegate', 'transferHook'] })
+    expect(safetyFlags(s)).toEqual([
+      {
+        body: "Its owner can move or burn tokens out of anyone's wallet. Every transfer runs its owner's program, which can block sells.",
+        title: '2 risky token extensions',
+      },
+    ])
+    expect(safetyFlags(sheet({ extensions: ['permanentDelegate'], issuer: 'xStocks' }))).toEqual([])
+  })
+
   it('raises nothing for a deep, clean token', () => {
     expect(safetyFlags(sheet())).toEqual([])
-    expect(safetyTally(sheet())).toEqual({ flagged: 0, known: 6, missing: 0, total: 6 })
+    expect(safetyTally(sheet())).toEqual({ flagged: 0, known: 7, missing: 0, total: 7 })
   })
 
   it('names every flag the sheet shows, so the confirm matches it', () => {

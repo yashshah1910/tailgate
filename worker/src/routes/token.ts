@@ -10,30 +10,81 @@ token.use('*', requireSession)
 
 const BASE58 = /^[1-9A-HJ-NP-Za-km-z]{32,44}$/
 
-/**
- * Mint authorities of regulated tokenized-asset issuers, read from the chain. Their tokens keep
- * mint and freeze control on purpose (issuing, redeeming, compliance), so those aren't rug signs.
- * Matched on the authority itself, which nobody else can hold, never on a name or symbol.
- */
-export const KNOWN_ISSUERS: Record<string, string> = {
-  // xStocks (Backed): shared by NVDAx, SPCXx, GLDx and the rest.
-  '7pt9tkctJPK7PPNQJ77GKg8ZffSF6QxoMiCFYHxrtaCj': 'xStocks',
-}
+const TOKEN_2022 = 'TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb'
 
-interface MintInfo {
+/**
+ * Regulated tokenized-asset issuers, as the chain shows them. Their tokens keep mint and freeze
+ * control on purpose (issuing, redeeming, compliance), so those aren't rug signs. Anyone can *name*
+ * another wallet as their mint authority, so a token counts only when it is a Token-2022 mint whose
+ * mint AND freeze authorities are both the issuer's: freeze can't be pointed elsewhere to fake it.
+ */
+export const KNOWN_ISSUERS: { name: string; mintAuthority: string; freezeAuthority: string }[] = [
+  // xStocks (Backed): shared by NVDAx, SPCXx, GLDx and the rest.
+  {
+    freezeAuthority: 'JDq14BWvqCRFNu1krb12bcRpbGtJZ1FLEakMw6FdxJNs',
+    mintAuthority: '7pt9tkctJPK7PPNQJ77GKg8ZffSF6QxoMiCFYHxrtaCj',
+    name: 'xStocks',
+  },
+]
+
+/**
+ * Token-2022 extensions that let someone other than the holder move, block, tax or freeze tokens.
+ * Each is a reason to look twice before buying.
+ */
+export const RISKY_EXTENSIONS = [
+  'permanentDelegate',
+  'transferHook',
+  'transferFeeConfig',
+  'pausableConfig',
+  'defaultAccountState',
+  'nonTransferable',
+] as const
+
+export interface MintInfo {
   decimals: number
   mintAuthority: string | null
   freezeAuthority: string | null
+  program: string
+  extensions: string[]
+}
+
+/** The issuer behind a mint, only when the program and both authorities all match it. */
+export function issuerOf(m: MintInfo | null) {
+  if (!m || m.program !== TOKEN_2022) return null
+  return KNOWN_ISSUERS.find((i) => i.mintAuthority === m.mintAuthority && i.freezeAuthority === m.freezeAuthority)?.name ?? null
+}
+
+/** The risky extensions a mint has, in a stable order. */
+export function riskyExtensions(m: MintInfo) {
+  return RISKY_EXTENSIONS.filter((e) => m.extensions.includes(e))
 }
 
 /** The mint account itself: exact decimals and whether the mint and freeze authorities are gone. */
 async function readMint(rpcUrl: string, mint: string): Promise<MintInfo | null> {
   try {
     const res = await createSolanaRpc(rpcUrl).getAccountInfo(address(mint), { encoding: 'jsonParsed' }).send()
-    const data = res.value?.data as { parsed?: { type?: string; info?: Partial<MintInfo> } } | undefined
+    const data = res.value?.data as
+      | {
+          parsed?: {
+            type?: string
+            info?: {
+              decimals?: number
+              mintAuthority?: string | null
+              freezeAuthority?: string | null
+              extensions?: { extension: string }[]
+            }
+          }
+        }
+      | undefined
     const info = data?.parsed?.type === 'mint' ? data.parsed.info : undefined
     if (!info || typeof info.decimals !== 'number') return null
-    return { decimals: info.decimals, mintAuthority: info.mintAuthority ?? null, freezeAuthority: info.freezeAuthority ?? null }
+    return {
+      decimals: info.decimals,
+      mintAuthority: info.mintAuthority ?? null,
+      freezeAuthority: info.freezeAuthority ?? null,
+      program: String(res.value?.owner ?? ''),
+      extensions: (info.extensions ?? []).map((e) => e.extension),
+    }
   } catch {
     return null
   }
@@ -54,11 +105,13 @@ function revoked(onChain: MintInfo | null, key: 'mintAuthority' | 'freezeAuthori
 token.get('/:mint', async (c) => {
   const mint = c.req.param('mint')
   if (!BASE58.test(mint)) throw new HTTPException(400, { message: 'Not a Solana token address.' })
-  // Only tokens someone on Tailgate traded: the sheet is not a free proxy for any address.
-  const known = await c.env.DB.prepare('SELECT 1 FROM trades WHERE token_address = ? LIMIT 1').bind(mint).first()
-  if (!known) throw new HTTPException(404, { message: 'Tailgate only shows tokens traded by athletes it follows.' })
+  // Only tokens someone on Tailgate traded, or that Pulse lists as trending: the sheet is not a free
+  // proxy for any address.
   const crewId = c.req.query('crew')
   const cg = new CoinGecko(c.env)
+  const known = await c.env.DB.prepare('SELECT 1 FROM trades WHERE token_address = ? LIMIT 1').bind(mint).first()
+  if (!known && !(await cg.trendingTokens(20).catch(() => [])).some((t) => t.address === mint))
+    throw new HTTPException(404, { message: 'Tailgate only shows tokens traded by athletes it follows.' })
 
   const [info, pools, weekly, prices, onChain] = await Promise.all([
     cg.tokenInfo(mint),
@@ -118,7 +171,9 @@ token.get('/:mint', async (c) => {
       mintAuthorityRevoked: revoked(onChain, 'mintAuthority', a.mint_authority),
       freezeAuthorityRevoked: revoked(onChain, 'freezeAuthority', a.freeze_authority),
       honeypot: a.is_honeypot ?? 'unknown',
-      issuer: onChain?.mintAuthority ? (KNOWN_ISSUERS[onChain.mintAuthority] ?? null) : null,
+      issuer: issuerOf(onChain),
+      // Null when the mint couldn't be read; an empty list means none of the risky ones.
+      extensions: onChain ? riskyExtensions(onChain) : null,
       holders: a.holders?.count ?? null,
       top10HolderPct: a.holders?.distribution_percentage?.top_10 != null ? Number(a.holders.distribution_percentage.top_10) : null,
     },

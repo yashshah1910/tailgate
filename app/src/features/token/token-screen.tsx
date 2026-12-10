@@ -164,6 +164,20 @@ export function TokenScreen({
             value={authorityLabel(s.safety.freezeAuthorityRevoked, s.safety.issuer)}
             warn={s.safety.freezeAuthorityRevoked === false && !s.safety.issuer}
           />
+          <Row
+            icon="construct-outline"
+            label="Token extensions that can move, block or tax tokens"
+            value={
+              s.safety.extensions == null
+                ? '—'
+                : !s.safety.extensions.length
+                  ? 'None'
+                  : s.safety.issuer
+                    ? `${s.safety.extensions.length}, issuer`
+                    : `${s.safety.extensions.length} found`
+            }
+            warn={!!s.safety.extensions?.length && !s.safety.issuer}
+          />
           {s.safety.top10HolderPct != null ? (
             <Row
               icon="pie-chart-outline"
@@ -175,8 +189,8 @@ export function TokenScreen({
         </View>
         {s.safety.issuer ? (
           <Text className="text-sm" style={{ color: BRAND.graphite }}>
-            A tokenized asset from {s.safety.issuer}. The issuer keeps mint and freeze control to issue and redeem it,
-            so those aren&apos;t counted as flags.
+            A tokenized asset from {s.safety.issuer}. The issuer keeps mint and freeze control and compliance extensions
+            to issue and redeem it, so those aren&apos;t counted as flags.
           </Text>
         ) : null}
 

@@ -9,6 +9,16 @@ export const UNVETTED_POOL_USD = 5_000
 export const CONFIRM_IMPACT_PCT = 5
 export const BLOCK_IMPACT_PCT = 15
 
+/** What each risky Token-2022 extension lets its owner do, in a holder's terms. */
+export const EXTENSION_RISK: Record<string, string> = {
+  defaultAccountState: 'New holders can start out frozen.',
+  nonTransferable: "It can't be sent or sold at all.",
+  pausableConfig: 'Its owner can pause every transfer, sells included.',
+  permanentDelegate: "Its owner can move or burn tokens out of anyone's wallet.",
+  transferFeeConfig: 'A fee is taken on every transfer.',
+  transferHook: "Every transfer runs its owner's program, which can block sells.",
+}
+
 export interface SafetyFlag {
   title: string
   body: string
@@ -44,6 +54,12 @@ export function safetyFlags(s: TokenSheet): SafetyFlag[] {
       body: "Its creator can still freeze anyone's tokens, so you might not be able to sell.",
       title: 'Freeze authority active',
     })
+  const risky = issued ? [] : (s.safety.extensions ?? [])
+  if (risky.length)
+    flags.push({
+      body: risky.map((e) => EXTENSION_RISK[e] ?? e).join(' '),
+      title: risky.length === 1 ? 'A risky token extension' : `${risky.length} risky token extensions`,
+    })
   if (s.safety.top10HolderPct != null && s.safety.top10HolderPct > 50)
     flags.push({
       body: 'Pools included, so some of it may be liquidity. Still, a few big sellers can sink the price.',
@@ -61,6 +77,7 @@ export function safetyTally(s: TokenSheet) {
     s.safety.mintAuthorityRevoked == null ? null : !s.safety.mintAuthorityRevoked && !s.safety.issuer,
     s.safety.freezeAuthorityRevoked == null ? null : !s.safety.freezeAuthorityRevoked && !s.safety.issuer,
     s.safety.top10HolderPct == null ? null : s.safety.top10HolderPct > 50,
+    s.safety.extensions == null ? null : !s.safety.issuer && s.safety.extensions.length > 0,
   ]
   const flagged = readings.filter((r) => r === true).length
   const known = readings.filter((r) => r != null).length

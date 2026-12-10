@@ -281,13 +281,17 @@ describe('seeker privacy', () => {
 })
 
 describe('token sheet', () => {
-  it('refuses tokens nobody on Tailgate traded, without calling CoinGecko', async () => {
+  it('refuses tokens nobody on Tailgate traded and that are not trending, asking CoinGecko only for the trending list', async () => {
     const t = await athlete('alice')
     const fetchSpy = vi.mocked(fetch)
     fetchSpy.mockClear()
     const res = await call('/token/Unknwn1111111111111111111111111111111111', t)
     expect(res.status).toBe(404)
-    expect(fetchSpy).not.toHaveBeenCalled()
+    // The one call allowed is the shared, cached trending list: never anything about this address.
+    for (const [url] of fetchSpy.mock.calls) {
+      expect(String(url)).toContain('/trending_pools')
+      expect(String(url)).not.toContain('Unknwn')
+    }
   })
 })
 
