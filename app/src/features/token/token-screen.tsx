@@ -86,7 +86,9 @@ export function TokenScreen({
   const title = typeof heading === 'function' ? heading(s) : heading
   // "Before you tail this sell" → "Tail this sell": the jump button says what the panel does.
   const action = title.replace(/^Before you /, '')
-  const actionLabel = action === 'tail' ? 'Tail this move' : action.charAt(0).toUpperCase() + action.slice(1)
+  // One word ("buy", "sell", "trade") gets the token's name: "Buy TWO".
+  const verb = action === 'tail' ? 'Tail this move' : action.charAt(0).toUpperCase() + action.slice(1)
+  const actionLabel = /\s/.test(verb) ? verb : `${verb} ${displaySymbol(s.symbol) ?? 'it'}`
   const checksOpen = showChecks || checks.flagged > 0
 
   return (
