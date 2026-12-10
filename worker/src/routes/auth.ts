@@ -3,10 +3,12 @@ import { getPrimarySkrDomain } from '@solana-mobile/skr-domain'
 import { address, createSolanaRpc } from '@solana/kit'
 import { Hono } from 'hono'
 import { HTTPException } from 'hono/http-exception'
+import { rateLimit } from '../rate-limit'
 import { createSession, type AppEnv } from '../session'
 import { createIssuedSignIn, verifySiws, type IssuedSignIn, type SignInProof } from '../siws'
 
 export const auth = new Hono<AppEnv>()
+auth.use('*', rateLimit('AUTH_LIMITER'))
 
 /** Step 1: the server issues the whole sign-in payload and keeps it for 5 minutes. */
 auth.post('/nonce', async (c) => {

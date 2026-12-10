@@ -8,6 +8,11 @@
     { "binding": "DB", "database_name": "tailgate", "database_id": "8b868e27-93ee-478b-82cc-d40b04d774ee", "migrations_dir": "migrations" }
   ],
   "triggers": { "crons": ["*/5 * * * *"] },
+  // namespace_id is any number unique to this account's limiters; it is not a secret.
+  "ratelimits": [
+    { "name": "API_LIMITER", "namespace_id": "4101", "simple": { "limit": 120, "period": 60 } },
+    { "name": "AUTH_LIMITER", "namespace_id": "4102", "simple": { "limit": 20, "period": 60 } }
+  ],
   "vars": {
     "SIWS_DOMAIN": "tailgate.app",
     "COINGECKO_BASE_URL": "https://pro-api.coingecko.com/api/v3"

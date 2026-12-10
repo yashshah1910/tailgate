@@ -31,5 +31,8 @@ export const requireSession = createMiddleware<AppEnv>(async (c, next) => {
     .first<{ wallet: string }>()
   if (!row) throw new HTTPException(401, { message: 'Session expired. Sign in again.' })
   c.set('wallet', row.wallet)
+  const limiter = c.env.API_LIMITER
+  if (limiter && !(await limiter.limit({ key: row.wallet })).success)
+    throw new HTTPException(429, { message: 'Too many requests. Wait a minute and try again.' })
   await next()
 })
