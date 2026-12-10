@@ -1,4 +1,10 @@
 import type { Env } from './env'
+import { TtlCache } from './ttl-cache'
+
+/** Upstream responses shared by every request this isolate serves. Keys hold no secrets. */
+const responses = new TtlCache<Promise<unknown>>(400)
+const prices = new TtlCache<number | null>(5000)
+const PRICE_TTL_MS = 30_000
 
 export class CoinGeckoError extends Error {
   constructor(
@@ -40,9 +46,19 @@ export interface TokenMeta {
 export class CoinGecko {
   constructor(private readonly env: Pick<Env, 'COINGECKO_API_KEY' | 'COINGECKO_BASE_URL'>) {}
 
-  private async get<T>(path: string, query: Record<string, string | number | boolean | undefined> = {}): Promise<T> {
+  /** GET a CoinGecko path. With `ttlMs`, identical calls within that window reuse one response. */
+  private get<T>(
+    path: string,
+    query: Record<string, string | number | boolean | undefined> = {},
+    ttlMs = 0,
+  ): Promise<T> {
     const url = new URL(this.env.COINGECKO_BASE_URL + path)
     for (const [k, v] of Object.entries(query)) if (v !== undefined) url.searchParams.set(k, String(v))
+    if (!ttlMs) return this.fetchJson<T>(url, path)
+    return responses.wrap(url.toString(), ttlMs, () => this.fetchJson<T>(url, path))
+  }
+
+  private async fetchJson<T>(url: URL, path: string): Promise<T> {
     const isPro = url.hostname.startsWith('pro-api.')
     const res = await fetch(url, {
       headers: {
@@ -77,7 +93,7 @@ export class CoinGecko {
       networks: 'solana',
       sort: 'realized_pnl_usd_desc',
       per_page: 50,
-    })
+    }, 120_000)
   }
 
   walletBalances(wallet: string) {
@@ -85,18 +101,28 @@ export class CoinGecko {
       networks: 'solana',
       value_usd_min: 1,
       per_page: 50,
-    })
+    }, 120_000)
   }
 
   /** Current USD prices for up to 100 Solana token addresses. */
   async tokenPrices(addresses: string[]): Promise<Record<string, number>> {
     const out: Record<string, number> = {}
-    for (const batch of chunk(unique(addresses), 100)) {
+    // Prices are cached per token for 30 s, so only tokens not seen recently go upstream.
+    const missing: string[] = []
+    for (const a of unique(addresses)) {
+      const hit = prices.get(a)
+      if (hit === undefined) missing.push(a)
+      else if (hit != null) out[a] = hit
+    }
+    for (const batch of chunk(missing, 100)) {
       const res = await this.get<{ data: { attributes: { token_prices: Record<string, string | null> } } }>(
         `/onchain/simple/networks/solana/token_price/${batch.join(',')}`,
       )
-      for (const [addr, price] of Object.entries(res.data.attributes.token_prices)) {
-        if (price != null) out[addr] = Number(price)
+      const got = res.data.attributes.token_prices
+      for (const a of batch) {
+        const price = got[a] != null ? Number(got[a]) : null
+        prices.set(a, price, PRICE_TTL_MS)
+        if (price != null) out[a] = price
       }
     }
     return out
@@ -123,13 +149,14 @@ export class CoinGecko {
   }
 
   tokenInfo(address: string) {
-    return this.get<{ data: { attributes: Record<string, unknown> } }>(`/onchain/networks/solana/tokens/${address}/info`)
+    return this.get<{ data: { attributes: Record<string, unknown> } }>(`/onchain/networks/solana/tokens/${address}/info`, {}, 600_000)
   }
 
   tokenPools(address: string) {
     return this.get<{ data: { attributes: { address: string; name: string; reserve_in_usd: string; volume_usd: { h24: string } }; relationships?: unknown }[] }>(
       `/onchain/networks/solana/tokens/${address}/pools`,
       { sort: 'h24_volume_usd_liquidity_desc' },
+      60_000,
     )
   }
 
@@ -138,6 +165,7 @@ export class CoinGecko {
     const res = await this.get<{ data: { attributes: { ohlcv_list: [number, number, number, number, number, number][] } } }>(
       `/onchain/networks/solana/tokens/${address}/ohlcv/${timeframe}`,
       { aggregate, limit, currency: 'usd' },
+      120_000,
     )
     return [...res.data.attributes.ohlcv_list].sort((a, b) => a[0] - b[0])
   }
