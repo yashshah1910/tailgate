@@ -13,7 +13,7 @@ import { requireSession, type AppEnv } from '../session'
 import { rowToTrade, syncWallet, type TradeRow } from '../sync'
 import { changeSinceTrade } from '../trades'
 import { TtlCache } from '../ttl-cache'
-import { exitSellSql } from '../exits'
+import { exitAvgPriceSql, exitSellSql } from '../exits'
 
 export const crews = new Hono<AppEnv>()
 crews.use('*', requireSession)
@@ -357,7 +357,7 @@ crews.get('/:id/feed', async (c) => {
          EXISTS (SELECT 1 FROM tails WHERE trade_id = t.id AND wallet = ?) AS you_tailed,
          (SELECT note FROM trade_notes WHERE trade_id = t.id AND wallet = t.wallet) AS note,
          -- A buy they've since sold: copying it now is buying what they've left.
-         CASE WHEN t.side = 'buy' THEN ${exitSellSql('t', "s.block_ts || ':' || COALESCE(s.price_usd, 0)")} END AS sold
+         CASE WHEN t.side = 'buy' THEN ${exitSellSql('t', `s.block_ts || ':' || COALESCE(${exitAvgPriceSql('t')}, 0)`)} END AS sold
        FROM trades t LEFT JOIN tokens k ON k.address = t.token_address
        WHERE t.wallet IN (${wallets.map(() => '?').join(',')})
          AND (t.block_ts < ? OR (t.block_ts = ? AND ? != '' AND t.id < ?))
@@ -409,6 +409,8 @@ crews.get('/:id/feed', async (c) => {
         youTailed: r.you_tailed === 1,
         /** For a buy: when they first sold that token afterwards, if they have. */
         soldAt: r.sold ? Number(r.sold.split(':')[0]) : null,
+        /** The average price they sold at on the way out, so a grouped run can score its own round trip. */
+        soldPriceUsd: r.sold && Number(r.sold.split(':')[1]) > 0 ? Number(r.sold.split(':')[1]) : null,
         /** Their round trip on a buy they've got out of: their sell price against their buy. */
         soldPct:
           r.sold && r.price_usd > 0 && Number(r.sold.split(':')[1]) > 0 ? (Number(r.sold.split(':')[1]) / r.price_usd - 1) * 100 : null,

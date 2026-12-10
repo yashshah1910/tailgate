@@ -5,7 +5,7 @@ import { requireSession, type AppEnv } from '../session'
 import { CoinGecko } from '../coingecko'
 import { leaderNameSql, visibleSql } from '../leader-name'
 import { liveRow } from '../live-rows'
-import { CLOSES_SQL, exitSellSql } from '../exits'
+import { CLOSES_SQL, exitAvgPriceSql, exitSellSql } from '../exits'
 import { yourExitSql } from '../push'
 import { syncMembers } from './crews'
 import { checkTailTx, type TailTx } from '../tails'
@@ -93,7 +93,7 @@ tails.get('/mine', async (c) => {
          ${leaderNameSql('t.wallet', 'tl.wallet')} AS leader_name,
          -- When they sold what you tailed them buying, if you can still see them.
          CASE WHEN t.side = 'buy' AND ${visibleSql('t.wallet', 'tl.wallet')} THEN
-           ${exitSellSql('t', "s.id || ':' || s.block_ts || ':' || COALESCE(s.price_usd, 0)")} END AS leader_sell,
+           ${exitSellSql('t', `s.id || ':' || s.block_ts || ':' || COALESCE(${exitAvgPriceSql('t')}, 0)`)} END AS leader_sell,
          -- Your own exit from a buy you tailed (a sale before you tailed doesn't count).
          CASE WHEN t.side = 'buy' THEN ${yourExitSql('price_usd')} END AS your_exit,
          CASE WHEN t.side = 'buy' THEN ${yourExitSql('block_ts')} END AS your_exit_at,

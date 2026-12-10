@@ -139,7 +139,8 @@ export async function notifyTailers(env: Env, wallet: string, recent: Trade[]) {
         title: `${d.name ?? shortWallet(wallet)} sold ${symbol(first)}${more ? ` and ${more} more you tailed` : ''}`,
         body: 'You tailed their buy. Tap to see where it stands, or sell too.',
         channelId: 'crew-trades',
-        data: { at: sell.blockTs, side: 'sell', token: sell.tokenAddress, tradeId: sell.id },
+        // exit: opened as the trader's exit from a position you hold (the screen reads as a sale).
+        data: { at: sell.blockTs, exit: 1, side: 'sell', token: sell.tokenAddress, tradeId: sell.id, wallet },
       }
     }),
   )

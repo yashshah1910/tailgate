@@ -1,18 +1,34 @@
+import { liveRow } from './live-rows'
+
 /** A trader is out of a buy once they've sold at least this share of it: a trim isn't an exit. */
 export const EXIT_SHARE = 0.5
 
+/** SQL: trade `x` is no later than sell `s` (time, then id): the running totals up to that sell. */
+const upTo = (x: string) => `${x}.block_ts <= s.block_ts AND (${x}.block_ts < s.block_ts OR ${x}.id <= s.id)`
+
 /**
- * SQL for the sell that took the trader (`t`, a buy) out: the first one by which they'd sold
- * EXIT_SHARE of what they bought, counting every sell since. `expr` reads from that sell (`s`);
- * null while they still hold most of it.
+ * SQL for the sell that took the trader out of a buy (`t`): the first one by which their sells
+ * since add up to EXIT_SHARE of everything they bought from `t` on (so a trader who keeps adding
+ * isn't "out" after a trim). `expr` reads from that sell (`s`); null while they still hold most.
  */
 export function exitSellSql(t: string, expr: string) {
   return `(SELECT ${expr} FROM trades s
     WHERE s.wallet = ${t}.wallet AND s.token_address = ${t}.token_address AND s.side = 'sell' AND s.block_ts > ${t}.block_ts
       AND (SELECT SUM(s2.token_amount) FROM trades s2 WHERE s2.wallet = s.wallet AND s2.token_address = s.token_address
-        AND s2.side = 'sell' AND s2.block_ts > ${t}.block_ts
-        AND (s2.block_ts < s.block_ts OR (s2.block_ts = s.block_ts AND s2.id <= s.id))) >= ${EXIT_SHARE} * ${t}.token_amount
+        AND s2.side = 'sell' AND s2.block_ts > ${t}.block_ts AND ${upTo('s2')})
+      >= ${EXIT_SHARE} * (SELECT SUM(b2.token_amount) FROM trades b2 WHERE b2.wallet = s.wallet
+        AND b2.token_address = s.token_address AND b2.side = 'buy' AND b2.block_ts >= ${t}.block_ts AND ${upTo('b2')})
     ORDER BY s.block_ts, s.id LIMIT 1)`
+}
+
+/**
+ * SQL, inside exitSellSql's `expr`, for the average price the trader sold at on the way out
+ * (every sell since the buy, up to the exit, weighted by amount): a trim at the top counts.
+ */
+export function exitAvgPriceSql(t: string) {
+  return `(SELECT SUM(s3.volume_usd) / NULLIF(SUM(s3.token_amount), 0) FROM trades s3 WHERE s3.wallet = s.wallet
+    AND s3.token_address = s.token_address AND s3.side = 'sell' AND s3.block_ts > ${t}.block_ts
+    AND s3.block_ts <= s.block_ts AND (s3.block_ts < s.block_ts OR s3.id <= s.id))`
 }
 
 /**
@@ -24,3 +40,16 @@ export const CLOSES_SQL = `(t.side = 'sell' AND EXISTS (SELECT 1 FROM tails b JO
     AND NOT EXISTS (SELECT 1 FROM tails c JOIN trades ct ON ct.id = c.trade_id WHERE c.wallet = tl.wallet
       AND ct.token_address = t.token_address AND ct.side = 'sell' AND c.created_at > b.created_at
       AND c.created_at < tl.created_at)))`
+
+/** When the trader was out of a crew member's buy (by the rule above), or null; null for anything else. */
+export async function crewTradeSoldAt(db: D1Database, crewId: string, tradeId: string, mint: string) {
+  const row = await db
+    .prepare(
+      `SELECT ${exitSellSql('t', 's.block_ts')} AS sold FROM trades t
+       JOIN crew_members m ON m.wallet = t.wallet AND m.crew_id = ? AND ${liveRow('m')}
+       WHERE t.id = ? AND t.token_address = ? AND t.side = 'buy'`,
+    )
+    .bind(crewId, tradeId, mint)
+    .first<{ sold: number | null }>()
+  return row?.sold ?? null
+}

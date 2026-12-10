@@ -6,6 +6,7 @@ import { HTTPException } from 'hono/http-exception'
 import { CoinGecko } from '../coingecko'
 import { requireSession, type AppEnv } from '../session'
 import { SOL } from '../trades'
+import { crewTradeSoldAt } from '../exits'
 
 export const token = new Hono<AppEnv>()
 token.use('*', requireSession)
@@ -156,6 +157,7 @@ token.get('/:mint', async (c) => {
   }
 
   let entries: { wallet: string; side: string; priceUsd: number; at: number; name: string | null }[] = []
+  let tradeSoldAt: number | null = null
   if (crewId) {
     const member = await c.env.DB.prepare(
       'SELECT 1 FROM crews c WHERE c.id = ? AND (c.is_demo = 1 OR EXISTS (SELECT 1 FROM crew_members WHERE crew_id = c.id AND wallet = ? AND scouted_by IS NULL))',
@@ -172,6 +174,10 @@ token.get('/:mint', async (c) => {
         .bind(crewId, mint)
         .all<{ wallet: string; side: string; price_usd: number; block_ts: number; name: string | null }>()
       entries = rows.results.map((r) => ({ wallet: r.wallet, side: r.side, priceUsd: r.price_usd, at: r.block_ts, name: r.name }))
+      // Opened on a crew trade (a push, a card): whether the trader is out of that buy since, by the
+      // same rule as the feed, so a buy they've left is never offered as a tail.
+      const tradeId = c.req.query('trade')
+      if (tradeId) tradeSoldAt = await crewTradeSoldAt(c.env.DB, crewId, tradeId, mint)
     }
   }
 
@@ -188,6 +194,7 @@ token.get('/:mint', async (c) => {
     chart: ohlcv.map(([t, , , , close]) => ({ t: t * 1000, close })),
     chartRange: young ? '24h' : '7d',
     entries,
+    tradeSoldAt,
     safety: {
       gtScore: a.gt_score ?? null,
       mintAuthorityRevoked: revoked(onChain, 'mintAuthority', a.mint_authority),

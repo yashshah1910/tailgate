@@ -991,3 +991,51 @@ describe('pushes about a scout', () => {
     expect(JSON.parse(String((sent[0]![1] as RequestInit).body))[0].data.tradeId).toBe('big')
   })
 })
+
+describe('when a trader is out', () => {
+  const trade = (id: string, wallet: string, side: 'buy' | 'sell', at: number, amount: number, price: number) =>
+    env.DB.prepare(
+      `INSERT INTO trades (id, wallet, block_ts, tx_hash, side, token_address, quote_address, token_amount, price_usd, volume_usd)
+       VALUES (?, ?, ?, ?, ?, ?, 'q', ?, ?, ?)`,
+    )
+      .bind(id, wallet, at, `h-${id}`, side, TOKEN, amount, price, amount * price)
+      .run()
+
+  it("isn't after a trim while they keep adding, and is at half of everything they bought, at the average exit price", async () => {
+    const alice = await athlete('alice')
+    await athlete('bob')
+    await crew('friends', ['alice', 'bob'])
+    const t0 = Date.now() - 10 * 60_000
+    await trade('b1', 'bob', 'buy', t0, 100, 1)
+    await trade('b2', 'bob', 'buy', t0 + 60_000, 1000, 1)
+    await trade('s1', 'bob', 'sell', t0 + 120_000, 60, 3)
+    const sold = async () =>
+      Object.fromEntries(
+        (await call('/crews/friends/feed', alice)).body.items
+          .filter((i: any) => i.side === 'buy')
+          .map((i: any) => [i.id, { at: i.soldAt, price: i.soldPriceUsd }]),
+      )
+    // 60 of the 1100 they hold: a trim, not an exit (it used to mark b1 sold on its own size).
+    expect(await sold()).toEqual({ b1: { at: null, price: null }, b2: { at: null, price: null } })
+    await trade('s2', 'bob', 'sell', t0 + 180_000, 600, 1.5)
+    const after = await sold()
+    // 660 of 1100: out of both, at the amount-weighted average of the two sells.
+    expect(after.b1.at).toBe(t0 + 180_000)
+    expect(after.b2.at).toBe(t0 + 180_000)
+    expect(after.b1.price).toBeCloseTo((60 * 3 + 600 * 1.5) / 660, 6)
+  })
+
+  it('opens a token on a crew buy knowing whether the trader is out of it', async () => {
+    const alice = await athlete('alice')
+    await athlete('bob')
+    await crew('friends', ['alice', 'bob'])
+    await trade('tb', 'bob', 'buy', Date.now() - 60_000, 100, 1)
+    void alice
+    const { crewTradeSoldAt } = await import('../src/exits')
+    expect(await crewTradeSoldAt(env.DB, 'friends', 'tb', TOKEN)).toBeNull()
+    await trade('ts', 'bob', 'sell', Date.now() - 1000, 100, 1)
+    expect(await crewTradeSoldAt(env.DB, 'friends', 'tb', TOKEN)).toBeGreaterThan(0)
+    // Not a trade in that crew: nothing to say.
+    expect(await crewTradeSoldAt(env.DB, 'other', 'tb', TOKEN)).toBeNull()
+  })
+})
