@@ -6,7 +6,7 @@ import { Pressable, Text, View } from 'react-native'
 import { apiFetch } from '@/features/api/api-client'
 import { useRequiredSession } from '@/features/session/session-provider'
 import { markExitDone, useExitsDone } from '@/features/tail/exits-done'
-import { EXIT_NEWS_MS, openExits, tailVerdict } from '@/features/tail/tail-rules'
+import { EXIT_NEWS_MS, openExits } from '@/features/tail/tail-rules'
 import { BRAND } from '@/features/ui/brand'
 import { Card, Display, ErrorState, TokenAvatar } from '@/features/ui/components'
 import { formatPct, shortAddress, timeAgo } from '@/features/ui/format'
@@ -70,7 +70,6 @@ export function TailReport() {
   if (q.error) return <ErrorState error={q.error} onRetry={() => q.refetch()} />
   if (!q.data) return null
   const { items, leaders, summary } = q.data
-  const verdict = tailVerdict(summary)
   const exits = openExits(items, undefined, Infinity, done)
   const nameOf = (l: { wallet: string; name: string | null }) => l.name ?? shortAddress(l.wallet)
 
@@ -86,7 +85,11 @@ export function TailReport() {
     <View className="gap-3">
       {/* The scoreboard: the one number that says whether copying your crew is working. */}
       <View
-        accessibilityLabel={`Did tailing pay? ${verdict ?? 'No results yet'}${theirs != null ? `. The traders you copied made ${formatPct(theirs)} on the same calls.` : ''}`}
+        accessibilityLabel={
+          summary.scored
+            ? `Did tailing pay? ${summary.paid} of ${summary.scored} paid. You made ${formatPct(yours ?? summary.averagePct)} on average${theirs != null ? `, the traders you copied ${formatPct(theirs)} on the same calls` : ''}.`
+            : 'Did tailing pay? No results yet.'
+        }
         accessible
         className="gap-3 rounded-2xl p-4"
         style={{ backgroundColor: BRAND.board }}

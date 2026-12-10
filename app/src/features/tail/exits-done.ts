@@ -32,7 +32,11 @@ export function useExitsDone(wallet: string): ReadonlyMap<string, number> {
   return useMemo(() => {
     const mine = new Map<string, number>()
     const prefix = `${wallet}:`
-    for (const [k, at] of parse(raw)) if (k.startsWith(prefix)) mine.set(k.slice(prefix.length), at)
+    for (const [k, at] of parse(raw)) {
+      if (k.startsWith(prefix)) mine.set(k.slice(prefix.length), at)
+      // Saved before dismissals were per wallet: still honoured, so nothing comes back.
+      else if (!k.includes(':') && !mine.has(k)) mine.set(k, at)
+    }
     return mine
   }, [raw, wallet])
 }

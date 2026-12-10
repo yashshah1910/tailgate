@@ -569,14 +569,14 @@ function capitalize(t: string) {
   return t.charAt(0).toUpperCase() + t.slice(1)
 }
 
-/** The ranking rule as the server scores it, e.g. "put $50 or more into two or more tokens". */
-/** What's left before you rank: "$50 to go", or the token count once the stake is in. */
+/** What's left before you rank: "$50 to go", or the spread once the stake is in. */
 function toRank(r: CrewLeagueRow, rules: RankRules = { minStakeUsd: 50, minTokens: 2 }) {
   const left = rules.minStakeUsd - (r.boughtUsd ?? 0)
   if (left > 0) return `$${Math.ceil(left)} to go`
-  return `${rules.minTokens}+ tokens`
+  return rules.minTokens > 1 ? `Spread over ${rules.minTokens}` : 'Almost there'
 }
 
+/** The ranking rule as the server scores it, e.g. "put $50 or more into two or more tokens". */
 export function rankRule(rules: RankRules = { minStakeUsd: 50, minTokens: 2 }) {
   const n = COUNT_WORDS[rules.minTokens] ?? String(rules.minTokens)
   return `put $${rules.minStakeUsd} or more into ${n} or more ${rules.minTokens === 1 ? 'token' : 'tokens'}`
