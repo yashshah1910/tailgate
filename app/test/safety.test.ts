@@ -29,6 +29,17 @@ function sheet(over: Partial<TokenSheet['safety']> = {}, reserveUsd: number | nu
 }
 
 describe('safety', () => {
+  it("doesn't flag a known issuer's mint and freeze control, but still flags the rest", () => {
+    const s = sheet({
+      freezeAuthorityRevoked: false,
+      issuer: 'xStocks',
+      mintAuthorityRevoked: false,
+      top10HolderPct: 64,
+    })
+    expect(safetyFlags(s).map((f) => f.title)).toEqual(['Top 10 holders own 64%'])
+    expect(safetyTally(s).flagged).toBe(1)
+  })
+
   it('raises nothing for a deep, clean token', () => {
     expect(safetyFlags(sheet())).toEqual([])
     expect(safetyTally(sheet())).toEqual({ flagged: 0, known: 6, missing: 0, total: 6 })

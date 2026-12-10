@@ -400,7 +400,8 @@ export function Move({
     )
   const good = inverse ? value <= 0 : value >= 0
   const color = good ? BRAND.up : BRAND.down
-  const pct = Math.abs(value).toFixed(Math.abs(value) >= 100 ? 0 : 1)
+  // One decimal, like the podium and tables, so the same week reads the same everywhere.
+  const pct = Math.abs(value).toFixed(Math.abs(value) >= 1000 ? 0 : 1)
   return (
     <View accessibilityLabel={spokenPct(value)} accessible className="flex-row items-center gap-1">
       <Ionicons color={color} name={value >= 0 ? 'caret-up' : 'caret-down'} size={size * 0.55} />

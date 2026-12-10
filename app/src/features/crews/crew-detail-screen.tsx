@@ -147,51 +147,56 @@ export function CrewDetailScreen({ id }: { id: string }) {
         <SectionTitle>Roster</SectionTitle>
         {/* The locker room: everyone's jersey on the wall. */}
         <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 10 }}>
-          {c.members.map((m) => {
-            const you = m.wallet === athlete.wallet
-            const name = you ? 'You' : (m.name ?? shortAddress(m.wallet))
-            const status = m.verified ? 'Seeker verified' : m.isDemoWallet ? 'demo wallet' : 'guest'
-            const row = standing.get(m.wallet)
-            const place = row?.ranked && row.rank ? `${ordinal(row.rank)} this week` : null
-            return (
-              <Pressable
-                accessibilityActions={c.isCreator && !you ? [{ label: 'Remove from crew', name: 'remove' }] : undefined}
-                accessibilityLabel={`${name}, ${status}${place ? `, ${place}, ${spokenPct(row!.roiPct)}` : ''}`}
-                accessibilityRole="button"
-                onAccessibilityAction={(e) => e.nativeEvent.actionName === 'remove' && confirmRemove(m.wallet, name)}
-                key={m.wallet}
-                onLongPress={c.isCreator && !you ? () => confirmRemove(m.wallet, name) : undefined}
-                onPress={() => router.push({ params: { wallet: m.wallet }, pathname: '/crews/athlete/[wallet]' })}
-                style={({ pressed }) => ({
-                  alignItems: 'center',
-                  backgroundColor: BRAND.stock,
-                  borderRadius: 14,
-                  gap: 6,
-                  opacity: pressed ? 0.7 : 1,
-                  paddingHorizontal: 6,
-                  paddingVertical: 14,
-                  width: '31.5%',
-                })}
-              >
-                <AthleteAvatar name={m.name} size={64} verified={m.verified} wallet={m.wallet} />
-                <Text className="text-center text-sm font-semibold" numberOfLines={1} style={{ color: BRAND.ink }}>
-                  {name}
-                </Text>
-                {place ? (
-                  <>
-                    <Move size={22} value={row!.roiPct} />
-                    <Text className="text-center text-xs" numberOfLines={1} style={{ color: BRAND.graphite }}>
-                      {place}
-                    </Text>
-                  </>
-                ) : (
-                  <Text className="text-center text-xs" numberOfLines={1} style={{ color: BRAND.graphite }}>
-                    {row ? 'not ranked yet' : status}
+          {/* In table order: ranked athletes by place, then everyone not ranked yet. */}
+          {[...c.members]
+            .sort((a, b) => (standing.get(a.wallet)?.rank ?? Infinity) - (standing.get(b.wallet)?.rank ?? Infinity))
+            .map((m) => {
+              const you = m.wallet === athlete.wallet
+              const name = you ? 'You' : (m.name ?? shortAddress(m.wallet))
+              const status = m.verified ? 'Seeker verified' : m.isDemoWallet ? 'demo wallet' : 'guest'
+              const row = standing.get(m.wallet)
+              const place = row?.ranked && row.rank ? `${ordinal(row.rank)} this week` : null
+              return (
+                <Pressable
+                  accessibilityActions={
+                    c.isCreator && !you ? [{ label: 'Remove from crew', name: 'remove' }] : undefined
+                  }
+                  accessibilityLabel={`${name}, ${status}${place ? `, ${place}, ${spokenPct(row!.roiPct)}` : ''}`}
+                  accessibilityRole="button"
+                  onAccessibilityAction={(e) => e.nativeEvent.actionName === 'remove' && confirmRemove(m.wallet, name)}
+                  key={m.wallet}
+                  onLongPress={c.isCreator && !you ? () => confirmRemove(m.wallet, name) : undefined}
+                  onPress={() => router.push({ params: { wallet: m.wallet }, pathname: '/crews/athlete/[wallet]' })}
+                  style={({ pressed }) => ({
+                    alignItems: 'center',
+                    backgroundColor: BRAND.stock,
+                    borderRadius: 14,
+                    gap: 6,
+                    opacity: pressed ? 0.7 : 1,
+                    paddingHorizontal: 6,
+                    paddingVertical: 14,
+                    width: '31.5%',
+                  })}
+                >
+                  <AthleteAvatar name={m.name} size={64} verified={m.verified} wallet={m.wallet} />
+                  <Text className="text-center text-sm font-semibold" numberOfLines={1} style={{ color: BRAND.ink }}>
+                    {name}
                   </Text>
-                )}
-              </Pressable>
-            )
-          })}
+                  {place ? (
+                    <>
+                      <Move size={22} value={row!.roiPct} />
+                      <Text className="text-center text-xs" numberOfLines={1} style={{ color: BRAND.graphite }}>
+                        {place}
+                      </Text>
+                    </>
+                  ) : (
+                    <Text className="text-center text-xs" numberOfLines={1} style={{ color: BRAND.graphite }}>
+                      {row ? 'not ranked yet' : status}
+                    </Text>
+                  )}
+                </Pressable>
+              )
+            })}
         </View>
 
         {c.isCreator && c.members.length > 1 ? (

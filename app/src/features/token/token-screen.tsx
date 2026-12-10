@@ -155,14 +155,14 @@ export function TokenScreen({
           <Row
             icon="key-outline"
             label="Mint authority"
-            value={authorityLabel(s.safety.mintAuthorityRevoked)}
-            warn={s.safety.mintAuthorityRevoked === false}
+            value={authorityLabel(s.safety.mintAuthorityRevoked, s.safety.issuer)}
+            warn={s.safety.mintAuthorityRevoked === false && !s.safety.issuer}
           />
           <Row
             icon="snow-outline"
             label="Freeze authority"
-            value={authorityLabel(s.safety.freezeAuthorityRevoked)}
-            warn={s.safety.freezeAuthorityRevoked === false}
+            value={authorityLabel(s.safety.freezeAuthorityRevoked, s.safety.issuer)}
+            warn={s.safety.freezeAuthorityRevoked === false && !s.safety.issuer}
           />
           {s.safety.top10HolderPct != null ? (
             <Row
@@ -173,6 +173,12 @@ export function TokenScreen({
             />
           ) : null}
         </View>
+        {s.safety.issuer ? (
+          <Text className="text-sm" style={{ color: BRAND.graphite }}>
+            A tokenized asset from {s.safety.issuer}. The issuer keeps mint and freeze control to issue and redeem it,
+            so those aren&apos;t counted as flags.
+          </Text>
+        ) : null}
 
         {tailButton?.(s)}
         <DataByCoinGecko />
@@ -249,7 +255,8 @@ function Row({
   )
 }
 
-function authorityLabel(revoked: boolean | null) {
+function authorityLabel(revoked: boolean | null, issuer?: string | null) {
+  if (revoked === false && issuer) return `Held by ${issuer}`
   return revoked == null ? '—' : revoked ? 'Revoked' : 'Active'
 }
 

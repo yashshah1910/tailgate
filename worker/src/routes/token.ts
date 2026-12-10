@@ -10,6 +10,16 @@ token.use('*', requireSession)
 
 const BASE58 = /^[1-9A-HJ-NP-Za-km-z]{32,44}$/
 
+/**
+ * Mint authorities of regulated tokenized-asset issuers, read from the chain. Their tokens keep
+ * mint and freeze control on purpose (issuing, redeeming, compliance), so those aren't rug signs.
+ * Matched on the authority itself, which nobody else can hold, never on a name or symbol.
+ */
+export const KNOWN_ISSUERS: Record<string, string> = {
+  // xStocks (Backed): shared by NVDAx, SPCXx, GLDx and the rest.
+  '7pt9tkctJPK7PPNQJ77GKg8ZffSF6QxoMiCFYHxrtaCj': 'xStocks',
+}
+
 interface MintInfo {
   decimals: number
   mintAuthority: string | null
@@ -108,6 +118,7 @@ token.get('/:mint', async (c) => {
       mintAuthorityRevoked: revoked(onChain, 'mintAuthority', a.mint_authority),
       freezeAuthorityRevoked: revoked(onChain, 'freezeAuthority', a.freeze_authority),
       honeypot: a.is_honeypot ?? 'unknown',
+      issuer: onChain?.mintAuthority ? (KNOWN_ISSUERS[onChain.mintAuthority] ?? null) : null,
       holders: a.holders?.count ?? null,
       top10HolderPct: a.holders?.distribution_percentage?.top_10 != null ? Number(a.holders.distribution_percentage.top_10) : null,
     },

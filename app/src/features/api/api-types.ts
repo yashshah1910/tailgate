@@ -107,6 +107,8 @@ export interface TokenSheet {
     mintAuthorityRevoked: boolean | null
     freezeAuthorityRevoked: boolean | null
     honeypot: string
+    /** A regulated issuer (e.g. xStocks) holding the mint authority, known from the chain. */
+    issuer?: string | null
     holders: number | null
     top10HolderPct: number | null
   }
