@@ -172,7 +172,8 @@ crews.get('/:id/feed', async (c) => {
         nowPriceUsd: prices[r.token_address] ?? null,
         changePct: changeSinceTrade(rowToTrade(r), prices[r.token_address]),
         dex: r.pool_dex,
-        txHash: r.tx_hash,
+        // The transaction would show the amount on any explorer.
+        txHash: hideAmounts ? null : r.tx_hash,
         at: r.block_ts,
         isAnomalous: r.is_anomalous === 1,
         kudos: r.kudos,
