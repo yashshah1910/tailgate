@@ -104,7 +104,7 @@ On an emulator, install the Mobile Wallet Adapter test wallet first: `npx solana
 
 ## Demo crew
 
-"Open Market" is a read-only crew of six active public Solana wallets, labelled _Demo trader A–F_, so the app shows real, live trades before your friends join. Nothing in it is mocked.
+"Open Market" is a read-only crew of six active public Solana wallets, nicknamed like a team sheet (The Closer, Sixth Man, Night Shift, Fast Break, Overtime, Long Shot), so the app shows real, live trades before your friends join. Nothing in it is mocked.
 
 ## License
 
