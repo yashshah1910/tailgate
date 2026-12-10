@@ -7,7 +7,7 @@ import { ScrollView, Text, View } from 'react-native'
 import { apiFetch } from '@/features/api/api-client'
 import type { TokenSheet } from '@/features/api/api-types'
 import { useRequiredSession } from '@/features/session/session-provider'
-import { estimateImpactPct, premiumVsEntryPct } from '@/features/token/impact'
+import { premiumVsEntryPct } from '@/features/token/impact'
 import { PriceChart } from '@/features/token/price-chart'
 import { BRAND } from '@/features/ui/brand'
 import {
@@ -21,7 +21,8 @@ import {
 } from '@/features/ui/components'
 import { formatPct, formatPrice, formatUsd, shortAddress, timeAgo } from '@/features/ui/format'
 
-const SAMPLE_TAIL_USD = 25
+/** Below this much liquidity even a small tail moves the price, and exits get hard. */
+const THIN_POOL_USD = 50_000
 
 export function TokenScreen({
   mint,
@@ -45,7 +46,6 @@ export function TokenScreen({
   const first = s.chart[0]?.close
   const weekChange = first && s.priceUsd ? (s.priceUsd / first - 1) * 100 : null
   const lastBuy = s.entries.find((e) => e.side === 'buy')
-  const impact = estimateImpactPct(SAMPLE_TAIL_USD, s.pool?.reserveUsd)
   const premium = premiumVsEntryPct(s.priceUsd, lastBuy?.priceUsd)
 
   return (
@@ -98,11 +98,15 @@ export function TokenScreen({
           ) : null}
           <Row
             icon="water-outline"
-            label={
-              s.pool ? `Deepest pool ${s.pool.name}: ${formatUsd(s.pool.reserveUsd)} liquidity` : 'No active pool found'
-            }
-            value={impact != null ? `~${impact.toFixed(2)}% for ${formatUsd(SAMPLE_TAIL_USD)}` : '—'}
-            warn={impact == null || impact > 2}
+            label={s.pool ? `Liquidity in the deepest pool, ${s.pool.name}` : 'No active pool found'}
+            value={s.pool ? formatUsd(s.pool.reserveUsd) : '—'}
+            warn={!s.pool || s.pool.reserveUsd < THIN_POOL_USD}
+          />
+          <Row
+            icon="bug-outline"
+            label="Honeypot check (can you sell it back?)"
+            value={s.safety.honeypot === 'yes' ? 'Flagged' : s.safety.honeypot === 'no' ? 'Passed' : '—'}
+            warn={s.safety.honeypot === 'yes'}
           />
           <Row
             icon="ribbon-outline"
@@ -122,12 +126,14 @@ export function TokenScreen({
             value={authorityLabel(s.safety.freezeAuthorityRevoked)}
             warn={s.safety.freezeAuthorityRevoked === false}
           />
-          <Row
-            icon="pie-chart-outline"
-            label="Top 10 holders own"
-            value={s.safety.top10HolderPct != null ? `${s.safety.top10HolderPct.toFixed(1)}%` : '—'}
-            warn={(s.safety.top10HolderPct ?? 0) > 50}
-          />
+          {s.safety.top10HolderPct != null ? (
+            <Row
+              icon="pie-chart-outline"
+              label="Top 10 holders own"
+              value={`${s.safety.top10HolderPct.toFixed(1)}%`}
+              warn={s.safety.top10HolderPct > 50}
+            />
+          ) : null}
         </View>
 
         {tailButton?.(s)}
