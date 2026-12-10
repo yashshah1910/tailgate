@@ -58,7 +58,7 @@ export function TailPanel({ sheet }: { sheet: TokenSheet }) {
     },
   })
 
-  const decimals = guessDecimals(quote.data, sheet)
+  const decimals = sheet.decimals ?? guessDecimals(quote.data, sheet)
   const outTokens = quote.data && decimals != null ? Number(quote.data.outAmount) / 10 ** decimals : null
   const impact = quote.data ? Number(quote.data.priceImpactPct) * 100 : null
 
@@ -161,7 +161,7 @@ export function TailPanel({ sheet }: { sheet: TokenSheet }) {
   )
 }
 
-/** Jupiter returns raw units; infer decimals from the quote and CoinGecko's price. */
+/** Fallback when the chain read failed: infer decimals from the quote and CoinGecko's price. */
 function guessDecimals(
   quote: { inAmount: string; outAmount: string; inputMint: string } | undefined,
   sheet: TokenSheet,

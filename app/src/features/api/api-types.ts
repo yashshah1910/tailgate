@@ -89,6 +89,8 @@ export interface TokenSheet {
   name: string | null
   symbol: string | null
   imageUrl: string | null
+  /** The mint's decimals read on chain; null if the RPC was unreachable. */
+  decimals: number | null
   priceUsd: number | null
   solPriceUsd: number | null
   chart: { t: number; close: number }[]
@@ -96,8 +98,9 @@ export interface TokenSheet {
   entries: { wallet: string; side: string; priceUsd: number; at: number; name: string | null }[]
   safety: {
     gtScore: number | null
-    mintAuthorityRevoked: boolean
-    freezeAuthorityRevoked: boolean
+    /** Null when neither the chain nor CoinGecko could say. */
+    mintAuthorityRevoked: boolean | null
+    freezeAuthorityRevoked: boolean | null
     honeypot: string
     holders: number | null
     top10HolderPct: number | null

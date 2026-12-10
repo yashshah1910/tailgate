@@ -113,14 +113,14 @@ export function TokenScreen({
           <Row
             icon="key-outline"
             label="Mint authority"
-            value={s.safety.mintAuthorityRevoked ? 'Revoked' : 'Active'}
-            warn={!s.safety.mintAuthorityRevoked}
+            value={authorityLabel(s.safety.mintAuthorityRevoked)}
+            warn={s.safety.mintAuthorityRevoked === false}
           />
           <Row
             icon="snow-outline"
             label="Freeze authority"
-            value={s.safety.freezeAuthorityRevoked ? 'Revoked' : 'Active'}
-            warn={!s.safety.freezeAuthorityRevoked}
+            value={authorityLabel(s.safety.freezeAuthorityRevoked)}
+            warn={s.safety.freezeAuthorityRevoked === false}
           />
           <Row
             icon="pie-chart-outline"
@@ -191,6 +191,10 @@ function Row({
 }
 
 /** What the % change covers: 7 days, 24 hours, or since launch for a token younger than a day. */
+function authorityLabel(revoked: boolean | null) {
+  return revoked == null ? '—' : revoked ? 'Revoked' : 'Active'
+}
+
 function chartLabel(s: TokenSheet) {
   if (s.chartRange !== '24h') return '7 days'
   const span = s.chart.length > 1 ? s.chart[s.chart.length - 1]!.t - s.chart[0]!.t : 0

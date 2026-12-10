@@ -1,3 +1,4 @@
+import { address, createSolanaRpc } from '@solana/kit'
 import { Hono } from 'hono'
 import { HTTPException } from 'hono/http-exception'
 import { CoinGecko } from '../coingecko'
@@ -9,6 +10,33 @@ token.use('*', requireSession)
 
 const BASE58 = /^[1-9A-HJ-NP-Za-km-z]{32,44}$/
 
+interface MintInfo {
+  decimals: number
+  mintAuthority: string | null
+  freezeAuthority: string | null
+}
+
+/** The mint account itself: exact decimals and whether the mint and freeze authorities are gone. */
+async function readMint(rpcUrl: string, mint: string): Promise<MintInfo | null> {
+  try {
+    const res = await createSolanaRpc(rpcUrl).getAccountInfo(address(mint), { encoding: 'jsonParsed' }).send()
+    const data = res.value?.data as { parsed?: { type?: string; info?: Partial<MintInfo> } } | undefined
+    const info = data?.parsed?.type === 'mint' ? data.parsed.info : undefined
+    if (!info || typeof info.decimals !== 'number') return null
+    return { decimals: info.decimals, mintAuthority: info.mintAuthority ?? null, freezeAuthority: info.freezeAuthority ?? null }
+  } catch {
+    return null
+  }
+}
+
+/** Revoked, active, or unknown (null) when neither the chain nor CoinGecko says. */
+function revoked(onChain: MintInfo | null, key: 'mintAuthority' | 'freezeAuthority', cg: string | null | undefined) {
+  if (onChain) return onChain[key] == null
+  if (cg === 'no') return true
+  if (cg === 'yes') return false
+  return null
+}
+
 /**
  * Everything the token sheet needs before someone tails a trade:
  * a 7-day chart, the crew's entries on it, a safety strip and the deepest pool.
@@ -19,11 +47,12 @@ token.get('/:mint', async (c) => {
   const crewId = c.req.query('crew')
   const cg = new CoinGecko(c.env)
 
-  const [info, pools, weekly, prices] = await Promise.all([
+  const [info, pools, weekly, prices, onChain] = await Promise.all([
     cg.tokenInfo(mint),
     cg.tokenPools(mint),
     cg.tokenOhlcv(mint, 'hour', 4, 42),
     cg.tokenPrices([mint, SOL]),
+    readMint(c.env.SOLANA_RPC_URL, mint),
   ])
   // Tokens younger than a couple of days have too few 4-hour candles to draw: use 15-minute ones.
   const young = weekly.length < 12
@@ -65,6 +94,7 @@ token.get('/:mint', async (c) => {
     name: a.name ?? null,
     symbol: a.symbol ?? null,
     imageUrl: a.image_url && a.image_url !== 'missing.png' ? a.image_url : null,
+    decimals: onChain?.decimals ?? null,
     priceUsd: prices[mint] ?? null,
     solPriceUsd: prices[SOL] ?? null,
     chart: ohlcv.map(([t, , , , close]) => ({ t: t * 1000, close })),
@@ -72,8 +102,8 @@ token.get('/:mint', async (c) => {
     entries,
     safety: {
       gtScore: a.gt_score ?? null,
-      mintAuthorityRevoked: a.mint_authority === 'no',
-      freezeAuthorityRevoked: a.freeze_authority === 'no',
+      mintAuthorityRevoked: revoked(onChain, 'mintAuthority', a.mint_authority),
+      freezeAuthorityRevoked: revoked(onChain, 'freezeAuthority', a.freeze_authority),
       honeypot: a.is_honeypot ?? 'unknown',
       holders: a.holders?.count ?? null,
       top10HolderPct: a.holders?.distribution_percentage?.top_10 != null ? Number(a.holders.distribution_percentage.top_10) : null,
