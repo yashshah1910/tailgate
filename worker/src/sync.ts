@@ -18,7 +18,7 @@ export async function syncWallet(env: Env, wallet: string, opts: { force?: boole
   if (!opts.force && row && now - row.synced_at < FRESH_MS) return []
 
   const cg = new CoinGecko(env)
-  const incremental = row ? { from: new Date(Math.max(row.synced_at - OVERLAP_MS, now - 7 * 24 * 3600_000)), to: new Date(now + 60_000) } : {}
+  const incremental = row ? { from: new Date(Math.max(row.synced_at - OVERLAP_MS, now - 7 * 24 * 3600_000)), to: new Date(now) } : {}
   const trades = (await cg.walletTrades(wallet, { ...incremental, maxPages: 3 }))
     .map((t) => normalizeTrade(wallet, t))
     .filter((t): t is Trade => t != null)
