@@ -15,6 +15,7 @@ import {
   AthleteAvatar,
   Card,
   CrewCrest,
+  DataByCoinGecko,
   Display,
   ErrorState,
   Loading,
@@ -202,6 +203,8 @@ export function CrewDetailScreen({ id }: { id: string }) {
         {!c.isDemo ? (
           <ActionButton danger label="Leave crew" loading={leave.isPending} onPress={confirmLeave} variant="ghost" />
         ) : null}
+        {/* The week's returns on the jerseys are priced by CoinGecko. */}
+        {week.data ? <DataByCoinGecko /> : null}
       </ScrollView>
     </JerseyProvider>
   )

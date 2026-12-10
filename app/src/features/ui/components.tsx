@@ -1,7 +1,7 @@
 import Ionicons from '@/features/ui/ionicons'
 import { Spinner } from 'heroui-native/spinner'
 import { type ReactNode, useState } from 'react'
-import { Image, Pressable, Text, type TextStyle, View } from 'react-native'
+import { Image, Linking, Pressable, Text, type TextStyle, View } from 'react-native'
 import Svg, { Circle, Defs, LinearGradient, Path, Stop } from 'react-native-svg'
 
 import { BRAND, FONT, JERSEYS } from '@/features/ui/brand'
@@ -593,11 +593,18 @@ export function EmptyState({
   )
 }
 
-/** CoinGecko's attribution, shown wherever its data appears. */
+/** CoinGecko's attribution, in the hackathon's required wording, wherever its data appears. */
 export function DataByCoinGecko() {
   return (
-    <Text className="py-4 text-center text-xs" style={{ color: BRAND.graphite }}>
-      Market and wallet data by CoinGecko
-    </Text>
+    <Pressable
+      accessibilityHint="Opens CoinGecko's API page"
+      accessibilityRole="link"
+      hitSlop={8}
+      onPress={() => void Linking.openURL('https://www.coingecko.com/en/api')}
+    >
+      <Text className="py-4 text-center text-xs" style={{ color: BRAND.graphite }}>
+        Data by CoinGecko API
+      </Text>
+    </Pressable>
   )
 }
