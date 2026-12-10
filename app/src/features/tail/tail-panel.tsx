@@ -115,7 +115,10 @@ export function TailPanel({ sheet }: { sheet: TokenSheet }) {
   const decimals = sheet.decimals ?? guessDecimals(quote.data, sheet)
   const outTokens = quote.data && decimals != null ? Number(quote.data.outAmount) / 10 ** decimals : null
   const impact = quote.data ? Number(quote.data.priceImpactPct) * 100 : null
-  const blocked = impact != null && impact > BLOCK_IMPACT_PCT
+  const tooThin = impact != null && impact > BLOCK_IMPACT_PCT
+  // A token flagged as a honeypot can't be sold back: never help anyone buy one.
+  const honeypot = sheet.safety.honeypot === 'yes'
+  const blocked = tooThin || honeypot
 
   if (!isMainnet) {
     return (
@@ -131,6 +134,11 @@ export function TailPanel({ sheet }: { sheet: TokenSheet }) {
     <View className="gap-3">
       <SectionTitle>Tail this move</SectionTitle>
       <Card className="gap-4">
+        {honeypot ? (
+          <Text className="text-sm font-semibold leading-5" style={{ color: BRAND.down }}>
+            CoinGecko flags this token as a honeypot: buyers may not be able to sell it. Tailgate won&apos;t tail it.
+          </Text>
+        ) : null}
         <View className="gap-2">
           <Text className="text-xs" style={{ color: BRAND.graphite }}>
             Amount
@@ -224,24 +232,37 @@ export function TailPanel({ sheet }: { sheet: TokenSheet }) {
             label={
               tail.isPending
                 ? 'Waiting for your wallet…'
-                : blocked
-                  ? `Price impact ${impact!.toFixed(1)}% is too high`
-                  : `Tail ${formatUsd(usd)}`
+                : honeypot
+                  ? 'Flagged as a honeypot'
+                  : tooThin
+                    ? `Price impact ${impact!.toFixed(1)}% is too high`
+                    : `Tail ${formatUsd(usd)}`
             }
             loading={tail.isPending}
             onPress={() => {
               const shown = quote.data
               if (!shown) return
+              // Each warning asks once; the tail goes ahead only after all of them.
+              const warnings: { title: string; body: string }[] = []
+              if (sheet.safety.freezeAuthorityRevoked === false)
+                warnings.push({
+                  body: "Its creator can still freeze anyone's tokens, so you might not be able to sell.",
+                  title: 'This token can be frozen',
+                })
               if (impact != null && impact > CONFIRM_IMPACT_PCT)
-                Alert.alert(
-                  `This moves the price ${impact.toFixed(1)}%`,
-                  'The pool is thin for this amount, so you pay noticeably more than the chart shows. Try a smaller amount, or go ahead.',
-                  [
-                    { style: 'cancel', text: 'Cancel' },
-                    { onPress: () => tail.mutate(shown), text: 'Tail anyway' },
-                  ],
-                )
-              else tail.mutate(shown)
+                warnings.push({
+                  body: 'The pool is thin for this amount, so you pay noticeably more than the chart shows. Try a smaller amount, or go ahead.',
+                  title: `This moves the price ${impact.toFixed(1)}%`,
+                })
+              const ask = (i: number) => {
+                const w = warnings[i]
+                if (!w) return tail.mutate(shown)
+                Alert.alert(w.title, w.body, [
+                  { style: 'cancel', text: 'Cancel' },
+                  { onPress: () => ask(i + 1), text: 'Tail anyway' },
+                ])
+              }
+              ask(0)
             }}
             size="lg"
           />
