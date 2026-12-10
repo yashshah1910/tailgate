@@ -8,18 +8,24 @@ import type { AthleteCard } from '@/features/api/api-types'
 import { useRequiredSession } from '@/features/session/session-provider'
 import { BRAND } from '@/features/ui/brand'
 import {
-  AthleteName,
-  Card,
-  ChangeText,
+  AthleteAvatar,
   DataByCoinGecko,
+  Display,
+  EmptyState,
   ErrorState,
   Loading,
+  Move,
+  SectionTitle,
   TokenAvatar,
 } from '@/features/ui/components'
 import { formatUsd, shortAddress } from '@/features/ui/format'
 
-/** Lifetime PnL and holdings from CoinGecko's wallet endpoints. */
-export function AthleteCardView({ wallet, header }: { wallet: string; header?: ReactNode }) {
+function pnlColor(v: number | null) {
+  return v == null || Math.abs(v) < 0.005 ? BRAND.chalk : v > 0 ? BRAND.up : BRAND.down
+}
+
+/** An athlete's profile: lifetime PnL and holdings from CoinGecko's wallet endpoints. */
+export function AthleteCardView({ wallet, footer }: { wallet: string; footer?: ReactNode }) {
   const { token, athlete } = useRequiredSession()
   const q = useQuery({
     queryFn: () => apiFetch<AthleteCard>(`/athletes/${wallet}`, { token }),
@@ -31,76 +37,190 @@ export function AthleteCardView({ wallet, header }: { wallet: string; header?: R
   if (q.error || !q.data) return <ErrorState error={q.error} onRetry={() => q.refetch()} />
   const a = q.data
   const total = a.realizedPnlUsd != null && a.unrealizedPnlUsd != null ? a.realizedPnlUsd + a.unrealizedPnlUsd : null
+  const subtitle = a.name ? shortAddress(a.wallet) : isYou ? 'Your wallet' : 'Solana wallet'
+  // Only two statuses mean something to a viewer: a verified Seeker, or you browsing as a guest.
+  const chip = a.verified ? 'Seeker verified' : isYou ? 'Guest' : null
+  const quiet = a.tokensTraded === 0 && a.holdings.length === 0
 
   return (
     <>
-      {!isYou ? <Stack.Screen options={{ title: a.name ?? shortAddress(a.wallet) }} /> : null}
-      <ScrollView contentContainerClassName="gap-4 px-4 pb-8">
-        {header}
-        <Card className="gap-4">
-          <View className="flex-row items-center justify-between">
-            <AthleteName
-              className="text-xl"
-              name={isYou ? (a.name ?? 'You') : a.name}
-              verified={a.verified}
-              wallet={a.wallet}
-            />
-            <Text className="text-xs font-semibold" style={{ color: a.verified ? BRAND.accent : BRAND.muted }}>
-              {a.verified ? 'GENESIS VERIFIED' : 'GUEST'}
+      {!isYou ? <Stack.Screen options={{ title: '' }} /> : null}
+      <ScrollView contentContainerClassName="gap-5 px-4 pb-10">
+        <View className="flex-row items-center gap-4">
+          <AthleteAvatar name={a.name} size={76} verified={a.verified} wallet={a.wallet} />
+          <View className="flex-1 gap-1">
+            <Display numberOfLines={1} size={34}>
+              {a.name ?? shortAddress(a.wallet)}
+            </Display>
+            <Text className="text-sm" selectable style={{ color: BRAND.muted }}>
+              {subtitle}
             </Text>
+            {chip ? (
+              <View className="flex-row pt-1">
+                <View
+                  className="rounded-full px-3 py-1"
+                  style={{
+                    backgroundColor: a.verified ? BRAND.accentSoft : 'transparent',
+                    borderColor: a.verified ? 'transparent' : BRAND.border,
+                    borderWidth: 1,
+                  }}
+                >
+                  <Text className="text-xs font-semibold" style={{ color: a.verified ? BRAND.accent : BRAND.muted }}>
+                    {chip}
+                  </Text>
+                </View>
+              </View>
+            ) : null}
           </View>
-          <View className="flex-row">
+        </View>
+
+        {quiet ? null : (
+          <View
+            className="flex-row rounded-2xl py-4"
+            style={{ backgroundColor: BRAND.card, borderColor: BRAND.border, borderWidth: 1 }}
+          >
+            <Stat color={pnlColor(total)} label="Lifetime PnL" value={formatUsd(total, { signed: true })} />
             <Stat
-              label="Lifetime PnL"
-              value={formatUsd(total, { signed: true })}
-              color={total == null ? '#fff' : total >= 0 ? BRAND.up : BRAND.down}
+              color={pnlColor(a.realizedPnlUsd)}
+              divider
+              label="Realized"
+              value={formatUsd(a.realizedPnlUsd, { signed: true })}
             />
-            <Stat label="Realized" value={formatUsd(a.realizedPnlUsd, { signed: true })} />
-            <Stat label="Holdings" value={formatUsd(a.holdingsUsd)} />
+            <Stat divider label="Holdings" value={formatUsd(a.holdingsUsd)} />
           </View>
-          <Text className="text-xs text-neutral-500">{a.tokensTraded} tokens traded on Solana</Text>
-        </Card>
+        )}
 
-        {a.topTokens.length ? <Text className="text-base font-bold text-white">Best and worst calls</Text> : null}
-        {a.topTokens.map((t) => (
-          <Card className="flex-row items-center gap-3" key={t.address}>
-            <TokenAvatar imageUrl={null} size={36} symbol={t.symbol} />
-            <View className="flex-1">
-              <Text className="font-semibold text-white">{t.symbol}</Text>
-              <Text className="text-xs text-neutral-500">
-                {t.boughtUsd != null ? `${formatUsd(t.boughtUsd)} bought` : t.name}
-              </Text>
-            </View>
-            <Text className="font-semibold" style={{ color: (t.realizedPnlUsd ?? 0) >= 0 ? BRAND.up : BRAND.down }}>
-              {formatUsd(t.realizedPnlUsd, { signed: true })}
-            </Text>
-          </Card>
-        ))}
+        {quiet ? (
+          <EmptyState
+            body={
+              isYou
+                ? 'Swaps from this wallet show up here, and in your crews, once CoinGecko sees them on chain.'
+                : 'This wallet has no Solana swaps CoinGecko can see yet.'
+            }
+            icon="footsteps-outline"
+            title="No trades yet"
+          />
+        ) : (
+          <Text className="-mt-2 text-xs" style={{ color: BRAND.muted }}>
+            {`${a.tokensTraded} ${a.tokensTraded === 1 ? 'token' : 'tokens'} traded on Solana`}
+          </Text>
+        )}
 
-        {a.holdings.length ? <Text className="text-base font-bold text-white">Holding now</Text> : null}
-        {a.holdings.map((h) => (
-          <Card className="flex-row items-center gap-3" key={h.address}>
-            <TokenAvatar imageUrl={null} size={36} symbol={h.symbol} />
-            <View className="flex-1">
-              <Text className="font-semibold text-white">{h.symbol}</Text>
-              <Text className="text-xs text-neutral-500">{formatUsd(h.valueUsd)}</Text>
-            </View>
-            <ChangeText value={h.change24hPct} />
-          </Card>
-        ))}
-        <DataByCoinGecko />
+        {a.topTokens.length ? (
+          <View className="gap-3">
+            <SectionTitle>Best and worst calls</SectionTitle>
+            <Rows>
+              {a.topTokens.map((t, i) => {
+                // Realized plus paper PnL: a position still held is not a $0 call.
+                const pnl =
+                  t.realizedPnlUsd == null && t.unrealizedPnlUsd == null
+                    ? null
+                    : (t.realizedPnlUsd ?? 0) + (t.unrealizedPnlUsd ?? 0)
+                return (
+                  <Row
+                    first={i === 0}
+                    key={t.address}
+                    left={<TokenAvatar address={t.address} imageUrl={null} size={36} symbol={t.symbol} />}
+                    right={
+                      <Display color={pnlColor(pnl)} size={22}>
+                        {formatUsd(pnl, { signed: true })}
+                      </Display>
+                    }
+                    subtitle={t.boughtUsd != null ? `${formatUsd(t.boughtUsd)} in` : t.name}
+                    title={t.symbol}
+                  />
+                )
+              })}
+            </Rows>
+          </View>
+        ) : null}
+
+        {a.holdings.length ? (
+          <View className="gap-3">
+            <SectionTitle>Holding now</SectionTitle>
+            <Rows>
+              {a.holdings.map((h, i) => (
+                <Row
+                  first={i === 0}
+                  key={h.address}
+                  left={<TokenAvatar address={h.address} imageUrl={null} size={36} symbol={h.symbol} />}
+                  right={<Move size={20} value={h.change24hPct} />}
+                  subtitle={`${formatUsd(h.valueUsd)}, 24h change`}
+                  title={h.symbol}
+                />
+              ))}
+            </Rows>
+          </View>
+        ) : null}
+        {quiet ? null : <DataByCoinGecko />}
+        {footer}
       </ScrollView>
     </>
   )
 }
 
-function Stat({ label, value, color = '#fff' }: { label: string; value: string; color?: string }) {
+function Stat({
+  label,
+  value,
+  color = BRAND.chalk,
+  divider,
+}: {
+  label: string
+  value: string
+  color?: string
+  divider?: boolean
+}) {
   return (
-    <View className="flex-1 gap-1">
-      <Text className="text-xs text-neutral-500">{label}</Text>
-      <Text className="text-lg font-bold" style={{ color }}>
+    <View
+      className="flex-1 items-center gap-1 px-2"
+      style={{ borderLeftColor: BRAND.border, borderLeftWidth: divider ? 1 : 0 }}
+    >
+      <Display color={color} numberOfLines={1} size={26}>
         {value}
+      </Display>
+      <Text className="text-xs" style={{ color: BRAND.muted }}>
+        {label}
       </Text>
+    </View>
+  )
+}
+
+function Rows({ children }: { children: ReactNode }) {
+  return (
+    <View className="rounded-2xl" style={{ backgroundColor: BRAND.card, borderColor: BRAND.border, borderWidth: 1 }}>
+      {children}
+    </View>
+  )
+}
+
+function Row({
+  left,
+  title,
+  subtitle,
+  right,
+  first,
+}: {
+  left: ReactNode
+  title: string
+  subtitle: string
+  right: ReactNode
+  first: boolean
+}) {
+  return (
+    <View
+      className="flex-row items-center gap-3 px-4 py-3"
+      style={{ borderTopColor: BRAND.border, borderTopWidth: first ? 0 : 1 }}
+    >
+      {left}
+      <View className="flex-1 gap-0.5">
+        <Display numberOfLines={1} size={20}>
+          {title}
+        </Display>
+        <Text className="text-xs" numberOfLines={1} style={{ color: BRAND.muted }}>
+          {subtitle}
+        </Text>
+      </View>
+      {right}
     </View>
   )
 }
