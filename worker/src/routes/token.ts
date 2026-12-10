@@ -19,12 +19,15 @@ token.get('/:mint', async (c) => {
   const crewId = c.req.query('crew')
   const cg = new CoinGecko(c.env)
 
-  const [info, pools, ohlcv, prices] = await Promise.all([
+  const [info, pools, weekly, prices] = await Promise.all([
     cg.tokenInfo(mint),
     cg.tokenPools(mint),
     cg.tokenOhlcv(mint, 'hour', 4, 42),
     cg.tokenPrices([mint, SOL]),
   ])
+  // Tokens younger than a couple of days have too few 4-hour candles to draw: use 15-minute ones.
+  const young = weekly.length < 12
+  const ohlcv = young ? await cg.tokenOhlcv(mint, 'minute', 15, 96).catch(() => weekly) : weekly
   const a = info.data.attributes as {
     name?: string
     symbol?: string
@@ -65,6 +68,7 @@ token.get('/:mint', async (c) => {
     priceUsd: prices[mint] ?? null,
     solPriceUsd: prices[SOL] ?? null,
     chart: ohlcv.map(([t, , , , close]) => ({ t: t * 1000, close })),
+    chartRange: young ? '24h' : '7d',
     entries,
     safety: {
       gtScore: a.gt_score ?? null,
