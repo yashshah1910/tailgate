@@ -1,31 +1,63 @@
 import Ionicons from '@/features/ui/ionicons'
 import * as Linking from 'expo-linking'
-import { Image, Text, View } from 'react-native'
+import { Text, View } from 'react-native'
 import { SafeAreaView } from 'react-native-safe-area-context'
 
 import { parseInviteCode, peekPendingInvite } from '@/features/crews/pending-invite'
 import { useTailgateSignIn } from '@/features/session/use-tailgate-sign-in'
 import { BRAND } from '@/features/ui/brand'
-import { ActionButton, Display } from '@/features/ui/components'
+import { ActionButton, AthleteAvatar, Display, jerseyOf, Move, Ticket } from '@/features/ui/components'
 import { formatError } from '@/features/wallet/util/format-error'
 
-const POINTS: { icon: keyof typeof Ionicons.glyphMap; title: string; body: string }[] = [
-  {
-    icon: 'pulse',
-    title: 'Real trades, posted for you',
-    body: "Your crew's swaps show up on their own, read from the chain by CoinGecko. No screenshots.",
-  },
-  {
-    icon: 'shield-checkmark',
-    title: 'One Seeker, one athlete',
-    body: 'The Seeker Genesis Token is your identity, so nobody fills the league with side wallets.',
-  },
-  {
-    icon: 'flash',
-    title: 'Tail a move in one tap',
-    body: 'Check the chart, the safety checks and the price impact, then sign the same trade in your wallet.',
-  },
+const POINTS: { icon: keyof typeof Ionicons.glyphMap; text: string }[] = [
+  { icon: 'pulse', text: "Your crew's swaps post themselves, read from the chain. No screenshots." },
+  { icon: 'shield-checkmark', text: 'One Seeker, one athlete: no side wallets in the league.' },
+  { icon: 'flash', text: 'Check the safety stamps, then sign the same trade in your wallet.' },
 ]
+
+/** An example post for the hero, drawn as the feed draws it. */
+function SampleTicket({
+  wallet,
+  name,
+  verb,
+  symbol,
+  move,
+}: {
+  wallet: string
+  name: string
+  verb: string
+  symbol: string
+  move: number
+}) {
+  return (
+    <Ticket
+      stripe={jerseyOf(wallet)}
+      stub={
+        <View className="items-center gap-1">
+          <Move size={26} value={move} />
+          <Text className="text-center text-xs" style={{ color: BRAND.graphite }}>
+            since they bought
+          </Text>
+        </View>
+      }
+    >
+      <View style={{ alignItems: 'center', flexDirection: 'row', gap: 10 }}>
+        <AthleteAvatar name={name} size={40} wallet={wallet} />
+        <View>
+          <Text className="font-semibold" style={{ color: BRAND.ink }}>
+            {name}
+          </Text>
+          <Text className="text-xs" style={{ color: BRAND.graphite }}>
+            {verb}
+          </Text>
+        </View>
+      </View>
+      <Display size={28} style={{ marginTop: 10 }} weight="black">
+        {symbol}
+      </Display>
+    </Ticket>
+  )
+}
 
 export function WelcomeScreen() {
   const signIn = useTailgateSignIn()
@@ -33,38 +65,45 @@ export function WelcomeScreen() {
 
   return (
     <SafeAreaView style={{ backgroundColor: BRAND.ground, flex: 1 }}>
-      <View className="flex-1 justify-between px-6 pb-6 pt-8">
-        <View className="gap-1">
-          <Image
-            accessibilityIgnoresInvertColors
-            source={require('../../../assets/images/splash-icon.png')}
-            style={{ height: 64, marginLeft: -10, width: 64 }}
-          />
-          <Display size={84} style={{ letterSpacing: -1, lineHeight: 100 }} weight="black">
+      <View className="flex-1 justify-between px-5 pb-5 pt-6">
+        <View className="gap-2">
+          <Display size={88} style={{ letterSpacing: -1, lineHeight: 96 }} weight="black">
             Tailgate
           </Display>
-          <Text className="text-lg" style={{ color: BRAND.graphite }}>
-            Strava for your wallet. Your crew&apos;s real trades, a weekly league, and one tap to follow a move.
+          <Text className="text-lg leading-6" style={{ color: BRAND.graphite }}>
+            Your crew&apos;s real trades, a weekly league, and one tap to follow a move.
           </Text>
         </View>
 
-        <View className="gap-5">
+        {/* The hero: a couple of feed tickets fanned out, the way the app shows a crew's moves. */}
+        <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={{ height: 200 }}>
+          <View style={{ left: 18, position: 'absolute', right: -6, top: 0, transform: [{ rotate: '3deg' }] }}>
+            <SampleTicket
+              move={18.4}
+              name="Night Shift"
+              symbol="JUP"
+              verb="Bought on Meteora, 1 h ago"
+              wallet="sample-night-shift"
+            />
+          </View>
+          <View style={{ left: -6, position: 'absolute', right: 18, top: 62, transform: [{ rotate: '-2deg' }] }}>
+            <SampleTicket
+              move={42.1}
+              name="The Closer"
+              symbol="BONK"
+              verb="Bought on Raydium, 3 h ago"
+              wallet="sample-the-closer"
+            />
+          </View>
+        </View>
+
+        <View className="gap-3">
           {POINTS.map((p) => (
-            <View className="flex-row gap-4" key={p.title}>
-              <View
-                className="h-10 w-10 items-center justify-center rounded-full"
-                style={{ backgroundColor: BRAND.accentSoft }}
-              >
-                <Ionicons color={BRAND.accent} name={p.icon} size={20} />
-              </View>
-              <View className="flex-1 gap-0.5">
-                <Text className="text-base font-semibold" style={{ color: BRAND.ink }}>
-                  {p.title}
-                </Text>
-                <Text className="text-sm leading-5" style={{ color: BRAND.graphite }}>
-                  {p.body}
-                </Text>
-              </View>
+            <View className="flex-row items-center gap-3" key={p.text}>
+              <Ionicons color={BRAND.accent} name={p.icon} size={18} />
+              <Text className="flex-1 text-sm leading-5" style={{ color: BRAND.ink }}>
+                {p.text}
+              </Text>
             </View>
           ))}
         </View>

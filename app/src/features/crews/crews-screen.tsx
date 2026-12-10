@@ -135,7 +135,7 @@ export function CrewsScreen() {
 
       <SectionTitle>Join with a code</SectionTitle>
       <Card className="gap-3">
-        {invited && invited === code ? (
+        {invited && invited === code && !notFound ? (
           <View
             className="flex-row items-center gap-2 rounded-xl px-3 py-2"
             style={{ backgroundColor: BRAND.accentSoft }}
@@ -149,21 +149,21 @@ export function CrewsScreen() {
         <TextInput
           autoCapitalize="characters"
           autoCorrect={false}
-          className="rounded-xl py-3"
           maxLength={6}
           onChangeText={(v) => setCode(v.replace(/[^a-z0-9]/gi, '').toUpperCase())}
           onSubmitEditing={() => code.length === 6 && join.mutate()}
           placeholder="ABC123"
-          placeholderTextColor={BRAND.graphite}
+          placeholderTextColor={BRAND.boardRule}
           returnKeyType="go"
+          // The code goes up on the scoreboard, lamp by lamp.
           style={{
-            backgroundColor: BRAND.ground,
-            borderColor: code.length === 6 ? BRAND.accent : BRAND.rule,
-            borderWidth: 1,
-            color: BRAND.accent,
+            backgroundColor: BRAND.board,
+            borderRadius: 12,
+            color: BRAND.boardLamp,
             fontFamily: FONT.display,
-            fontSize: 34,
-            letterSpacing: 10,
+            fontSize: 40,
+            letterSpacing: 14,
+            paddingVertical: 14,
             textAlign: 'center',
           }}
           value={code}

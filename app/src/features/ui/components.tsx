@@ -491,7 +491,7 @@ export function ActionButton({
       onPress={onPress}
       style={({ pressed }) => ({
         backgroundColor: bg,
-        borderColor: variant === 'secondary' ? BRAND.ink : 'transparent',
+        borderColor: variant === 'secondary' ? (off ? BRAND.rule : BRAND.ink) : 'transparent',
         borderRadius: size === 'sm' ? 8 : 12,
         borderWidth: variant === 'secondary' ? 1.5 : 0,
         opacity: pressed ? 0.8 : 1,

@@ -1,4 +1,3 @@
-import Ionicons from '@/features/ui/ionicons'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { Stack, useRouter } from 'expo-router'
 import { inviteLink } from '@/features/crews/pending-invite'
@@ -11,7 +10,6 @@ import { BRAND } from '@/features/ui/brand'
 import {
   ActionButton,
   AthleteAvatar,
-  AthleteName,
   Card,
   CrewCrest,
   Display,
@@ -89,25 +87,36 @@ export function CrewDetailScreen({ id }: { id: string }) {
         ) : null}
 
         <SectionTitle>Roster</SectionTitle>
-        <View style={{ backgroundColor: BRAND.stock, borderRadius: 14, overflow: 'hidden' }}>
-          {c.members.map((m, i) => {
+        {/* The locker room: everyone's jersey on the wall. */}
+        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 10 }}>
+          {c.members.map((m) => {
             const you = m.wallet === athlete.wallet
+            const name = you ? 'You' : (m.name ?? shortAddress(m.wallet))
+            const status = m.verified ? 'Seeker verified' : m.isDemoWallet ? 'demo wallet' : 'guest'
             return (
               <Pressable
+                accessibilityLabel={`${name}, ${status}`}
                 accessibilityRole="button"
-                className="flex-row items-center gap-3 px-4 py-3"
                 key={m.wallet}
                 onPress={() => router.push({ params: { wallet: m.wallet }, pathname: '/crews/athlete/[wallet]' })}
-                style={{ borderTopColor: BRAND.rule, borderTopWidth: i === 0 ? 0 : 1 }}
+                style={({ pressed }) => ({
+                  alignItems: 'center',
+                  backgroundColor: BRAND.stock,
+                  borderRadius: 14,
+                  gap: 6,
+                  opacity: pressed ? 0.7 : 1,
+                  paddingHorizontal: 6,
+                  paddingVertical: 14,
+                  width: '31.5%',
+                })}
               >
-                <AthleteAvatar name={m.name} size={40} verified={m.verified} wallet={m.wallet} />
-                <View className="flex-1 gap-0.5">
-                  <AthleteName name={you ? 'You' : m.name} verified={false} wallet={m.wallet} />
-                  <Text className="text-xs" style={{ color: BRAND.graphite }}>
-                    {`${shortAddress(m.wallet)}, ${m.verified ? 'Seeker verified' : m.isDemoWallet ? 'demo wallet' : 'guest'}`}
-                  </Text>
-                </View>
-                <Ionicons color={BRAND.graphite} name="chevron-forward" size={18} />
+                <AthleteAvatar name={m.name} size={64} verified={m.verified} wallet={m.wallet} />
+                <Text className="text-center text-sm font-semibold" numberOfLines={1} style={{ color: BRAND.ink }}>
+                  {name}
+                </Text>
+                <Text className="text-center text-xs" numberOfLines={1} style={{ color: BRAND.graphite }}>
+                  {status}
+                </Text>
               </Pressable>
             )
           })}
