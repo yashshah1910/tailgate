@@ -4,6 +4,7 @@ import { HTTPException } from 'hono/http-exception'
 import { CoinGeckoError } from './coingecko'
 import type { Env } from './env'
 import { auth } from './routes/auth'
+import { crews } from './routes/crews'
 import type { AppEnv } from './session'
 
 const app = new Hono<AppEnv>()
@@ -11,6 +12,7 @@ const app = new Hono<AppEnv>()
 app.use('*', cors())
 app.get('/health', (c) => c.json({ ok: true }))
 app.route('/auth', auth)
+app.route('/crews', crews)
 
 app.onError((err, c) => {
   if (err instanceof HTTPException) return c.json({ error: err.message }, err.status)

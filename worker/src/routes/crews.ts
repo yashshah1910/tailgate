@@ -1,0 +1,180 @@
+import { Hono } from 'hono'
+import { HTTPException } from 'hono/http-exception'
+import { CoinGecko } from '../coingecko'
+import { rankScores, scoreWeek, weekRange } from '../scoring'
+import { requireSession, type AppEnv } from '../session'
+import { rowToTrade, syncWallet, type TradeRow } from '../sync'
+import { changeSinceTrade } from '../trades'
+
+export const crews = new Hono<AppEnv>()
+crews.use('*', requireSession)
+
+const INVITE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'
+
+function inviteCode() {
+  return [...crypto.getRandomValues(new Uint8Array(6))].map((b) => INVITE_ALPHABET[b % INVITE_ALPHABET.length]).join('')
+}
+
+interface MemberRow {
+  wallet: string
+  label: string | null
+  skr_name: string | null
+  sgt_mint: string | null
+  show_amounts: number | null
+}
+
+async function loadCrew(c: { env: AppEnv['Bindings'] }, crewId: string, wallet: string) {
+  const crew = await c.env.DB.prepare('SELECT id, name, invite_code, is_demo, created_by FROM crews WHERE id = ?')
+    .bind(crewId)
+    .first<{ id: string; name: string; invite_code: string; is_demo: number; created_by: string }>()
+  if (!crew) throw new HTTPException(404, { message: 'Crew not found.' })
+  const members = (
+    await c.env.DB.prepare(
+      `SELECT m.wallet, m.label, a.skr_name, a.sgt_mint, a.show_amounts
+       FROM crew_members m LEFT JOIN athletes a ON a.wallet = m.wallet
+       WHERE m.crew_id = ? ORDER BY m.joined_at`,
+    )
+      .bind(crewId)
+      .all<MemberRow>()
+  ).results
+  const isMember = members.some((m) => m.wallet === wallet)
+  if (!isMember && crew.is_demo !== 1) throw new HTTPException(403, { message: 'Join this crew to see it.' })
+  return { crew, members, isMember }
+}
+
+function memberView(m: MemberRow) {
+  return {
+    wallet: m.wallet,
+    name: m.skr_name ?? m.label ?? null,
+    verified: m.sgt_mint != null,
+    isDemoWallet: m.label != null && m.sgt_mint == null && m.skr_name == null,
+  }
+}
+
+/** Refresh members whose trades are older than 2 minutes. Failures leave the cached feed in place. */
+async function syncMembers(env: AppEnv['Bindings'], wallets: string[]) {
+  await Promise.allSettled(wallets.map((w) => syncWallet(env, w)))
+}
+
+crews.get('/', async (c) => {
+  const rows = await c.env.DB.prepare(
+    `SELECT c.id, c.name, c.is_demo, (SELECT COUNT(*) FROM crew_members WHERE crew_id = c.id) AS members,
+       EXISTS (SELECT 1 FROM crew_members WHERE crew_id = c.id AND wallet = ?) AS joined
+     FROM crews c
+     WHERE c.is_demo = 1 OR c.id IN (SELECT crew_id FROM crew_members WHERE wallet = ?)
+     ORDER BY c.is_demo, c.created_at DESC`,
+  )
+    .bind(c.var.wallet, c.var.wallet)
+    .all<{ id: string; name: string; is_demo: number; members: number; joined: number }>()
+  return c.json(rows.results.map((r) => ({ id: r.id, name: r.name, isDemo: r.is_demo === 1, members: r.members, joined: r.joined === 1 })))
+})
+
+crews.post('/', async (c) => {
+  const { name } = await c.req.json<{ name?: string }>()
+  const clean = (name ?? '').trim().slice(0, 40)
+  if (!clean) throw new HTTPException(400, { message: 'Give your crew a name.' })
+  const id = crypto.randomUUID()
+  const code = inviteCode()
+  const now = Date.now()
+  await c.env.DB.batch([
+    c.env.DB.prepare('INSERT INTO crews (id, name, invite_code, created_by, created_at) VALUES (?, ?, ?, ?, ?)').bind(id, clean, code, c.var.wallet, now),
+    c.env.DB.prepare('INSERT INTO crew_members (crew_id, wallet, joined_at) VALUES (?, ?, ?)').bind(id, c.var.wallet, now),
+  ])
+  return c.json({ id, name: clean, inviteCode: code }, 201)
+})
+
+crews.post('/join', async (c) => {
+  const { code } = await c.req.json<{ code?: string }>()
+  const crew = await c.env.DB.prepare('SELECT id, name FROM crews WHERE invite_code = ? AND is_demo = 0')
+    .bind((code ?? '').trim().toUpperCase())
+    .first<{ id: string; name: string }>()
+  if (!crew) throw new HTTPException(404, { message: 'No crew with that invite code.' })
+  await c.env.DB.prepare('INSERT OR IGNORE INTO crew_members (crew_id, wallet, joined_at) VALUES (?, ?, ?)')
+    .bind(crew.id, c.var.wallet, Date.now())
+    .run()
+  return c.json(crew)
+})
+
+crews.post('/:id/leave', async (c) => {
+  await c.env.DB.prepare('DELETE FROM crew_members WHERE crew_id = ? AND wallet = ?').bind(c.req.param('id'), c.var.wallet).run()
+  return c.json({ ok: true })
+})
+
+crews.get('/:id', async (c) => {
+  const { crew, members, isMember } = await loadCrew(c, c.req.param('id'), c.var.wallet)
+  return c.json({
+    id: crew.id,
+    name: crew.name,
+    isDemo: crew.is_demo === 1,
+    inviteCode: isMember && crew.is_demo !== 1 ? crew.invite_code : null,
+    members: members.map(memberView),
+  })
+})
+
+/** The crew feed: every member's trades as CoinGecko reports them, newest first. */
+crews.get('/:id/feed', async (c) => {
+  const { members } = await loadCrew(c, c.req.param('id'), c.var.wallet)
+  await syncMembers(c.env, members.map((m) => m.wallet))
+
+  const before = Number(c.req.query('before') ?? Date.now() + 1)
+  const wallets = members.map((m) => m.wallet)
+  if (!wallets.length) return c.json({ items: [] })
+  const rows = (
+    await c.env.DB.prepare(
+      `SELECT t.*, k.symbol, k.name AS token_name, k.image_url,
+         (SELECT COUNT(*) FROM kudos WHERE trade_id = t.id) AS kudos
+       FROM trades t LEFT JOIN tokens k ON k.address = t.token_address
+       WHERE t.wallet IN (${wallets.map(() => '?').join(',')}) AND t.block_ts < ?
+       ORDER BY t.block_ts DESC LIMIT 40`,
+    )
+      .bind(...wallets, before)
+      .all<TradeRow & { symbol: string | null; token_name: string | null; image_url: string | null; kudos: number }>()
+  ).results
+
+  const prices = rows.length ? await new CoinGecko(c.env).tokenPrices(rows.map((r) => r.token_address)) : {}
+  const byWallet = new Map(members.map((m) => [m.wallet, m]))
+  return c.json({
+    items: rows.map((r) => {
+      const m = byWallet.get(r.wallet)!
+      const hideAmounts = m.show_amounts === 0 && m.wallet !== c.var.wallet
+      return {
+        id: r.id,
+        athlete: memberView(m),
+        side: r.side,
+        token: { address: r.token_address, symbol: r.symbol, name: r.token_name, imageUrl: r.image_url },
+        tokenAmount: hideAmounts ? null : r.token_amount,
+        volumeUsd: hideAmounts ? null : r.volume_usd,
+        priceUsd: r.price_usd,
+        nowPriceUsd: prices[r.token_address] ?? null,
+        changePct: changeSinceTrade(rowToTrade(r), prices[r.token_address]),
+        dex: r.pool_dex,
+        txHash: r.tx_hash,
+        at: r.block_ts,
+        isAnomalous: r.is_anomalous === 1,
+        kudos: r.kudos,
+      }
+    }),
+  })
+})
+
+/** This week's crew table, scored from CoinGecko trades and current prices. */
+crews.get('/:id/league', async (c) => {
+  const { members } = await loadCrew(c, c.req.param('id'), c.var.wallet)
+  await syncMembers(c.env, members.map((m) => m.wallet))
+  const range = weekRange(Date.now())
+  const wallets = members.map((m) => m.wallet)
+  if (!wallets.length) return c.json({ weekStart: range.start, weekEnd: range.end, rows: [] })
+  const trades = (
+    await c.env.DB.prepare(`SELECT * FROM trades WHERE wallet IN (${wallets.map(() => '?').join(',')}) AND block_ts >= ? AND block_ts < ?`)
+      .bind(...wallets, range.start, range.end)
+      .all<TradeRow>()
+  ).results.map(rowToTrade)
+  const prices = trades.length ? await new CoinGecko(c.env).tokenPrices(trades.map((t) => t.tokenAddress)) : {}
+  const byWallet = new Map(members.map((m) => [m.wallet, m]))
+  const scores = rankScores(wallets.map((w) => scoreWeek(w, trades, prices, range)))
+  return c.json({
+    weekStart: range.start,
+    weekEnd: range.end,
+    rows: scores.map((s, i) => ({ rank: s.ranked ? i + 1 : null, athlete: memberView(byWallet.get(s.wallet)!), ...s })),
+  })
+})
