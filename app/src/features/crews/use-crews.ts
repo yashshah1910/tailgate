@@ -28,10 +28,18 @@ export function useCrews() {
 }
 
 export function useCrew(id: string | undefined) {
-  const { token } = useRequiredSession()
+  const { token, athlete } = useRequiredSession()
+  const key = `crew:${athlete.wallet}:${id}`
   return useQuery({
     enabled: !!id,
-    queryFn: () => apiFetch<CrewDetail>(`/crews/${id}`, { token }),
+    // Kept like the list (see useCrews): offline, the roster still lays out the table and the kits.
+    initialData: () => (id ? readSnapshot<CrewDetail>(key)?.data : undefined),
+    initialDataUpdatedAt: () => (id ? readSnapshot(key)?.at : undefined),
+    queryFn: async () => {
+      const crew = await apiFetch<CrewDetail>(`/crews/${id}`, { token })
+      writeSnapshot(key, crew)
+      return crew
+    },
     queryKey: ['crew', id, token],
   })
 }
