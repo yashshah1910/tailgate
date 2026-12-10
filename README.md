@@ -11,13 +11,16 @@ Friends who trade together live in group chats full of PnL screenshots. Screensh
 ## What Tailgate does
 
 - **Automatic feed.** Every swap your crewmates make on Solana appears in the crew feed within minutes, priced by CoinGecko. Nobody posts anything, so nobody can pick only their wins.
+- **Scouts: useful on day one, alone.** Follow any Solana wallet or `.skr` name you rate, no invite needed, or a verified athlete straight from the Seeker League. Their swaps land in your feed and weekly table like a crewmate's, so you can tail them before a single friend joins. A crew scouts up to 10 wallets; Tailgate athletes outside the public board can't be scouted, and scouted Seekers show in percentages only.
 - **One Seeker, one athlete.** Sign-in checks the wallet for a Seeker Genesis Token on the server. The token's mint is the athlete's identity, so the Seeker League can't be farmed with side wallets. Wallets without one join crews as guests.
 - **Weekly crew table.** Return on the money each athlete put in this week, with open positions marked to CoinGecko's live price. Anomalous trades (as flagged by CoinGecko) don't count.
 - **Token sheet before you tail.** A 7-day chart with the crew's entries and exits on it, plus a safety strip: GeckoTerminal trust score, mint and freeze authority, top-10 holder share, the deepest pool and an impact estimate.
 - **Tail in one tap.** A live Jupiter quote, then you review and sign in your wallet through Mobile Wallet Adapter. Tailgate never trades for you.
+- **Why notes.** A trader can say in 140 characters why they made a move, right on the ticket their crews see. A bot can copy a trade; only a crewmate can tell you why.
 - **Kudos in SKR.** A real transaction: a memo naming the trade plus 1 SKR to the trader on mainnet. The API counts it only after checking it on chain.
 - **Seeker League and Pulse.** A global table of verified athletes. Pulse shows what verified Seeker owners bought and sold in the last 24 hours (counts of people, never amounts, and only once three or more traded a token), plus what's trending across Solana.
 - **Tokenized stocks done right.** xStocks tokens are recognised from the chain (Token-2022 mint whose mint and freeze authorities are both the issuer's), so the issuer's normal controls aren't shown as rug flags. Token-2022 extensions that can move, block or tax tokens are flagged on every other token.
+- **Share my week.** One tap sends your place and return (never dollars) with your crew's invite link. The link's page and preview show that snapshot, so the brag is the invite.
 - **Privacy.** Crews are private and invite-only. A %-only mode hides your dollar amounts from crewmates.
 
 ## How the CoinGecko API is used
@@ -43,7 +46,7 @@ Measured on 10 Dec 2026: for very active wallets the newest indexed trade was 1â
 - **Mobile Wallet Adapter** (`@wallet-ui/react-native-kit`): connect and Sign-in-with-Solana in a single prompt, `signAndSendTransaction` for Jupiter tails, and kudos transactions.
 - **Seeker Genesis Token** (`@solana-mobile/skr-genesis-token`): checked on the server after the sign-in signature is verified, following Solana Mobile's anti-Sybil recipe (server-issued payload, single-use nonce, key derived from the address).
 - **SKR**: kudos are paid in SKR (`SKRbvo6Gf7GondiT3BbTfuRDPqLWei4j2Qy2NPGZhW3`).
-- **.skr names** (`@solana-mobile/skr-domain`): shown instead of addresses.
+- **.skr names** (`@solana-mobile/skr-domain`): shown instead of addresses, and resolved on the server when you scout a trader by name.
 - Started from `npx solana-mobile@latest create --template expo-kit-wallet`.
 
 ## Architecture
