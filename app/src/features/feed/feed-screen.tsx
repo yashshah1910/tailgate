@@ -38,8 +38,8 @@ export function FeedScreen() {
       return last.items.length < 40 || !tail ? undefined : `${tail.at}:${tail.id}`
     },
     initialPageParam: undefined as string | undefined,
-    // Background refetches reload every loaded page, so keep at most five.
-    maxPages: 5,
+    // No page cap: capped, loading an older page drops the newest, and every refresh after that
+    // starts below it, so new trades never come back. A page is a cheap read on the server.
     // The last first page this wallet saw of this crew, until a fresh one comes (see snapshot).
     initialData: () => {
       const snap = readSnapshot<{ items: FeedItem[] }>(feedKey)
