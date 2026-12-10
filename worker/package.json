@@ -8,7 +8,9 @@
     "db:migrate:local": "wrangler d1 migrations apply tailgate --local",
     "db:migrate:remote": "wrangler d1 migrations apply tailgate --remote",
     "test": "vitest run",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "smoke": "node scripts/smoke.mjs",
+    "mock-rpc": "node scripts/mock-rpc.mjs"
   },
   "dependencies": {
     "@solana-mobile/skr-domain": "^1.1.1",
