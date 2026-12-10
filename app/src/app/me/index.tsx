@@ -1,5 +1,5 @@
-import { Loading } from '@/features/ui/components'
+import { MeScreen } from '@/features/athlete/me-screen'
 
-export default function Screen() {
-  return <Loading />
+export default function Me() {
+  return <MeScreen />
 }
