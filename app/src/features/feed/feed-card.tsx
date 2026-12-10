@@ -59,9 +59,13 @@ export function FeedCard({
         : `You and ${tails - 1} more tailed`
       : `${tails} tailed`
   // A buy they've got out of shows what they made on it, not a move on a position they no longer hold.
-  const out = item.side === 'buy' && item.soldPct != null
-  const stubPct = out ? item.soldPct! : item.changePct
+  // A sale with the buy it closed folded in (see pairRoundTrips): the whole trade, in and out.
+  const trip = item.roundTrip
+  const out = (item.side === 'buy' && item.soldPct != null) || (trip != null && trip.pct != null)
+  const stubPct = trip ? trip.pct : out ? item.soldPct! : item.changePct
   const stubCaption = out ? 'round trip' : moveCaption(item.side, item.changePct)
+  const stamp = trip ? 'Round trip' : sell ? 'Sold' : 'Bought'
+  const stampColor = trip ? ((trip.pct ?? 0) >= 0 ? BRAND.up : BRAND.down) : sell ? BRAND.down : BRAND.ink
   return (
     <View style={{ paddingBottom: 12, paddingHorizontal: 12 }}>
       <Ticket
@@ -76,7 +80,7 @@ export function FeedCard({
             // Pressed in like a stub being torn: a small give under the thumb.
             style={({ pressed }) => ({ transform: [{ scale: pressed ? 0.94 : 1 }] })}
           >
-            <Move inverse={sell && !out} size={28} value={stubPct} />
+            <Move inverse={sell && !out} size={28} value={stubPct ?? null} />
             <Text className="text-center text-xs leading-4" style={{ color: BRAND.graphite }}>
               {stubCaption}
             </Text>
@@ -107,7 +111,11 @@ export function FeedCard({
 
         <Pressable
           accessibilityHint="Opens the chart and safety checks"
-          accessibilityLabel={`${symbol}${amount ? `, ${amount}` : ''} at ${formatPrice(item.priceUsd)}`}
+          accessibilityLabel={
+            trip
+              ? `${symbol}, round trip: in at ${formatPrice(trip.buyPriceUsd)}, out at ${formatPrice(item.priceUsd)}`
+              : `${symbol}${amount ? `, ${amount}` : ''} at ${formatPrice(item.priceUsd)}`
+          }
           accessibilityRole="button"
           onPress={onPress}
           style={({ pressed }) => ({
@@ -132,21 +140,23 @@ export function FeedCard({
               {/* Stamped like a ticket: a buy in solid ink, a sell in a dashed outline. */}
               <View
                 style={{
-                  borderColor: sell ? BRAND.down : BRAND.ink,
+                  borderColor: stampColor,
                   borderRadius: 4,
-                  borderStyle: sell ? 'dashed' : 'solid',
+                  borderStyle: sell && !trip ? 'dashed' : 'solid',
                   borderWidth: 1.5,
                   paddingHorizontal: 5,
                   transform: [{ rotate: '-4deg' }],
                 }}
               >
-                <Display color={sell ? BRAND.down : BRAND.ink} size={13} weight="bold">
-                  {sell ? 'Sold' : 'Bought'}
+                <Display color={stampColor} size={13} weight="bold">
+                  {stamp}
                 </Display>
               </View>
             </View>
-            <Text className="text-xs" numberOfLines={1} style={{ color: BRAND.graphite }}>
-              {[amount, `at ${formatPrice(item.priceUsd)}`].filter(Boolean).join(' ')}
+            <Text className="text-xs" numberOfLines={trip ? 2 : 1} style={{ color: BRAND.graphite }}>
+              {trip
+                ? `In at ${formatPrice(trip.buyPriceUsd)} ${timeAgo(trip.buyAt)}${trip.buys > 1 ? ` over ${trip.buys} buys` : ''}, out at ${formatPrice(item.priceUsd)}${amount ? ` for ${amount}` : ''}`
+                : [amount, `at ${formatPrice(item.priceUsd)}`].filter(Boolean).join(' ')}
             </Text>
           </View>
         </Pressable>
