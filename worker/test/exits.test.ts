@@ -88,4 +88,36 @@ describe('exitsOf', () => {
       id: 'd',
     })
   })
+
+  it('keeps a worked-out exit on the buy, and forgets it when a new trade in that token comes in', async () => {
+    const db = createTestD1()
+    const add = (id: string, ts: number, side: string, amt: number) =>
+      db
+        .prepare(
+          `INSERT INTO trades (id, wallet, block_ts, tx_hash, side, token_address, quote_address, token_amount, price_usd, volume_usd)
+           VALUES (?, ?, ?, ?, ?, ?, 'So11111111111111111111111111111111111111112', ?, 1, ?)`,
+        )
+        .bind(id, W, ts, `tx-${id}`, side, T, amt, amt)
+        .run()
+    const known = async () =>
+      (await db
+        .prepare('SELECT exit_known, exit_id FROM trades WHERE id = ?')
+        .bind('b')
+        .first<{ exit_known: number; exit_id: string | null }>())!
+    await add('b', 1_000, 'buy', 10)
+    await add('s1', 2_000, 'sell', 3)
+    const buy = { block_ts: 1_000, id: 'b', token_address: T, wallet: W }
+    expect((await exitsOf(db, [buy])).get('b')).toBeUndefined()
+    // Still held, and that's remembered too.
+    expect(await known()).toEqual({ exit_id: null, exit_known: 1 })
+
+    await add('s2', 3_000, 'sell', 3)
+    expect((await known()).exit_known).toBe(0)
+    expect((await exitsOf(db, [buy])).get('b')?.id).toBe('s2')
+    expect(await known()).toEqual({ exit_id: 's2', exit_known: 1 })
+
+    // A later trade doesn't unsettle an exit that came before it.
+    await add('b2', 4_000, 'buy', 50)
+    expect(await known()).toEqual({ exit_id: 's2', exit_known: 1 })
+  })
 })
