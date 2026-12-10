@@ -82,16 +82,23 @@ export function PriceChart({
                 y1={y(ref.price)}
                 y2={y(ref.price)}
               />
-              <SvgText
-                fill={BRAND.ink}
-                fillOpacity={0.75}
-                fontSize={11}
-                fontWeight="600"
-                x={PAD}
-                y={y(ref.price) < 22 ? y(ref.price) + 14 : y(ref.price) - 6}
-              >
-                {ref.label}
-              </SvgText>
+              {/* A halo in the card's colour under the label, so the price line never runs through it. */}
+              {[true, false].map((halo) => (
+                <SvgText
+                  fill={halo ? BRAND.stock : BRAND.ink}
+                  fillOpacity={halo ? 1 : 0.8}
+                  fontSize={11}
+                  fontWeight="600"
+                  key={halo ? 'halo' : 'label'}
+                  stroke={halo ? BRAND.stock : undefined}
+                  strokeLinejoin="round"
+                  strokeWidth={halo ? 5 : 0}
+                  x={PAD}
+                  y={y(ref.price) < 22 ? y(ref.price) + 14 : y(ref.price) - 6}
+                >
+                  {ref.label}
+                </SvgText>
+              ))}
             </>
           ) : null}
           {entries
