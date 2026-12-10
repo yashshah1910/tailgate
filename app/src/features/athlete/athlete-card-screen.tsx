@@ -26,6 +26,8 @@ import {
   useJerseys,
 } from '@/features/ui/components'
 import { displaySymbol, formatUsd, shortAddress } from '@/features/ui/format'
+import { useMyTails } from '@/features/tail/tail-report'
+import { copyRecord } from '@/features/tail/tail-rules'
 
 function pnlColor(v: number | null) {
   return v == null || Math.abs(v) < 0.005 ? BRAND.ink : v > 0 ? BRAND.up : BRAND.down
@@ -52,6 +54,7 @@ export function AthleteCardView({
     queryKey: ['athlete', wallet, token],
   })
   const isYou = wallet === athlete.wallet
+  const myTails = useMyTails()
   const router = useRouter()
   // Until you're in a crew of your own, the feed you'd open is the demo crew: say so.
   const crews = useCrews()
@@ -169,6 +172,27 @@ export function AthleteCardView({
             wallet={a.wallet}
           />
         ) : null}
+
+        {/* Your own record copying them: the answer to "should I tail this one again?" */}
+        {(() => {
+          const mine = isYou ? undefined : myTails.data?.leaders.find((l) => l.wallet === wallet)
+          const line = mine ? copyRecord(mine) : null
+          if (!mine || !line) return null
+          return (
+            <View
+              className="flex-row items-center gap-3 px-4 py-3"
+              style={{ backgroundColor: BRAND.stock, borderRadius: 10 }}
+            >
+              <Ionicons color={BRAND.accent} name="copy-outline" size={18} />
+              <Text
+                className="flex-1 text-sm font-semibold"
+                style={{ color: mine.averagePct == null ? BRAND.ink : mine.averagePct >= 0 ? BRAND.up : BRAND.down }}
+              >
+                {line}
+              </Text>
+            </View>
+          )
+        })()}
 
         {quiet ? (
           <EmptyState

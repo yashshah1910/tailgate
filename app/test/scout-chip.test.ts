@@ -32,3 +32,17 @@ describe('the verdict on tailing', () => {
     expect(tailVerdict({ averagePct: -12, paid: 0, scored: 1, tails: 1 })).toBe('0 of 1 tail paid, −12.0% on average')
   })
 })
+
+describe('your record copying one trader', () => {
+  it('reads as a count until scored, then as a result', async () => {
+    const { copyRecord } = await import('@/features/tail/tail-rules')
+    expect(copyRecord({ averagePct: null, paid: 0, scored: 0, tails: 0 })).toBeNull()
+    expect(copyRecord({ averagePct: null, paid: 0, scored: 0, tails: 1 })).toBe("You've tailed them once")
+    expect(copyRecord({ averagePct: -4, paid: 0, scored: 1, tails: 1 })).toBe(
+      "You've tailed them once: it didn't pay, −4.0%",
+    )
+    expect(copyRecord({ averagePct: 11, paid: 3, scored: 4, tails: 4 })).toBe(
+      "You've tailed them 4 times: 3 of 4 paid, +11.0% on average",
+    )
+  })
+})

@@ -166,3 +166,14 @@ export function tailVerdict(s: { tails: number; scored: number; paid: number; av
   const avg = `${s.averagePct > 0 ? '+' : s.averagePct < 0 ? '−' : ''}${Math.abs(s.averagePct).toFixed(1)}%`
   return `${s.paid} of ${s.scored} ${s.scored === 1 ? 'tail' : 'tails'} paid, ${avg} on average`
 }
+
+/** Your record copying one trader: "You've tailed them 4 times: 3 paid, +11.0% on average". */
+export function copyRecord(l: { tails: number; scored: number; paid: number; averagePct: number | null }) {
+  if (!l.tails) return null
+  const times = l.tails === 1 ? 'once' : `${l.tails} times`
+  if (!l.scored || l.averagePct == null) return `You've tailed them ${times}`
+  const avg = `${l.averagePct > 0 ? '+' : l.averagePct < 0 ? '−' : ''}${Math.abs(l.averagePct).toFixed(1)}%`
+  return l.scored === 1
+    ? `You've tailed them ${times}: ${l.paid ? 'it paid' : "it didn't pay"}, ${avg}`
+    : `You've tailed them ${times}: ${l.paid} of ${l.scored} paid, ${avg} on average`
+}

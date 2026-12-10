@@ -15,9 +15,10 @@ import Ionicons from '@/features/ui/ionicons'
 import { formatError } from '@/features/wallet/util/format-error'
 
 const prefs = createMMKV({ id: 'tailgate-prefs' })
-function useScoutIdeas() {
+function useScoutIdeas(enabled = true) {
   const { token } = useRequiredSession()
   return useQuery({
+    enabled,
     queryFn: () => apiFetch<{ ideas: ScoutIdea[] }>('/crews/scout-ideas', { token }),
     queryKey: ['scout-ideas', token],
     staleTime: 5 * 60_000,
@@ -32,11 +33,12 @@ function useScoutIdeas() {
 export function useStarterScouts() {
   const { athlete } = useRequiredSession()
   const { crews } = useActiveCrew()
-  const ideas = useScoutIdeas()
   const key = `starter-scouts-dismissed:${athlete.wallet}`
   const [dismissed, setDismissed] = useState(() => prefs.getBoolean(key) ?? false)
   const own = (crews.data ?? []).filter((c) => !c.isDemo && c.joined)
   const empty = own.every((c) => c.name === SCOUTS_CREW && !c.scouts && c.members <= 1)
+  // Only asked for when the card could show: someone with a crew of their own never needs them.
+  const ideas = useScoutIdeas(!!crews.data && !dismissed && empty)
   return {
     // Settled: we know whether the card shows, so the demo banner isn't swapped for it a moment later.
     settled: !!crews.data && (dismissed || !empty || ideas.isFetched),
