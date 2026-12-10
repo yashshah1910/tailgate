@@ -34,6 +34,7 @@ beforeEach(() => {
     DB: createTestD1(),
     COINGECKO_API_KEY: 'test',
     COINGECKO_PLAN: 'demo',
+    COINGECKO_BASE_URL: 'https://cg.test/api/v3',
     SOLANA_RPC_URL: 'https://rpc.test',
     SIWS_DOMAIN: 'tailgate.test',
   } as unknown as Env
@@ -188,5 +189,75 @@ describe('kudos', () => {
     const token = await setup()
     const res = await call('/kudos', token, { tradeId: 't1', signature: sig(1), cluster: 'mainnet' })
     expect(res.status).toBe(503)
+  })
+})
+
+describe('tails', () => {
+  async function setup() {
+    const now = Date.now()
+    for (const w of ['alice', 'bob'])
+      await env.DB.prepare('INSERT INTO athletes (wallet, created_at) VALUES (?, ?)').bind(w, now).run()
+    await env.DB.prepare("INSERT INTO crews (id, name, invite_code, created_by, created_at) VALUES ('c', 'c', 'CCCCCC', 'alice', ?)")
+      .bind(now)
+      .run()
+    for (const w of ['alice', 'bob'])
+      await env.DB.prepare("INSERT INTO crew_members (crew_id, wallet, joined_at) VALUES ('c', ?, ?)").bind(w, now).run()
+    await env.DB.prepare(
+      `INSERT INTO trades (id, wallet, block_ts, tx_hash, side, token_address, quote_address, token_amount, price_usd, volume_usd)
+       VALUES ('t1', 'bob', ?, 'sig', 'buy', 'Tok', 'So11111111111111111111111111111111111111112', 1, 1, 1)`,
+    )
+      .bind(now)
+      .run()
+    // Fresh sync marks, so reading the feed doesn't call CoinGecko.
+    for (const w of ['alice', 'bob'])
+      await env.DB.prepare('INSERT INTO wallet_sync (wallet, synced_at) VALUES (?, ?)').bind(w, now).run()
+    return { alice: await createSession(env.DB, 'alice'), bob: await createSession(env.DB, 'bob') }
+  }
+
+  /** Alice swaps USDC into Tok: her Tok account appears after the swap. */
+  function swapInto(mint: string, signer = 'alice'): ParsedTx {
+    return {
+      meta: { err: null, postTokenBalances: [{ accountIndex: 1, mint, owner: 'alice' }] },
+      transaction: {
+        message: {
+          accountKeys: [
+            { pubkey: signer, signer: true },
+            { pubkey: 'aliceTok', signer: false },
+          ],
+          instructions: [],
+        },
+      },
+    }
+  }
+
+  it('counts a verified tail once and shows it on the feed', async () => {
+    const { alice, bob } = await setup()
+    chainTx = swapInto('Tok')
+    const res = await call('/tails', alice, { tradeId: 't1', signature: sig(1) })
+    expect(res.body).toMatchObject({ ok: true, tails: 1 })
+    await call('/tails', alice, { tradeId: 't1', signature: sig(2) })
+    const feed = await worker.fetch(
+      new Request('https://api.test/crews/c/feed', { headers: { authorization: `Bearer ${bob}` } }),
+      env,
+      ctx,
+    )
+    const item = ((await feed.json()) as any).items[0]
+    expect(item).toMatchObject({ tails: 1, youTailed: false })
+  })
+
+  it("refuses a swap of a different token, or one someone else signed", async () => {
+    const { alice } = await setup()
+    chainTx = swapInto('Other')
+    expect((await call('/tails', alice, { tradeId: 't1', signature: sig(1) })).status).toBe(400)
+    chainTx = swapInto('Tok', 'mallory')
+    expect((await call('/tails', alice, { tradeId: 't1', signature: sig(1) })).status).toBe(400)
+  })
+
+  it("won't let you tail your own trade, and asks for a retry while unindexed", async () => {
+    const { alice, bob } = await setup()
+    chainTx = swapInto('Tok')
+    expect((await call('/tails', bob, { tradeId: 't1', signature: sig(1) })).status).toBe(400)
+    chainTx = null
+    expect((await call('/tails', alice, { tradeId: 't1', signature: sig(1) })).status).toBe(503)
   })
 })

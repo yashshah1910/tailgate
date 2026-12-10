@@ -54,6 +54,9 @@ export interface FeedItem {
   kudos: number
   /** You already gave kudos for this trade (on any cluster). */
   youGaveKudos: boolean
+  /** Crewmates who copied this trade, checked on chain. */
+  tails?: number
+  youTailed?: boolean
 }
 
 export interface CrewLeagueRow {

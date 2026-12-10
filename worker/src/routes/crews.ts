@@ -192,17 +192,22 @@ crews.get('/:id/feed', async (c) => {
     await c.env.DB.prepare(
       `SELECT t.*, k.symbol, k.name AS token_name, k.image_url,
          (SELECT COUNT(*) FROM kudos WHERE trade_id = t.id AND counted = 1) AS kudos,
-         EXISTS (SELECT 1 FROM kudos WHERE trade_id = t.id AND from_wallet = ? AND counted = 1) AS you_gave
+         EXISTS (SELECT 1 FROM kudos WHERE trade_id = t.id AND from_wallet = ? AND counted = 1) AS you_gave,
+         (SELECT COUNT(*) FROM tails WHERE trade_id = t.id) AS tails,
+         EXISTS (SELECT 1 FROM tails WHERE trade_id = t.id AND wallet = ?) AS you_tailed
        FROM trades t LEFT JOIN tokens k ON k.address = t.token_address
        WHERE t.wallet IN (${wallets.map(() => '?').join(',')})
          AND (t.block_ts < ? OR (t.block_ts = ? AND ? != '' AND t.id < ?))
        ORDER BY t.block_ts DESC, t.id DESC LIMIT 40`,
     )
-      .bind(c.var.wallet, ...wallets, before, before, afterId, afterId)
-      .all<TradeRow & { symbol: string | null; token_name: string | null; image_url: string | null; kudos: number; you_gave: number }>()
+      .bind(c.var.wallet, c.var.wallet, ...wallets, before, before, afterId, afterId)
+      .all<TradeRow & { symbol: string | null; token_name: string | null; image_url: string | null; kudos: number; you_gave: number; tails: number; you_tailed: number }>()
   ).results
 
-  const prices = rows.length ? await new CoinGecko(c.env).tokenPrices(rows.map((r) => r.token_address)) : {}
+  // Current prices only add the "since they bought" move; the feed still shows if CoinGecko is down.
+  const prices: Record<string, number> = rows.length
+    ? await new CoinGecko(c.env).tokenPrices(rows.map((r) => r.token_address)).catch(() => ({}))
+    : {}
   const byWallet = new Map(members.map((m) => [m.wallet, m]))
   return c.json({
     items: rows.map((r) => {
@@ -225,6 +230,8 @@ crews.get('/:id/feed', async (c) => {
         isAnomalous: r.is_anomalous === 1,
         kudos: r.kudos,
         youGaveKudos: r.you_gave === 1,
+        tails: r.tails,
+        youTailed: r.you_tailed === 1,
       }
     }),
   })

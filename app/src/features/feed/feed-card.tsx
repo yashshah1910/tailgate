@@ -38,6 +38,15 @@ export function FeedCard({
         ? formatAmount(item.tokenAmount)
         : null
 
+  // Who followed this move: the social half of tailing.
+  const tails = item.tails ?? 0
+  const tailed = !tails
+    ? null
+    : item.youTailed
+      ? tails === 1
+        ? 'You tailed this'
+        : `You and ${tails - 1} more tailed`
+      : `${tails} tailed`
   return (
     <View style={{ paddingBottom: 12, paddingHorizontal: 12 }}>
       <Ticket
@@ -108,9 +117,28 @@ export function FeedCard({
           </View>
         </Pressable>
 
-        {action || item.isAnomalous ? (
-          <View style={{ alignItems: 'center', flexDirection: 'row', gap: 8, marginTop: 12 }}>
+        {action || item.isAnomalous || tailed ? (
+          <View style={{ alignItems: 'center', flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 12 }}>
             {action}
+            {tailed ? (
+              <View
+                accessibilityLabel={tailed}
+                style={{
+                  alignItems: 'center',
+                  backgroundColor: BRAND.accentSoft,
+                  borderRadius: 8,
+                  flexDirection: 'row',
+                  gap: 4,
+                  paddingHorizontal: 8,
+                  paddingVertical: 4,
+                }}
+              >
+                <Ionicons color={BRAND.accent} name="git-branch-outline" size={13} />
+                <Text className="text-xs font-bold" style={{ color: BRAND.accent }}>
+                  {tailed}
+                </Text>
+              </View>
+            ) : null}
             {item.isAnomalous ? (
               <View className="flex-1 flex-row items-center gap-1">
                 <Ionicons color={BRAND.graphite} name="alert-circle-outline" size={14} />

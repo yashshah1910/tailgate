@@ -135,7 +135,7 @@ export function FeedScreen() {
             item={item}
             onPress={() =>
               router.push({
-                params: { crew: active.id, mint: item.token.address, side: item.side },
+                params: { crew: active.id, mint: item.token.address, side: item.side, trade: item.id },
                 pathname: '/token/[mint]',
               })
             }

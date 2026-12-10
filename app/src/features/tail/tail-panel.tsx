@@ -7,6 +7,8 @@ import { Alert, Text, View } from 'react-native'
 
 import type { TokenSheet } from '@/features/api/api-types'
 import { useAppCluster } from '@/features/cluster/data-access/cluster-provider'
+import { useRequiredSession } from '@/features/session/session-provider'
+import { reportTail } from '@/features/tail/report-tail'
 import { assertCanPay, assertCanSell, tokenBalance } from '@/features/tail/can-pay'
 import { buildSwap, getQuote, type JupiterQuote, SOL_MINT, toInputAmount, USDC_MINT } from '@/features/tail/jupiter'
 import { BRAND } from '@/features/ui/brand'
@@ -44,7 +46,17 @@ const DECLINED = /declin|reject|cancel|denied/i
  * Follow a crewmate's move through Jupiter, signed in the user's wallet. Never automatic.
  * A buy is tailed by buying. A sell is tailed by selling what you hold; with none, you can only buy.
  */
-export function TailPanel({ sheet, side = 'buy' }: { sheet: TokenSheet; side?: 'buy' | 'sell' }) {
+export function TailPanel({
+  sheet,
+  side = 'buy',
+  tradeId,
+}: {
+  sheet: TokenSheet
+  side?: 'buy' | 'sell'
+  /** The crewmate's trade being followed, so the feed can show who tailed it. */
+  tradeId?: string
+}) {
+  const { token } = useRequiredSession()
   const wallet = useMobileWallet()
   const { client, cluster } = useAppCluster()
   const queryClient = useQueryClient()
@@ -123,10 +135,20 @@ export function TailPanel({ sheet, side = 'buy' }: { sheet: TokenSheet; side?: '
       setInFlight(sent)
       return settle(sent)
     },
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['holding', sheet.address] }),
+    onSuccess: (signature) => landed(signature),
   })
 
-  const resume = useMutation({ mutationFn: (sent: PendingTail) => settle(sent) })
+  const resume = useMutation({
+    mutationFn: (sent: PendingTail) => settle(sent),
+    onSuccess: (signature) => landed(signature),
+  })
+
+  /** A tail confirmed: refresh what you hold, and let the crew see you followed the move. */
+  function landed(signature: string) {
+    void queryClient.invalidateQueries({ queryKey: ['holding', sheet.address] })
+    if (tradeId && signature)
+      void reportTail(token, tradeId, signature).then(() => queryClient.invalidateQueries({ queryKey: ['feed'] }))
+  }
   useEffect(() => {
     if (inFlight && !tail.isPending && resume.isIdle) resume.mutate(inFlight)
     // Only on mount: a swap sent from this screen is already being settled by `tail`.

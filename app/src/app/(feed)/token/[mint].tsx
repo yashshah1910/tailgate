@@ -4,12 +4,17 @@ import { TailPanel } from '@/features/tail/tail-panel'
 import { TokenScreen } from '@/features/token/token-screen'
 
 export default function Token() {
-  const { mint, crew, side } = useLocalSearchParams<{ mint: string; crew?: string; side?: string }>()
+  const { mint, crew, side, trade } = useLocalSearchParams<{
+    mint: string
+    crew?: string
+    side?: string
+    trade?: string
+  }>()
   return (
     <TokenScreen
       crewId={crew}
       mint={mint}
-      tailButton={(sheet) => <TailPanel sheet={sheet} side={side === 'sell' ? 'sell' : 'buy'} />}
+      tailButton={(sheet) => <TailPanel sheet={sheet} side={side === 'sell' ? 'sell' : 'buy'} tradeId={trade} />}
     />
   )
 }

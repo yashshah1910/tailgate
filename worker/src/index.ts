@@ -9,6 +9,7 @@ import { crews } from './routes/crews'
 import { invite } from './routes/invite'
 import { kudos } from './routes/kudos'
 import { league } from './routes/league'
+import { tails } from './routes/tails'
 import { push } from './routes/push'
 import { runScheduledSync } from './push'
 import { token } from './routes/token'
@@ -25,6 +26,7 @@ app.route('/i', invite)
 app.route('/kudos', kudos)
 app.route('/league', league)
 app.route('/push', push)
+app.route('/tails', tails)
 app.route('/token', token)
 
 app.onError((err, c) => {
