@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query'
-import { Stack } from 'expo-router'
+import { Stack, useRouter } from 'expo-router'
 import type { ReactNode } from 'react'
 import { ScrollView, Text, View } from 'react-native'
 import Svg, { Line } from 'react-native-svg'
@@ -10,6 +10,7 @@ import { useRequiredSession } from '@/features/session/session-provider'
 import { BRAND } from '@/features/ui/brand'
 import Ionicons from '@/features/ui/ionicons'
 import {
+  ActionButton,
   AthleteAvatar,
   DataByCoinGecko,
   Display,
@@ -37,6 +38,7 @@ export function AthleteCardView({ wallet, footer }: { wallet: string; footer?: R
     queryKey: ['athlete', wallet, token],
   })
   const isYou = wallet === athlete.wallet
+  const router = useRouter()
 
   // Keep the footer (Settings, Sign out on the Me tab) reachable even when the card can't load.
   if (q.isLoading || q.error || !q.data)
@@ -52,7 +54,10 @@ export function AthleteCardView({ wallet, footer }: { wallet: string; footer?: R
     )
   const a = q.data
   const total = a.realizedPnlUsd != null && a.unrealizedPnlUsd != null ? a.realizedPnlUsd + a.unrealizedPnlUsd : null
-  const subtitle = a.name ? shortAddress(a.wallet) : isYou ? 'Your wallet' : 'Solana wallet'
+  // The big number is the jersey this wallet always wears, picked from its address; say so.
+  const subtitle = a.name
+    ? shortAddress(a.wallet)
+    : `${isYou ? 'Your wallet' : 'Solana wallet'}, jersey #${jerseyNumber(a.wallet)}`
   // Only two statuses mean something to a viewer: a verified Seeker, or you browsing as a guest.
   const chip = a.verified ? 'Seeker verified' : isYou ? 'Guest' : null
   const quiet = a.tokensTraded === 0 && a.holdings.length === 0
@@ -146,7 +151,24 @@ export function AthleteCardView({ wallet, footer }: { wallet: string; footer?: R
             }
             icon="footsteps-outline"
             title="No trades yet"
-          />
+          >
+            {isYou ? (
+              // Somewhere to go next: the moves to follow, or the friends to follow them with.
+              <View className="w-full gap-2 pt-2">
+                <ActionButton
+                  icon="pulse-outline"
+                  label="Browse your crew's moves"
+                  onPress={() => router.navigate('/')}
+                />
+                <ActionButton
+                  icon="people-outline"
+                  label="Start or join a crew"
+                  onPress={() => router.navigate('/crews')}
+                  variant="secondary"
+                />
+              </View>
+            ) : null}
+          </EmptyState>
         ) : (
           <Text className="-mt-2 text-xs" style={{ color: BRAND.graphite }}>
             {`${a.tokensTraded} ${a.tokensTraded === 1 ? 'token' : 'tokens'} traded on Solana`}
