@@ -18,7 +18,9 @@ tails.use('*', requireSession)
  * how many crewmates followed each move.
  */
 tails.post('/', async (c) => {
-  const body = await c.req.json<{ tradeId?: string; signature?: string }>()
+  const body = await c.req.json<{ tradeId?: string; signature?: string; share?: number }>()
+  // For a sale: the percent of your holding it sold, so a trim isn't taken for getting out.
+  const share = typeof body.share === 'number' && body.share > 0 && body.share <= 100 ? Math.round(body.share) : null
   if (!body.tradeId || !body.signature) throw new HTTPException(400, { message: 'tradeId and signature are required.' })
   const trade = await c.env.DB.prepare('SELECT wallet, token_address, side, block_ts FROM trades WHERE id = ?')
     .bind(body.tradeId)
@@ -66,8 +68,10 @@ tails.post('/', async (c) => {
       throw new HTTPException(400, { message: "They'd already sold most of it, so this buy isn't a tail of theirs." })
   }
 
-  const inserted = await c.env.DB.prepare('INSERT OR IGNORE INTO tails (tx_signature, wallet, trade_id, created_at) VALUES (?, ?, ?, ?)')
-    .bind(body.signature, c.var.wallet, body.tradeId, Date.now())
+  const inserted = await c.env.DB.prepare(
+    'INSERT OR IGNORE INTO tails (tx_signature, wallet, trade_id, created_at, share) VALUES (?, ?, ?, ?, ?)',
+  )
+    .bind(body.signature, c.var.wallet, body.tradeId, Date.now(), trade.side === 'sell' ? share : null)
     .run()
   if (!inserted.meta.changes) {
     // Already recorded: fine if it was this same tail reported again (a retry), refused if the one

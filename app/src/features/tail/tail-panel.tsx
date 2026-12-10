@@ -245,7 +245,7 @@ export function TailPanel({
     if (followed && signature) {
       setCounted('checking')
       // Best effort: the swap stands whether or not it counts as a tail.
-      reportTail(token, followed, signature)
+      reportTail(token, followed, signature, undefined, undefined, sold)
         .then((ok) => {
           // reportTail resolves false (never throws) when the server refused or couldn't be reached.
           setCounted(ok ? 'yes' : 'no')

@@ -2,9 +2,9 @@ import { liveRow } from './live-rows'
 import type { Env } from './env'
 import { syncWallet } from './sync'
 import type { Trade } from './trades'
-import { SUGGESTED_FOR_MS } from './scout-ideas'
+import { relabelAutoScouts, SUGGESTED_FOR_MS } from './scout-ideas'
 import { leaderNameSql, visibleSql } from './leader-name'
-import { exitSellSql, halfSoldSql } from './exits'
+import { EXIT_SHARE, exitSellSql, halfSoldSql } from './exits'
 
 const EXPO_PUSH_URL = 'https://exp.host/--/api/v2/push/send'
 const NOTIFY_WINDOW_MS = 30 * 60_000
@@ -68,6 +68,8 @@ export function yourExitSql(col: 'price_usd' | 'block_ts') {
          AND ts.created_at > tl.created_at
          -- Only until its swap is synced: then its size is known and the half-sold rule above decides.
          AND NOT EXISTS (SELECT 1 FROM trades yt WHERE yt.tx_hash = ts.tx_signature AND yt.wallet = ts.wallet)
+         -- A trim (under half of what you held, as the app reported it) isn't getting out.
+         AND (ts.share IS NULL OR ts.share >= ${EXIT_SHARE * 100})
        ORDER BY ts.created_at LIMIT 1))`
 }
 
@@ -262,6 +264,7 @@ const IDLE_SYNC_MS = 30 * 60_000
 
 export async function runScheduledSync(env: Env) {
   const now = Date.now()
+  await relabelAutoScouts(env.DB).catch((err) => console.error('relabel failed', String(err)))
   await env.DB.batch([
     env.DB.prepare('DELETE FROM siws_nonces WHERE expires_at < ?').bind(now),
     env.DB.prepare('DELETE FROM sessions WHERE expires_at < ?').bind(now),

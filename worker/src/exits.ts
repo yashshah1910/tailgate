@@ -42,14 +42,12 @@ export function exitAvgPriceSql(t: string) {
 }
 
 /**
- * SQL for whether a sell you tailed (`tl` on trade `t`) closes a buy you tailed of the same token:
- * one before it, with no other sell tail of that token in between. Scored on that buy instead.
+ * SQL for whether a sell you tailed (`tl` on trade `t`) belongs to a buy you tailed of the same
+ * token before it: every sell tail after a buy tail, a trim included, is part of getting out of
+ * that buy, which is scored at your exit. Counted on its own too, one exit would score twice.
  */
 export const CLOSES_SQL = `(t.side = 'sell' AND EXISTS (SELECT 1 FROM tails b JOIN trades bt ON bt.id = b.trade_id
-  WHERE b.wallet = tl.wallet AND bt.token_address = t.token_address AND bt.side = 'buy' AND b.created_at < tl.created_at
-    AND NOT EXISTS (SELECT 1 FROM tails c JOIN trades ct ON ct.id = c.trade_id WHERE c.wallet = tl.wallet
-      AND ct.token_address = t.token_address AND ct.side = 'sell' AND c.created_at > b.created_at
-      AND c.created_at < tl.created_at)))`
+  WHERE b.wallet = tl.wallet AND bt.token_address = t.token_address AND bt.side = 'buy' AND b.created_at < tl.created_at))`
 
 /** When the trader was out of a crew member's buy (by the rule above), or null; null for anything else. */
 export async function crewTradeSoldAt(db: D1Database, crewId: string, tradeId: string, mint: string) {

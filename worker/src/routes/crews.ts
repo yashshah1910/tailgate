@@ -277,14 +277,23 @@ crews.delete('/:id/members/:wallet', async (c) => {
 /** Wallets worth scouting, so the form never starts from a blank box: trending pools' big buyers. */
 crews.get('/scout-ideas', async (c) => {
   const ideas = await scoutIdeas(c.env, new CoinGecko(c.env)).catch(() => [])
-  // Handles whose jerseys don't repeat anyone already on the viewer's crews.
-  const rows = await c.env.DB.prepare(
-    `SELECT m.label FROM crew_members m JOIN crew_members me ON me.crew_id = m.crew_id AND me.wallet = ?
-     WHERE m.label IS NOT NULL`,
-  )
-    .bind(c.var.wallet)
-    .all<{ label: string }>()
-  return c.json({ ideas: withHandles(ideas, new Set(rows.results.map((r) => initialsOf(r.label)))) })
+  // Everyone on the viewer's crews, by the name their jersey is lettered from.
+  const rows = (
+    await c.env.DB.prepare(
+      `SELECT DISTINCT m.wallet, COALESCE(m.label, a.skr_name) AS name FROM crew_members m
+       JOIN crew_members me ON me.crew_id = m.crew_id AND me.wallet = ?
+       LEFT JOIN athletes a ON a.wallet = m.wallet`,
+    )
+      .bind(c.var.wallet)
+      .all<{ wallet: string; name: string | null }>()
+  ).results
+  // A wallet you already scout keeps the name it has with you; the rest get handles whose
+  // jerseys don't repeat anyone already on your crews.
+  const saved = new Map(rows.filter((r) => r.name).map((r) => [r.wallet, r.name!]))
+  const fresh = ideas.filter((i) => !saved.has(i.wallet))
+  const taken = new Set(rows.filter((r) => r.name).map((r) => initialsOf(r.name!)))
+  const named = new Map(withHandles(fresh, taken).map((i) => [i.wallet, i.label]))
+  return c.json({ ideas: ideas.map((i) => ({ ...i, label: saved.get(i.wallet) ?? named.get(i.wallet) ?? i.label })) })
 })
 
 /**

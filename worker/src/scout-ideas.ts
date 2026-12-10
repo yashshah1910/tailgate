@@ -86,14 +86,64 @@ export function pickIdeas(
   return withHandles(picked)
 }
 
-/** Jersey initials, as the app letters them: the first letter of each of the first two words. */
-export function initialsOf(label: string) {
-  return label
+/**
+ * Jersey initials, exactly as the app letters them (components.tsx initialsOf): "Demo trader A"
+ * is A, "Sunday Degen" is SD, a lone "Bobby" is BO, and a .skr name drops its suffix.
+ */
+export function initialsOf(name: string) {
+  const words = name
+    .replace(/\.skr$/i, '')
     .split(/[\s._-]+/)
     .filter(Boolean)
+  const last = words[words.length - 1] ?? ''
+  if (words.length > 1 && last.length <= 2) return last.toUpperCase()
+  if (words.length === 1) return last.slice(0, 2).toUpperCase()
+  return words
     .slice(0, 2)
-    .map((w) => w[0]!.toUpperCase())
+    .map((w) => w[0])
     .join('')
+    .toUpperCase()
+}
+
+/** A label Tailgate made up for a suggestion before handles: "TWO buyer 5pHe" for wallet 5pHe…. */
+export function isAutoLabel(label: string, wallet: string) {
+  const m = /^\S{1,12} buyer (\S{4})$/.exec(label)
+  return !!m && wallet.startsWith(m[1]!)
+}
+
+/**
+ * Renames scouts still under a made-up "X buyer abcd" label to a handle, unique among the
+ * jerseys in their crew. Only Tailgate's own generated labels are touched, never one a person
+ * typed. Cheap once done: the LIKE finds nothing.
+ */
+export async function relabelAutoScouts(db: D1Database) {
+  const rows = (
+    await db
+      .prepare("SELECT crew_id, wallet, label FROM crew_members WHERE scouted_by IS NOT NULL AND label LIKE '% buyer ____'")
+      .all<{ crew_id: string; wallet: string; label: string }>()
+  ).results.filter((r) => isAutoLabel(r.label, r.wallet))
+  const updates: D1PreparedStatement[] = []
+  for (const crewId of new Set(rows.map((r) => r.crew_id))) {
+    const names = (
+      await db
+        .prepare(
+          `SELECT m.wallet, COALESCE(m.label, a.skr_name) AS name FROM crew_members m
+           LEFT JOIN athletes a ON a.wallet = m.wallet WHERE m.crew_id = ?`,
+        )
+        .bind(crewId)
+        .all<{ wallet: string; name: string | null }>()
+    ).results
+    const auto = rows.filter((r) => r.crew_id === crewId)
+    const taken = new Set(names.filter((n) => n.name && !auto.some((a) => a.wallet === n.wallet)).map((n) => initialsOf(n.name!)))
+    for (const r of auto)
+      updates.push(
+        db
+          .prepare('UPDATE crew_members SET label = ? WHERE crew_id = ? AND wallet = ? AND label = ?')
+          .bind(scoutHandle(r.wallet, taken), crewId, r.wallet, r.label),
+      )
+  }
+  if (updates.length) await db.batch(updates)
+  return updates.length
 }
 
 /**

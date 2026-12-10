@@ -1079,3 +1079,65 @@ describe('when a trader is out', () => {
     expect(await crewTradeSoldAt(env.DB, 'other', 'tb', TOKEN)).toBeNull()
   })
 })
+
+describe('scout names', () => {
+  it('renames only the labels Tailgate made up, to handles whose jerseys differ in the crew', async () => {
+    await athlete('alice')
+    await crew('mine', ['alice'])
+    const add = (wallet: string, label: string) =>
+      env.DB.prepare("INSERT INTO crew_members (crew_id, wallet, label, joined_at, scouted_by) VALUES ('mine', ?, ?, 0, 'alice')")
+        .bind(wallet, label)
+        .run()
+    await add('5pHeWalletOne', 'TWO buyer 5pHe')
+    await add('5xzDWalletTwo', 'CLAUDIA buyer 5xzD')
+    await add('Ewd4WalletThree', 'My buyer pick') // typed by a person: kept
+    const { relabelAutoScouts, initialsOf } = await import('../src/scout-ideas')
+    expect(await relabelAutoScouts(env.DB)).toBe(2)
+    const labels = (
+      await env.DB.prepare("SELECT wallet, label FROM crew_members WHERE crew_id = 'mine' AND scouted_by IS NOT NULL ORDER BY wallet").all<{
+        wallet: string
+        label: string
+      }>()
+    ).results
+    expect(labels.find((l) => l.wallet === 'Ewd4WalletThree')!.label).toBe('My buyer pick')
+    const renamed = labels.filter((l) => l.wallet !== 'Ewd4WalletThree').map((l) => l.label)
+    expect(renamed.every((l) => /^[A-Z][a-z]+ [A-Z][a-z]+$/.test(l))).toBe(true)
+    expect(new Set(renamed.map(initialsOf)).size).toBe(2)
+    // Done once: nothing left to rename.
+    expect(await relabelAutoScouts(env.DB)).toBe(0)
+  })
+})
+
+describe('one exit, scored once', () => {
+  it('counts a tailed trim and a tailed exit as part of the buy they follow, not as results of their own', async () => {
+    await athlete('alice')
+    await env.DB.prepare(
+      "INSERT INTO crews (id, name, invite_code, created_by, created_at, is_demo) VALUES ('d', 'Open', 'DEMODM', 'x', 0, 1)",
+    ).run()
+    await env.DB.prepare("INSERT INTO crew_members (crew_id, wallet, joined_at) VALUES ('d', 'pro', 0)").run()
+    await boughtThisWeek('pro', 'rb', [TOKEN])
+    for (const [id, amount, ago] of [
+      ['trim', 25, 40_000],
+      ['dump', 75, 20_000],
+    ] as const)
+      await env.DB.prepare(
+        `INSERT INTO trades (id, wallet, block_ts, tx_hash, side, token_address, quote_address, token_amount, price_usd, volume_usd)
+         VALUES (?, 'pro', ?, ?, 'sell', ?, 'q', ?, 3, ?)`,
+      )
+        .bind(id, Date.now() - ago, `h-${id}`, TOKEN, amount, amount * 3)
+        .run()
+    for (const [sig, id, ago, share] of [
+      ['tb', 'rb', 50_000, null],
+      ['tt', 'trim', 30_000, 25],
+      ['td', 'dump', 10_000, 100],
+    ] as const)
+      await env.DB.prepare('INSERT INTO tails (tx_signature, wallet, trade_id, created_at, share) VALUES (?, ?, ?, ?, ?)')
+        .bind(sig, 'alice', id, Date.now() - ago, share)
+        .run()
+    const report = (await call('/tails/mine', await createSession(env.DB, 'alice'))).body
+    expect(report.items).toHaveLength(1)
+    // Closed at the exit tail (the trim was under half), not at the trim.
+    expect(report.items[0]).toMatchObject({ closed: true, tradeId: 'rb', youSold: true })
+    expect(report.summary).toMatchObject({ scored: 1 })
+  })
+})
