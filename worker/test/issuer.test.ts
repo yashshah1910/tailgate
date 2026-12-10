@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { issuerOf, type MintInfo, riskyExtensions } from '../src/routes/token'
+import { bridgeOf, issuerOf, type MintInfo, riskyExtensions } from '../src/routes/token'
 
 const XSTOCKS_MINT = '7pt9tkctJPK7PPNQJ77GKg8ZffSF6QxoMiCFYHxrtaCj'
 const XSTOCKS_FREEZE = 'JDq14BWvqCRFNu1krb12bcRpbGtJZ1FLEakMw6FdxJNs'
@@ -39,5 +39,23 @@ describe('riskyExtensions', () => {
     expect(riskyExtensions(mint())).toEqual({ expected: ['permanentDelegate', 'transferHook'], unexpected: [] })
     const taxed = mint({ extensions: ['permanentDelegate', 'transferFeeConfig'] })
     expect(riskyExtensions(taxed)).toEqual({ expected: ['permanentDelegate'], unexpected: ['transferFeeConfig'] })
+  })
+})
+
+describe('bridgeOf', () => {
+  const WORMHOLE = 'BCD75RNBHrJJpW4dXVagL5mPjzRLnVZq4YirJdjEYMV7'
+  const SPL = 'TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA'
+  const wrapped = (over: Partial<MintInfo> = {}) =>
+    mint({ extensions: [], freezeAuthority: null, mintAuthority: WORMHOLE, program: SPL, ...over })
+
+  it('recognises a Wormhole-wrapped token like WBTC', () => {
+    expect(bridgeOf(wrapped())).toBe('Wormhole')
+  })
+
+  it('ignores a token that keeps a freeze authority, or lives in another program', () => {
+    expect(bridgeOf(wrapped({ freezeAuthority: 'Attacker1111111111111111111111111111111111' }))).toBeNull()
+    expect(bridgeOf(wrapped({ program: TOKEN_2022 }))).toBeNull()
+    expect(bridgeOf(wrapped({ mintAuthority: 'Attacker1111111111111111111111111111111111' }))).toBeNull()
+    expect(bridgeOf(null)).toBeNull()
   })
 })

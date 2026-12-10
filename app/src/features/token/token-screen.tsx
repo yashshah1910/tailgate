@@ -214,8 +214,12 @@ export function TokenScreen({
               <Row
                 icon="key-outline"
                 label="Mint authority"
-                value={authorityLabel(s.safety.mintAuthorityRevoked, s.safety.issuer)}
-                warn={s.safety.mintAuthorityRevoked === false && !s.safety.issuer}
+                value={
+                  s.safety.mintAuthorityRevoked === false && s.safety.bridge
+                    ? `${s.safety.bridge} bridge`
+                    : authorityLabel(s.safety.mintAuthorityRevoked, s.safety.issuer)
+                }
+                warn={s.safety.mintAuthorityRevoked === false && !s.safety.issuer && !s.safety.bridge}
               />
               <Row
                 icon="snow-outline"
@@ -270,6 +274,13 @@ export function TokenScreen({
           <Text className="text-sm" style={{ color: BRAND.graphite }}>
             A tokenized asset from {s.safety.issuer}. The issuer keeps mint and freeze control and compliance extensions
             to issue and redeem it, so those aren&apos;t counted as flags.
+          </Text>
+        ) : null}
+
+        {s.safety.bridge ? (
+          <Text className="text-sm" style={{ color: BRAND.graphite }}>
+            Bridged by {s.safety.bridge}. Only the bridge can mint more, and only for coins locked on their home chain,
+            so its mint authority isn&apos;t counted as a flag.
           </Text>
         ) : null}
 

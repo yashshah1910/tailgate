@@ -71,6 +71,24 @@ export function issuerOf(m: MintInfo | null) {
   return knownIssuer(m)?.name ?? null
 }
 
+const SPL_TOKEN = 'TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA'
+
+/**
+ * Bridges whose program is the only thing that can mint their wrapped tokens, and only against the
+ * same amount locked on the home chain. The authority is the bridge program's own address, so a
+ * token naming it gives minting away to the bridge: it can't be pointed there to keep control.
+ */
+export const KNOWN_BRIDGES: { name: string; mintAuthority: string }[] = [
+  // Wormhole token bridge, the mint signer behind WBTC, WETH and the other Portal tokens.
+  { mintAuthority: 'BCD75RNBHrJJpW4dXVagL5mPjzRLnVZq4YirJdjEYMV7', name: 'Wormhole' },
+]
+
+/** The bridge minting this token, only for a plain SPL mint with no freeze authority. */
+export function bridgeOf(m: MintInfo | null) {
+  if (!m || m.program !== SPL_TOKEN || m.freezeAuthority) return null
+  return KNOWN_BRIDGES.find((b) => b.mintAuthority === m.mintAuthority)?.name ?? null
+}
+
 /**
  * The risky extensions a mint has, in a stable order, split into the ones its recognised issuer
  * is known to use (`expected`) and the rest, which are always flagged.
@@ -201,6 +219,7 @@ token.get('/:mint', async (c) => {
       freezeAuthorityRevoked: revoked(onChain, 'freezeAuthority', a.freeze_authority),
       honeypot: a.is_honeypot ?? 'unknown',
       issuer: issuerOf(onChain),
+      bridge: bridgeOf(onChain),
       // Null when the mint couldn't be read; an empty list means none of the risky ones.
       extensions: onChain ? riskyExtensions(onChain).unexpected : null,
       issuerExtensions: onChain ? riskyExtensions(onChain).expected : [],

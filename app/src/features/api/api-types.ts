@@ -133,6 +133,8 @@ export interface TokenSheet {
     honeypot: string
     /** A regulated issuer (e.g. xStocks) holding the mint authority, known from the chain. */
     issuer?: string | null
+    /** A bridge (e.g. Wormhole) whose program alone mints this wrapped token. */
+    bridge?: string | null
     /** Token-2022 extensions that let someone else move, block, tax or freeze tokens; null if unread. */
     extensions?: string[] | null
     /** Risky extensions the recognised issuer is known to use, so not flagged. */

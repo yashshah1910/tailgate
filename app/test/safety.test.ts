@@ -41,6 +41,12 @@ describe('safety', () => {
     expect(safetyTally(s).flagged).toBe(1)
   })
 
+  it("doesn't flag a bridge's mint authority on a wrapped token", () => {
+    expect(safetyFlags(sheet({ bridge: 'Wormhole', mintAuthorityRevoked: false }))).toEqual([])
+    expect(safetyTally(sheet({ bridge: 'Wormhole', mintAuthorityRevoked: false })).flagged).toBe(0)
+    expect(safetyFlags(sheet({ mintAuthorityRevoked: false })).map((f) => f.title)).toEqual(['Mint authority active'])
+  })
+
   it('flags Token-2022 extensions that let someone else move or block tokens, unless the issuer is known', () => {
     const s = sheet({ extensions: ['permanentDelegate', 'transferHook'] })
     expect(safetyFlags(s)).toEqual([

@@ -47,7 +47,7 @@ export function safetyFlags(s: TokenSheet): SafetyFlag[] {
   // A regulated issuer keeps mint and freeze control by design: that is how shares are issued and
   // redeemed. It's shown on the sheet, not raised as a red flag.
   const issued = !!s.safety.issuer
-  if (s.safety.mintAuthorityRevoked === false && !issued)
+  if (s.safety.mintAuthorityRevoked === false && !issued && !s.safety.bridge)
     flags.push({ body: 'Its creator can still mint more, diluting what you hold.', title: 'Mint authority active' })
   if (s.safety.freezeAuthorityRevoked === false && !issued)
     flags.push({
@@ -75,7 +75,9 @@ export function safetyTally(s: TokenSheet) {
     s.pool ? s.pool.reserveUsd < THIN_POOL_USD : true,
     s.safety.honeypot === 'yes' ? true : s.safety.honeypot === 'no' ? false : null,
     s.safety.gtScore != null ? s.safety.gtScore < 50 : null,
-    s.safety.mintAuthorityRevoked == null ? null : !s.safety.mintAuthorityRevoked && !s.safety.issuer,
+    s.safety.mintAuthorityRevoked == null
+      ? null
+      : !s.safety.mintAuthorityRevoked && !s.safety.issuer && !s.safety.bridge,
     s.safety.freezeAuthorityRevoked == null ? null : !s.safety.freezeAuthorityRevoked && !s.safety.issuer,
     s.safety.top10HolderPct == null ? null : s.safety.top10HolderPct > 50,
     // As in safetyFlags: the issuer's own controls are already set aside, so anything left is a flag.
