@@ -28,15 +28,25 @@ function balanceChange(meta: NonNullable<NonNullable<TailTx>['meta']>, owner: st
 }
 
 /**
+ * Jupiter's swap program, which every tail the app builds goes through. Program ids are always in
+ * a transaction's own account keys (never a lookup table), so its presence is a fair test.
+ */
+export const JUPITER_PROGRAM = 'JUP6LkbZbjS1jKKwapdHNy74zcZ3tLUZoi5QNyVTaV4'
+
+/**
  * Checks that a confirmed transaction is `wallet` tailing a trade: it succeeded, `wallet` signed
- * it, it landed after the trade, and it moved `wallet`'s balance of the token the same way the
- * trade did (up for a buy, down for a sell). The app never asks the server to move anything.
+ * it, it's a Jupiter swap (not a transfer in from a second wallet, which would score a copy at the
+ * trader's price without buying anything), it landed after the trade, and it moved `wallet`'s
+ * balance of the token the same way the trade did (up for a buy, down for a sell). The app never
+ * asks the server to move anything.
  */
 export function checkTailTx(tx: TailTx, wallet: string, trade: { token_address: string; side: string; block_ts: number }) {
   if (!tx) return { ok: false as const, reason: 'Transaction not found yet.' }
   if (tx.meta?.err) return { ok: false as const, reason: 'Transaction failed.' }
   const signers = tx.transaction.message.accountKeys.filter((k) => k.signer).map((k) => String(k.pubkey))
   if (!signers.includes(wallet)) return { ok: false as const, reason: 'Not signed by you.' }
+  if (!tx.transaction.message.accountKeys.some((k) => String(k.pubkey) === JUPITER_PROGRAM))
+    return { ok: false as const, reason: 'Only a swap through Jupiter counts as a tail.' }
   // CoinGecko's trade time is to the second; a tail can't come before the move it follows, and a
   // swap long after it is just a trade of your own.
   if (tx.blockTime == null || Number(tx.blockTime) * 1000 < trade.block_ts - 1000)

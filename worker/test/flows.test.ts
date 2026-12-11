@@ -234,7 +234,13 @@ describe('tails', () => {
   }
 
   /** Alice swaps into (or out of) a token: her balance of it moves by `delta`. */
-  function swapInto(mint: string, signer = 'alice', delta = 5n, blockTime = Math.ceil(Date.now() / 1000) + 5) {
+  function swapInto(
+    mint: string,
+    signer = 'alice',
+    delta = 5n,
+    blockTime = Math.ceil(Date.now() / 1000) + 5,
+    program = 'JUP6LkbZbjS1jKKwapdHNy74zcZ3tLUZoi5QNyVTaV4',
+  ) {
     const row = (amount: bigint) => ({ accountIndex: 1, mint, owner: 'alice', uiTokenAmount: { amount: String(amount) } })
     return {
       blockTime,
@@ -244,6 +250,7 @@ describe('tails', () => {
           accountKeys: [
             { pubkey: signer, signer: true },
             { pubkey: 'aliceTok', signer: false },
+            { pubkey: program, signer: false },
           ],
           instructions: [],
         },
@@ -264,6 +271,13 @@ describe('tails', () => {
     const feed = await worker.fetch(new Request('https://api.test/crews/c/feed', { headers: { authorization: `Bearer ${bob}` } }), env, ctx)
     const item = ((await feed.json()) as any).items[0]
     expect(item).toMatchObject({ tails: 1, youTailed: false })
+  })
+
+  it('counts only a Jupiter swap: a transfer in from a second wallet bought nothing', async () => {
+    const { alice } = await setup()
+    chainTx = swapInto('Tok', 'alice', 5n, undefined, 'TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA')
+    const res = await call('/tails', alice, { tradeId: 't1', signature: sig(5) })
+    expect(res.status).toBe(400)
   })
 
   it('refuses a first report hours after its swap, so nobody reports only the winners', async () => {
