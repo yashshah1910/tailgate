@@ -10,7 +10,7 @@ interface TokenBalance {
   accountIndex: number
   mint: string
   owner?: string
-  uiTokenAmount?: { amount?: string }
+  uiTokenAmount?: { amount?: string; decimals?: number }
 }
 
 /** jsonParsed instructions carry the program they ran as `programId`. */
@@ -42,8 +42,13 @@ function balanceChange(meta: NonNullable<NonNullable<TailTx>['meta']>, owner: st
   const total = (rows: TokenBalance[] | undefined) =>
     (rows ?? []).filter((b) => b.mint === mint && b.owner === owner).reduce((n, b) => n + BigInt(b.uiTokenAmount?.amount ?? '0'), 0n)
   const before = total(meta.preTokenBalances)
-  return { before, change: total(meta.postTokenBalances) - before }
+  const decimals = [...(meta.preTokenBalances ?? []), ...(meta.postTokenBalances ?? [])].find((b) => b.mint === mint)?.uiTokenAmount
+    ?.decimals
+  return { before, change: total(meta.postTokenBalances) - before, decimals }
 }
+
+/** The smallest buy that counts as a tail: the app's own smallest is $5, so this only stops dust padding a record. */
+export const MIN_TAIL_USD = 1
 
 /**
  * Jupiter's swap program, which every tail the app builds goes through. Program ids are always in
@@ -58,7 +63,11 @@ export const JUPITER_PROGRAM = 'JUP6LkbZbjS1jKKwapdHNy74zcZ3tLUZoi5QNyVTaV4'
  * balance of the token the same way the trade did (up for a buy, down for a sell). The app never
  * asks the server to move anything.
  */
-export function checkTailTx(tx: TailTx, wallet: string, trade: { token_address: string; side: string; block_ts: number }) {
+export function checkTailTx(
+  tx: TailTx,
+  wallet: string,
+  trade: { token_address: string; side: string; block_ts: number; price_usd?: number | null },
+) {
   if (!tx) return { ok: false as const, reason: 'Transaction not found yet.' }
   if (tx.meta?.err) return { ok: false as const, reason: 'Transaction failed.' }
   const signers = tx.transaction.message.accountKeys.filter((k) => k.signer).map((k) => String(k.pubkey))
@@ -71,13 +80,19 @@ export function checkTailTx(tx: TailTx, wallet: string, trade: { token_address: 
     return { ok: false as const, reason: 'This transaction is older than the trade.' }
   if (Number(tx.blockTime) * 1000 > trade.block_ts + TAIL_WINDOW_MS)
     return { ok: false as const, reason: 'Tails count for a day after the trade.' }
-  const { before, change } = tx.meta ? balanceChange(tx.meta, wallet, trade.token_address) : { before: 0n, change: 0n }
+  const { before, change, decimals } = tx.meta
+    ? balanceChange(tx.meta, wallet, trade.token_address)
+    : { before: 0n, change: 0n, decimals: undefined }
   if (change === 0n) return { ok: false as const, reason: "This transaction didn't trade that token." }
   if ((trade.side === 'buy') !== change > 0n)
     return {
       ok: false as const,
       reason: trade.side === 'buy' ? 'This transaction sold it, not bought it.' : 'This transaction bought it, not sold it.',
     }
+  // Priced at the trader's fill: a dust buy would add a tail to your record without risking anything.
+  const usd = decimals != null && trade.price_usd ? (Number(change) / 10 ** decimals) * trade.price_usd : null
+  if (trade.side === 'buy' && usd != null && usd < MIN_TAIL_USD)
+    return { ok: false as const, reason: `Too small to count: a tail is $${MIN_TAIL_USD} or more.` }
   // A sale's share of what you held, from the chain, so a trim can't be reported as getting out.
   const share = change < 0n && before > 0n ? Math.max(1, Math.min(100, Math.round(Number((-change * 1000n) / before) / 10))) : null
   return { ok: true as const, share }

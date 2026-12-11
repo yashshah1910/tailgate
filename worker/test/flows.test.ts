@@ -266,6 +266,17 @@ describe('tails', () => {
     } as unknown as ParsedTx
   }
 
+  it("doesn't count a dust buy as a tail", async () => {
+    const { alice } = await setup()
+    // Five of the token's smallest units, at 6 decimals: worth nothing at any price.
+    const dust = swapInto('Tok') as any
+    for (const r of [...dust.meta.preTokenBalances, ...dust.meta.postTokenBalances]) r.uiTokenAmount.decimals = 6
+    chainTx = dust
+    const res = await call('/tails', alice, { tradeId: 't1', signature: sig(1) })
+    expect(res.status).toBe(400)
+    expect(res.body.error).toMatch(/Too small to count/)
+  })
+
   it('counts a verified tail once and shows it on the feed', async () => {
     const { alice, bob } = await setup()
     chainTx = swapInto('Tok')
