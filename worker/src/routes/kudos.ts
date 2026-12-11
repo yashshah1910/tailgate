@@ -7,7 +7,24 @@ import { requireSession, type AppEnv } from '../session'
 export const kudos = new Hono<AppEnv>()
 kudos.use('*', requireSession)
 
-const DEVNET_RPC = 'https://api.devnet.solana.com'
+/**
+ * Where devnet kudos are checked. Solana's public endpoints can refuse calls from Workers, so a
+ * provider's devnet is used when there is one: SOLANA_DEVNET_RPC_URL, else the mainnet key's
+ * devnet twin at providers that offer one (Helius: same key, devnet host), else the public one.
+ */
+export function devnetRpcUrl(env: { SOLANA_RPC_URL?: string; SOLANA_DEVNET_RPC_URL?: string }) {
+  if (env.SOLANA_DEVNET_RPC_URL) return env.SOLANA_DEVNET_RPC_URL
+  try {
+    const url = new URL(env.SOLANA_RPC_URL ?? '')
+    if (url.hostname === 'mainnet.helius-rpc.com') {
+      url.hostname = 'devnet.helius-rpc.com'
+      return url.toString()
+    }
+  } catch {
+    // No mainnet URL to derive from.
+  }
+  return 'https://api.devnet.solana.com'
+}
 
 /**
  * Records a kudos after checking its transaction on chain. The app signs and sends it
@@ -28,7 +45,7 @@ kudos.post('/', async (c) => {
     // A malformed signature will never verify; don't tell the app to retry it.
     throw new HTTPException(400, { message: 'That is not a Solana transaction signature.' })
   }
-  const rpc = createSolanaRpc(body.cluster === 'devnet' ? DEVNET_RPC : c.env.SOLANA_RPC_URL)
+  const rpc = createSolanaRpc(body.cluster === 'devnet' ? devnetRpcUrl(c.env) : c.env.SOLANA_RPC_URL)
   let tx: ParsedTx | null
   try {
     tx = (await rpc

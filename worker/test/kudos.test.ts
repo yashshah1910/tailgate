@@ -49,3 +49,12 @@ describe('checkKudosTx', () => {
     expect(checkKudosTx(tx({ memo: kudosMemo('other') }), 'alice', 'bob', 'trade1').ok).toBe(false)
   })
 })
+
+describe('devnet kudos RPC', () => {
+  it("uses a provider's devnet, never one the Worker may be refused by, when it can", async () => {
+    const { devnetRpcUrl } = await import('../src/routes/kudos')
+    expect(devnetRpcUrl({ SOLANA_RPC_URL: 'https://mainnet.helius-rpc.com/?api-key=k' })).toBe('https://devnet.helius-rpc.com/?api-key=k')
+    expect(devnetRpcUrl({ SOLANA_DEVNET_RPC_URL: 'https://dev.example/', SOLANA_RPC_URL: 'x' })).toBe('https://dev.example/')
+    expect(devnetRpcUrl({ SOLANA_RPC_URL: 'https://rpc.other.example/' })).toBe('https://api.devnet.solana.com')
+  })
+})

@@ -3,6 +3,8 @@ export interface Env {
   COINGECKO_API_KEY: string
   COINGECKO_BASE_URL: string
   SOLANA_RPC_URL: string
+  /** Optional: where devnet kudos are checked (see devnetRpcUrl). */
+  SOLANA_DEVNET_RPC_URL?: string
   SIWS_DOMAIN: string
   /** Wallets the cron reads per run; see cronSyncWallets. */
   CRON_SYNC_WALLETS?: string
