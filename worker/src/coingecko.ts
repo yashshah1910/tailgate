@@ -149,15 +149,20 @@ export class CoinGecko {
   }
 
   /**
-   * Prices fit to score a league with: only tokens whose pools hold MIN_MARK_LIQUIDITY_USD,
-   * so a thin coin someone can pump themselves can't inflate their return.
+   * Prices fit to score a league with. A token whose pools hold under MIN_MARK_LIQUIDITY_USD is
+   * `capped`: its price may mark a position down but never up, so a thin coin someone can pump
+   * themselves can't inflate their return, and one that rugged still counts as the loss it is.
    */
-  async tokenMarks(addresses: string[]): Promise<Record<string, number>> {
+  async tokenMarks(addresses: string[]): Promise<{ marks: Record<string, number>; capped: Set<string> }> {
     const quotes = await this.tokenQuotes(addresses)
-    const out: Record<string, number> = {}
-    for (const [a, q] of Object.entries(quotes))
-      if (q.priceUsd != null && (q.reserveUsd ?? 0) >= MIN_MARK_LIQUIDITY_USD) out[a] = q.priceUsd
-    return out
+    const marks: Record<string, number> = {}
+    const capped = new Set<string>()
+    for (const [a, q] of Object.entries(quotes)) {
+      if (q.priceUsd == null) continue
+      marks[a] = q.priceUsd
+      if ((q.reserveUsd ?? 0) < MIN_MARK_LIQUIDITY_USD) capped.add(a)
+    }
+    return { capped, marks }
   }
 
   private async tokenQuotes(addresses: string[]) {

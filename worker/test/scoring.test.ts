@@ -33,6 +33,13 @@ describe('weekStart', () => {
 })
 
 describe('scoreWeek', () => {
+  it('marks a thin token down but never up: a rug counts as the loss, a self-pump as nothing', () => {
+    const rugged = scoreWeek('alice', [t({})], { A: 0.01 }, range, new Set(['A']))
+    expect(rugged.pnlUsd).toBeLessThan(0)
+    const pumped = scoreWeek('alice', [t({})], { A: 50 }, range, new Set(['A']))
+    expect(pumped.pnlUsd).toBe(0)
+  })
+
   it('marks an open position to the current price', () => {
     const s = scoreWeek('alice', [t({})], { A: 1.5 }, range)
     expect(s.boughtUsd).toBe(100)

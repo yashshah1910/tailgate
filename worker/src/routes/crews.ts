@@ -516,9 +516,11 @@ async function weekScores(c: Ctx, crewId: string, members: MemberRow[]) {
             .all<TradeRow>()
         ).results.map(rowToTrade)
       : []
-    const marks = trades.length ? await new CoinGecko(c.env).tokenMarks(trades.map((t) => t.tokenAddress)) : {}
+    const { marks, capped } = trades.length
+      ? await new CoinGecko(c.env).tokenMarks(trades.map((t) => t.tokenAddress))
+      : { capped: new Set<string>(), marks: {} }
     const own = tradesByWallet(trades)
-    return rankScores(everyone.map((w) => scoreWeek(w, own.get(w) ?? [], marks, range)))
+    return rankScores(everyone.map((w) => scoreWeek(w, own.get(w) ?? [], marks, range, capped)))
   })) as WeeklyScore[]
   return { range, scores }
 }

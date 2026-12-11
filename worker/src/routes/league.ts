@@ -42,10 +42,12 @@ async function seekerTable(env: AppEnv['Bindings'], range: { start: number; end:
       .bind(range.start, range.end)
       .all<TradeRow>()
   ).results.map(rowToTrade)
-  const marks = trades.length ? await new CoinGecko(env).tokenMarks(trades.map((t) => t.tokenAddress)) : {}
+  const { marks, capped } = trades.length
+    ? await new CoinGecko(env).tokenMarks(trades.map((t) => t.tokenAddress))
+    : { capped: new Set<string>(), marks: {} }
   const names = new Map(athletes.map((a) => [a.wallet, a.skr_name]))
   const own = tradesByWallet(trades)
-  const scores = rankScores(athletes.map((a) => scoreWeek(a.wallet, own.get(a.wallet) ?? [], marks, range))).filter((s) => s.ranked)
+  const scores = rankScores(athletes.map((a) => scoreWeek(a.wallet, own.get(a.wallet) ?? [], marks, range, capped))).filter((s) => s.ranked)
   return {
     weekStart: range.start,
     weekEnd: range.end,

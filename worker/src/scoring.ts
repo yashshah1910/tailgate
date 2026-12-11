@@ -45,13 +45,15 @@ export interface WeeklyScore {
  * Scores one athlete's week. Only positions opened this week count:
  * buys in the week set an average cost per token, sells in the week realise PnL against it
  * (sells beyond what was bought this week belong to older positions and are ignored),
- * and whatever is still held is marked at `prices`. Anomalous trades are excluded.
+ * and whatever is still held is marked at `prices`. Anomalous trades are excluded. A `capped`
+ * token's price (a thin pool) only ever marks a position down, never above its cost.
  */
 export function scoreWeek(
   wallet: string,
   trades: Trade[],
   prices: Record<string, number>,
   range: { start: number; end: number },
+  capped: Set<string> = new Set(),
 ): WeeklyScore {
   // Callers with many athletes should pass only this wallet's trades (see tradesByWallet).
   const inWeek = trades
@@ -78,7 +80,8 @@ export function scoreWeek(
     if (p.boughtUsd <= 0) continue
     const held = p.boughtAmt - p.soldAmt
     const avgCost = p.boughtUsd / p.boughtAmt
-    const price = prices[tokenAddress]
+    const quoted = prices[tokenAddress]
+    const price = quoted != null && capped.has(tokenAddress) ? Math.min(quoted, avgCost) : quoted
     // No current price: value the open part at cost rather than guess.
     const unrealizedUsd = price != null ? held * (price - avgCost) : 0
     const pnlUsd = p.realizedUsd + unrealizedUsd
