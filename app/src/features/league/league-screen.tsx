@@ -13,6 +13,7 @@ import { useActiveCrew } from '@/features/crews/use-crews'
 import { useRequiredSession } from '@/features/session/session-provider'
 import { BRAND } from '@/features/ui/brand'
 import {
+  ActionButton,
   AthleteAvatar,
   AthleteName,
   DataByCoinGecko,
@@ -110,10 +111,15 @@ function CrewTable() {
   const { athlete } = useRequiredSession()
   const { active, crews, setActive } = useActiveCrew()
   const openAthlete = useOpenAthlete()
+  const router = useRouter()
   const q = useCrewLeague(active?.id)
   if (crews.isLoading || q.isLoading) return <Loading label="Scoring the week…" />
   if (!active)
-    return <EmptyState body="Join or start a crew to get a weekly table." icon="trophy-outline" title="No crew yet" />
+    return (
+      <EmptyState body="Join or start a crew to get a weekly table." icon="trophy-outline" title="No crew yet">
+        <ActionButton label="Find a crew" onPress={() => router.navigate('/crews')} />
+      </EmptyState>
+    )
   if (q.error || !q.data) return <ErrorState error={q.error} onRetry={() => q.refetch()} />
 
   const nameOf = (r: CrewLeagueRow) => (r.athlete.wallet === athlete.wallet ? 'You' : r.athlete.name)

@@ -202,6 +202,9 @@ export function createClusterStore(context: ClusterStoreContext) {
   }
 
   function updateClusterUrl(clusterId: SolanaClusterId, url: string) {
+    // Tailing only works on Mainnet: an empty field there would lock it out until a reset.
+    if (clusterId === 'solana:mainnet' && !url.trim())
+      throw new Error("Mainnet can't be turned off: tailing a trade needs it. Enter an RPC URL, or Reset all clusters.")
     const state = getState()
     const clusters = state.clusters.map((cluster) =>
       cluster.id === clusterId ? createAppCluster({ ...cluster, url }) : cluster,

@@ -70,7 +70,9 @@ export function NetworkScreen() {
       <SectionTitle>{`${selected.label} RPC`}</SectionTitle>
       <Card className="gap-3">
         <Text className="text-sm leading-5" style={{ color: BRAND.graphite }}>
-          Use your own RPC for faster, more reliable confirmations. Leave it empty to turn this cluster off.
+          {selected.id === 'solana:mainnet'
+            ? 'Use your own RPC for faster, more reliable confirmations.'
+            : 'Use your own RPC for faster, more reliable confirmations. Leave it empty to turn this cluster off.'}
         </Text>
         <TextInput
           autoCapitalize="none"
