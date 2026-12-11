@@ -43,6 +43,33 @@ function appRpcMethods(dir = join(__dirname, '../../app/src')): string[] {
 }
 
 describe('mainnet RPC pass-through', () => {
+  it('limits per IP as well as per wallet, so many guest wallets on one IP share one budget', async () => {
+    const keys: string[] = []
+    const limiter = (cap: number) => {
+      const seen = new Map<string, number>()
+      return {
+        limit: async ({ key }: { key: string }) => {
+          keys.push(key)
+          seen.set(key, (seen.get(key) ?? 0) + 1)
+          return { success: seen.get(key)! <= cap }
+        },
+      }
+    }
+    env = { ...env, RPC_IP_LIMITER: limiter(2), RPC_LIMITER: limiter(100) } as unknown as Env
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => Response.json({ jsonrpc: '2.0', id: 1, result: 1 })),
+    )
+    const statuses = []
+    for (const wallet of ['W1', 'W2', 'W3']) {
+      await env.DB.prepare('INSERT INTO athletes (wallet, created_at) VALUES (?, ?)').bind(wallet, Date.now()).run()
+      token = await createSession(env.DB, wallet)
+      statuses.push((await call({ jsonrpc: '2.0', id: 1, method: 'getSlot' })).status)
+    }
+    expect(statuses).toEqual([200, 200, 429])
+    expect(keys).toContain('W1')
+  })
+
   it('forwards an allowed read to the keyed endpoint and returns its answer', async () => {
     const fetchMock = vi.fn(async () => Response.json({ jsonrpc: '2.0', id: 7, result: { value: 42 } }))
     vi.stubGlobal('fetch', fetchMock)

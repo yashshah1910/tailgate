@@ -27,9 +27,9 @@ function refuse(id: unknown, code: number, message: string, status: 400 | 403 | 
 }
 
 export const rpc = new Hono<AppEnv>()
-// Signed-in callers only, limited per wallet: the key's credits also pay for sign-in checks, so an
-// anonymous script must not be able to spend them.
-rpc.use('*', requireSession, rateLimit('RPC_LIMITER'))
+// Signed-in callers only, limited per wallet and per IP: the key's credits also pay for sign-in
+// checks, so a script must not be able to spend them, even by making many guest wallets.
+rpc.use('*', rateLimit('RPC_IP_LIMITER', { by: 'ip' }), requireSession, rateLimit('RPC_LIMITER'))
 
 rpc.post('/', async (c) => {
   const text = await c.req.text()

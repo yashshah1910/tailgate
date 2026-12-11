@@ -10,4 +10,6 @@ export interface Env {
   AUTH_LIMITER?: RateLimit
   /** Per-IP limit on the mainnet RPC pass-through. */
   RPC_LIMITER?: RateLimit
+  /** /rpc per IP: guest wallets cost nothing to make, so one script can't spread over many. */
+  RPC_IP_LIMITER?: RateLimit
 }

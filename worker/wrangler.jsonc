@@ -12,7 +12,8 @@
   "ratelimits": [
     { "name": "API_LIMITER", "namespace_id": "4101", "simple": { "limit": 120, "period": 60 } },
     { "name": "AUTH_LIMITER", "namespace_id": "4102", "simple": { "limit": 20, "period": 60 } },
-    { "name": "RPC_LIMITER", "namespace_id": "4103", "simple": { "limit": 90, "period": 60 } }
+    { "name": "RPC_LIMITER", "namespace_id": "4103", "simple": { "limit": 90, "period": 60 } },
+    { "name": "RPC_IP_LIMITER", "namespace_id": "4104", "simple": { "limit": 240, "period": 60 } }
   ],
   "vars": {
     "SIWS_DOMAIN": "tailgate.app",
