@@ -33,14 +33,16 @@ export async function confirmSignature(
   client: SolanaClient,
   signature: string,
   lastValidBlockHeight: bigint | null = null,
-  maxPolls = 80,
-  pollMs = 1500,
+  maxPolls = 60,
+  pollMs = 2000,
 ) {
   for (let i = 0; i < maxPolls; i++) {
     const { value } = await client.rpc
       .getSignatureStatuses([signature as Signature], { searchTransactionHistory: i % 10 === 9 })
       .send()
-    const blockHeight = lastValidBlockHeight != null ? await client.rpc.getBlockHeight().send() : null
+    // The block height only matters once the blockhash could have run out, so read it every 4th
+    // poll: about 40 calls a minute in all, well inside the RPC limit.
+    const blockHeight = lastValidBlockHeight != null && i % 4 === 3 ? await client.rpc.getBlockHeight().send() : null
     const outcome = txOutcome(value[0], blockHeight, lastValidBlockHeight)
     if (outcome === 'confirmed') return
     if (outcome === 'failed') throw new TxFailedError()
@@ -82,8 +84,8 @@ export class TxNotSentError extends Error {
 export async function waitForBlockhashExpiry(
   client: SolanaClient,
   lastValidBlockHeight: bigint,
-  maxPolls = 80,
-  pollMs = 1500,
+  maxPolls = 60,
+  pollMs = 2500,
 ) {
   for (let i = 0; i < maxPolls; i++) {
     const height = await client.rpc.getBlockHeight().send()
