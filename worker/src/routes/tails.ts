@@ -56,17 +56,20 @@ tails.post('/practice', async (c) => {
   // "practised" for a guaranteed win at the trader's price.
   if (Date.now() > trade.block_ts + TAIL_WINDOW_MS)
     throw new HTTPException(400, { message: 'Practice tails are for buys from the last 24 hours.' })
-  // Your entry is the price now, as a real copy's would be; the trader's only if CoinGecko has none.
+  // Your entry is the price now, as a real copy's would be. Without one there's nothing honest to
+  // start from (the trader's entry would hand you their move), so it waits for CoinGecko.
   const now = await new CoinGecko(c.env)
     .tokenPrices([trade.token_address])
     .then((p) => p[trade.token_address])
     .catch(() => undefined)
-  if (trade.price_usd && trade.price_usd > 0 && now != null && now > 0 && Math.abs((now / trade.price_usd - 1) * 100) >= CHASE_PCT)
+  if (now == null || !(now > 0))
+    throw new HTTPException(503, { message: "Couldn't get today's price from CoinGecko. Try again in a minute." })
+  if (trade.price_usd && trade.price_usd > 0 && Math.abs((now / trade.price_usd - 1) * 100) >= CHASE_PCT)
     throw new HTTPException(400, { message: `The price has moved ${CHASE_PCT}% or more from theirs.` })
   if ((await exitsOf(c.env.DB, [{ ...trade, id: body.tradeId }])).has(body.tradeId))
     throw new HTTPException(400, { message: "They'd already sold most of it." })
   await c.env.DB.prepare('INSERT OR IGNORE INTO practice_tails (wallet, trade_id, created_at, price_usd) VALUES (?, ?, ?, ?)')
-    .bind(c.var.wallet, body.tradeId, Date.now(), now != null && now > 0 ? now : null)
+    .bind(c.var.wallet, body.tradeId, Date.now(), now)
     .run()
   return c.json({ ok: true })
 })

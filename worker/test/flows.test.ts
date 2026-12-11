@@ -342,6 +342,9 @@ describe('tails', () => {
 
   it('keeps a practice tail apart: scored on Me as practice, never counted as a real tail', async () => {
     const { alice, bob } = await setup()
+    // No price today, no practice: the trader's entry would hand you their move.
+    expect((await call('/tails/practice', alice, { tradeId: 't1' })).status).toBe(503)
+    cgPrice = 1
     expect((await call('/tails/practice', alice, { tradeId: 't1' })).status).toBe(200)
     // A second tap is the same practice tail.
     expect((await call('/tails/practice', alice, { tradeId: 't1' })).status).toBe(200)
@@ -360,6 +363,7 @@ describe('tails', () => {
 
   it('refuses a practice tail of a sell, of a buy they got out of, or outside your crews', async () => {
     const { alice } = await setup()
+    cgPrice = 1
     await env.DB.prepare(
       `INSERT INTO trades (id, wallet, block_ts, tx_hash, side, token_address, quote_address, token_amount, price_usd, volume_usd)
        VALUES ('t1s', 'bob', ?, 'sigs', 'sell', 'Tok', 'So11111111111111111111111111111111111111112', 1, 1, 1),

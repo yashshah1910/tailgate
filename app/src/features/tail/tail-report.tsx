@@ -43,7 +43,7 @@ export interface TailTally {
   averagePct: number | null
 }
 
-/** A copy made without money: scored as if bought at the trader's price, kept apart from real tails. */
+/** A copy made without money: scored from the price when practised, kept apart from real tails. */
 export interface PracticeTail {
   tradeId: string
   at: number
@@ -273,8 +273,8 @@ export function TailReport() {
               Practice tails
             </Text>
             <Text className="text-xs" style={{ color: BRAND.graphite }}>
-              No money moved. Each is scored as if you had bought at the trader&apos;s price, and none counts on the
-              scoreboard above.
+              No money moved. Each is scored from the price when you practised, as a real copy would be, and none counts
+              on the scoreboard above.
             </Text>
           </View>
           {practice.slice(0, SHOWN).map((t) => {
