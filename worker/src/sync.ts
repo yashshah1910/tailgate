@@ -1,6 +1,6 @@
 import { CoinGecko } from './coingecko'
 import type { Env } from './env'
-import { normalizeTrade, QUOTE_TOKENS, type Trade } from './trades'
+import { normalizeTrades, QUOTE_TOKENS, type Trade } from './trades'
 
 const FRESH_MS = 2 * 60_000
 
@@ -19,9 +19,7 @@ export async function syncWallet(env: Env, wallet: string, opts: { force?: boole
 
   const cg = new CoinGecko(env)
   const incremental = row ? { from: new Date(Math.max(row.synced_at - OVERLAP_MS, now - 7 * 24 * 3600_000)), to: new Date(now) } : {}
-  const trades = (await cg.walletTrades(wallet, { ...incremental, maxPages: 3 }))
-    .map((t) => normalizeTrade(wallet, t))
-    .filter((t): t is Trade => t != null)
+  const trades = (await cg.walletTrades(wallet, { ...incremental, maxPages: 3 })).flatMap((t) => normalizeTrades(wallet, t))
 
   const existing = new Set<string>()
   for (const ids of chunkIds(trades.map((t) => t.id))) {

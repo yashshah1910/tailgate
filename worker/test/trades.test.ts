@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { WalletTrade } from '../src/coingecko'
-import { changeSinceTrade, normalizeTrade, SOL, USDC } from '../src/trades'
+import { changeSinceTrade, normalizeTrade, normalizeTrades, SOL, USDC } from '../src/trades'
 
 const BONK = 'DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263'
 const JUP = 'JUPyiwrYJFskUPiHa7hkeR8VUtAeFoSYbKedZNsDvCN'
@@ -61,6 +61,19 @@ describe('normalizeTrade', () => {
     const t = normalizeTrade('w', trade({ from_token_address: JUP, price_from_in_usd: '0.8' }))!
     expect(t.side).toBe('buy')
     expect(t.tokenAddress).toBe(BONK)
+  })
+
+  it('splits a token-to-token swap into a sell of the token given up and a buy of the one received', () => {
+    const legs = normalizeTrades('w', trade({ from_token_address: JUP, from_token_amount: '62.5', price_from_in_usd: '0.8' }))
+    expect(legs.map((l) => [l.id, l.side, l.tokenAddress])).toEqual([
+      ['solana_1:sold', 'sell', JUP],
+      ['solana_1', 'buy', BONK],
+    ])
+    expect(legs[0]).toMatchObject({ tokenAmount: 62.5, priceUsd: 0.8, quoteAddress: BONK, txHash: 'sig' })
+    // Into JitoSOL is getting out: one sell, no JitoSOL position.
+    const out = normalizeTrades('w', trade({ from_token_address: JUP, to_token_address: 'J1toso1uCk3RLmjorhTtrVwY9HJ7X8V9yYac6Y7kGCPn' }))
+    expect(out.map((l) => [l.side, l.tokenAddress])).toEqual([['sell', JUP]])
+    expect(normalizeTrades('w', trade({}))).toHaveLength(1)
   })
 
   it('drops swaps between two quote tokens', () => {
