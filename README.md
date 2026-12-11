@@ -4,6 +4,15 @@
 
 Built for the Seeker Mobile Apps track of _Long Tail: a CoinGecko API Hackathon on Solana_.
 
+<p>
+  <img src="docs/screenshots/feed.jpg" width="200" alt="Feed: a crew's real buys and sells, each with its move since the trade and a Tail this buy button" />
+  <img src="docs/screenshots/token.jpg" width="200" alt="Token page: price chart with the crew's buys marked, and the safety checks before you tail" />
+  <img src="docs/screenshots/league.jpg" width="200" alt="League: the week's podium and your place on the table" />
+  <img src="docs/screenshots/me.jpg" width="200" alt="Me: the Did tailing pay scoreboard and a practice tail scored against the trader" />
+</p>
+
+<sub>From the app on the live API, 11 Dec 2026. Wallet names are Tailgate's generated nicknames.</sub>
+
 ## The problem
 
 Friends who trade together live in group chats full of PnL screenshots. Screenshots get edited, losing trades disappear, side wallets fake a track record, and copying a friend's move starts with "what's the CA?" and ends with guessing the slippage.
