@@ -155,8 +155,9 @@ export function TailReport() {
               –/–
             </Display>
             <Text className="text-sm leading-5" style={{ color: BRAND.boardDim }}>
-              Tail a move from your feed and it&apos;s scored here against the trader&apos;s own. When they sell,
-              you&apos;re told.
+              {practice.length
+                ? 'Your practice tails are below. A real tail, signed in your wallet, is scored here against the trader’s own.'
+                : 'Tail a move from your feed and it’s scored here against the trader’s own. When they sell, you’re told.'}
             </Text>
           </>
         ) : summary.scored ? (
