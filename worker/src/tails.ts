@@ -13,12 +13,29 @@ interface TokenBalance {
   uiTokenAmount?: { amount?: string }
 }
 
+/** jsonParsed instructions carry the program they ran as `programId`. */
+interface RanInstruction {
+  programId?: string
+}
+
 export type TailTx =
   | (Omit<ParsedTx, 'meta'> & {
       blockTime?: number | bigint | null
-      meta: { err: unknown; preTokenBalances?: TokenBalance[]; postTokenBalances?: TokenBalance[] } | null
+      meta: {
+        err: unknown
+        preTokenBalances?: TokenBalance[]
+        postTokenBalances?: TokenBalance[]
+        innerInstructions?: { instructions: RanInstruction[] }[] | null
+      } | null
     })
   | null
+
+/** Whether Jupiter actually ran in the transaction (top level or called by another program), not just listed. */
+function ranJupiter(tx: NonNullable<TailTx>) {
+  const top = tx.transaction.message.instructions as RanInstruction[]
+  const inner = (tx.meta?.innerInstructions ?? []).flatMap((i) => i.instructions)
+  return [...top, ...inner].some((i) => String(i.programId) === JUPITER_PROGRAM)
+}
 
 /** `owner`'s balance of `mint` before a transaction, and how much it changed, in the token's smallest unit. */
 function balanceChange(meta: NonNullable<NonNullable<TailTx>['meta']>, owner: string, mint: string) {
@@ -46,8 +63,8 @@ export function checkTailTx(tx: TailTx, wallet: string, trade: { token_address: 
   if (tx.meta?.err) return { ok: false as const, reason: 'Transaction failed.' }
   const signers = tx.transaction.message.accountKeys.filter((k) => k.signer).map((k) => String(k.pubkey))
   if (!signers.includes(wallet)) return { ok: false as const, reason: 'Not signed by you.' }
-  if (!tx.transaction.message.accountKeys.some((k) => String(k.pubkey) === JUPITER_PROGRAM))
-    return { ok: false as const, reason: 'Only a swap through Jupiter counts as a tail.' }
+  // Listing the program as a spare account isn't enough: a transfer from a second wallet would pass.
+  if (!ranJupiter(tx)) return { ok: false as const, reason: 'Only a swap through Jupiter counts as a tail.' }
   // CoinGecko's trade time is to the second; a tail can't come before the move it follows, and a
   // swap long after it is just a trade of your own.
   if (tx.blockTime == null || Number(tx.blockTime) * 1000 < trade.block_ts - 1000)

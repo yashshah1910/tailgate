@@ -260,7 +260,7 @@ describe('tails', () => {
             { pubkey: 'aliceTok', signer: false },
             { pubkey: program, signer: false },
           ],
-          instructions: [],
+          instructions: [{ programId: program }],
         },
       },
     } as unknown as ParsedTx
@@ -286,6 +286,11 @@ describe('tails', () => {
     chainTx = swapInto('Tok', 'alice', 5n, undefined, 'TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA')
     const res = await call('/tails', alice, { tradeId: 't1', signature: sig(5) })
     expect(res.status).toBe(400)
+    // Jupiter listed as a spare account, with only a transfer run, is still a transfer.
+    const listed = swapInto('Tok', 'alice', 5n, undefined, 'TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA') as any
+    listed.transaction.message.accountKeys.push({ pubkey: 'JUP6LkbZbjS1jKKwapdHNy74zcZ3tLUZoi5QNyVTaV4', signer: false })
+    chainTx = listed
+    expect((await call('/tails', alice, { tradeId: 't1', signature: sig(7) })).status).toBe(400)
   })
 
   it('refuses a first report hours after its swap, so nobody reports only the winners', async () => {
