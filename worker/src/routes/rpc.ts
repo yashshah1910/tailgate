@@ -1,6 +1,6 @@
 import { Hono } from 'hono'
 import { rateLimit } from '../rate-limit'
-import type { AppEnv } from '../session'
+import { requireSession, type AppEnv } from '../session'
 
 /**
  * The read calls the app makes against mainnet. The RPC endpoint carries a paid key, so it
@@ -12,6 +12,7 @@ export const RPC_METHODS = new Set([
   'getBlockHeight',
   'getLatestBlockhash',
   'getSignatureStatuses',
+  'getSignaturesForAddress',
   'getSlot',
   'getTokenAccountsByOwner',
   'getTransaction',
@@ -26,7 +27,9 @@ function refuse(id: unknown, code: number, message: string, status: 400 | 403 | 
 }
 
 export const rpc = new Hono<AppEnv>()
-rpc.use('*', rateLimit('RPC_LIMITER'))
+// Signed-in callers only, limited per wallet: the key's credits also pay for sign-in checks, so an
+// anonymous script must not be able to spend them.
+rpc.use('*', requireSession, rateLimit('RPC_LIMITER'))
 
 rpc.post('/', async (c) => {
   const text = await c.req.text()

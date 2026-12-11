@@ -9,7 +9,7 @@ import { Text, View } from 'react-native'
 
 import { apiFetch } from '@/features/api/api-client'
 import type { TokenSheet } from '@/features/api/api-types'
-import { useAppCluster } from '@/features/cluster/data-access/cluster-provider'
+import { useAppCluster, useSolanaClient } from '@/features/cluster/data-access/cluster-provider'
 import { useCrews } from '@/features/crews/use-crews'
 import { useRequiredSession } from '@/features/session/session-provider'
 import { reportTailResult } from '@/features/tail/report-tail'
@@ -86,7 +86,8 @@ export function TailPanel({
   // Following a crewmate's trade is a tail; opened from Pulse or the sheet alone, it's a plain buy.
   const verb = tradeId ? 'tail' : 'buy'
   const wallet = useMobileWallet()
-  const { client, cluster } = useAppCluster()
+  const { cluster } = useAppCluster()
+  const client = useSolanaClient()
   const queryClient = useQueryClient()
   const isMainnet = cluster.id === 'solana:mainnet'
   const owner = wallet.account?.address.toString()

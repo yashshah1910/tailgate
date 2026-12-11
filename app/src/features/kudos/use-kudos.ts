@@ -22,7 +22,7 @@ import { useMobileWallet } from '@wallet-ui/react-native-kit'
 
 import { ApiError, apiFetch } from '@/features/api/api-client'
 import type { FeedItem } from '@/features/api/api-types'
-import { useAppCluster } from '@/features/cluster/data-access/cluster-provider'
+import { useAppCluster, useSolanaClient } from '@/features/cluster/data-access/cluster-provider'
 import { clearPendingKudos, getPendingKudos, savePendingKudos } from '@/features/kudos/pending-kudos'
 import { useRequiredSession } from '@/features/session/session-provider'
 import { confirmSignature, TxExpiredError, TxFailedError } from '@/features/wallet/util/confirm-signature'
@@ -38,7 +38,8 @@ export const KUDOS_SKR = 1
  */
 export function useKudos() {
   const wallet = useMobileWallet()
-  const { client, cluster } = useAppCluster()
+  const { cluster } = useAppCluster()
+  const client = useSolanaClient()
   const { token } = useRequiredSession()
   const queryClient = useQueryClient()
   const isMainnet = cluster.id === 'solana:mainnet'
