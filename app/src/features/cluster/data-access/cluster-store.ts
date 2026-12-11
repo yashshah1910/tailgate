@@ -7,6 +7,7 @@ import {
 } from '@wallet-ui/react-native-kit'
 import type { SolanaClusterId } from '@wallet-ui/react-native-kit'
 
+import { API_URL } from '@/features/api/api-client'
 import type { SyncCache } from '@/features/cluster/data-access/sync-cache'
 
 export interface AppCluster {
@@ -57,7 +58,9 @@ export const DEFAULT_CLUSTERS = [
   {
     id: 'solana:mainnet' as SolanaClusterId,
     label: 'Mainnet',
-    url: process.env.EXPO_PUBLIC_MAINNET_RPC_URL ?? 'https://api.mainnet-beta.solana.com',
+    // Through Tailgate's API, which holds the keyed RPC endpoint as a secret: no key ships in the
+    // app, and only the read calls the app makes are passed on.
+    url: `${API_URL}/rpc`,
   },
 ] as const satisfies readonly Omit<AppCluster, 'isEnabled'>[]
 
@@ -149,7 +152,12 @@ function normalizeState(value: unknown) {
 function serializeState(state: ClusterStoreState): StoredClusterState {
   return {
     clusterId: state.clusterId,
-    clusters: state.clusters.map(({ id, url }) => ({ id, url })),
+    // Only the URLs someone changed in Network settings: defaults stay in code, so a new default
+    // (like the move to Tailgate's RPC) reaches everyone who never customised theirs.
+    clusters: state.clusters.map(({ id, url }) => ({
+      id,
+      url: url === DEFAULT_CLUSTERS.find((c) => c.id === id)?.url ? undefined : url,
+    })),
   }
 }
 
