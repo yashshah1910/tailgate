@@ -306,8 +306,8 @@ const IDLE_SYNC_MS = 30 * 60_000
  */
 /** Outbound calls a run allows itself: the Free plan's 50, less a few for safety. */
 const RUN_CALLS = 46
-/** A wallet's worst case: three trade pages, a page of older trades, token names, a push. */
-const CALLS_PER_WALLET = 6
+/** A wallet's worst case: three trade pages, a page of older trades, token names, exit balance checks, a push. */
+const CALLS_PER_WALLET = 10
 const BATCH = 3
 
 /**

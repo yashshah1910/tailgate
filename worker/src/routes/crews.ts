@@ -110,11 +110,12 @@ export const MAX_CREW_MEMBERS = 50
 const SYNC_BUDGET_MS = 1500
 
 /**
- * Wallets one request syncs at most. Each takes up to five outbound calls (trade pages, token
- * names, a push), and a request on the Workers Free plan gets 50, the feed's own price call
- * included: the rest are left to the cron.
+ * Wallets one request syncs at most. Each can take up to ten outbound calls (three trade pages,
+ * a page of older trades, token names, balance checks for exits, pushes), and a request on the
+ * Workers Free plan gets 50, the feed's own price call and balance checks included: the rest
+ * are left to the cron.
  */
-export const REQUEST_SYNCS = 8
+export const REQUEST_SYNCS = 4
 
 /** Of these wallets, the ones not synced in the last two minutes, stalest (or never synced) first. */
 async function stalest(db: D1Database, wallets: string[]) {
