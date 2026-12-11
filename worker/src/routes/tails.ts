@@ -27,7 +27,7 @@ const CHASE_CHECK_MS = 2 * 60_000
 export const REPORT_WINDOW_MS = 2 * 3600_000
 
 /** Whether `me` may tail `trader`: a crewmate (or a wallet their crew scouts), or anyone in the demo crew. */
-async function sharesCrew(db: D1Database, me: string, trader: string) {
+export async function sharesCrew(db: D1Database, me: string, trader: string) {
   return !!(await db
     .prepare(
       `SELECT 1 FROM crew_members a JOIN crew_members b ON a.crew_id = b.crew_id

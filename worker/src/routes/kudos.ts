@@ -3,6 +3,7 @@ import { Hono } from 'hono'
 import { HTTPException } from 'hono/http-exception'
 import { checkKudosTx, type ParsedTx } from '../kudos'
 import { requireSession, type AppEnv } from '../session'
+import { sharesCrew } from './tails'
 
 export const kudos = new Hono<AppEnv>()
 kudos.use('*', requireSession)
@@ -34,9 +35,12 @@ kudos.post('/', async (c) => {
   const body = await c.req.json<{ tradeId?: string; signature?: string; cluster?: 'mainnet' | 'devnet' }>()
   if (!body.tradeId || !body.signature) throw new HTTPException(400, { message: 'tradeId and signature are required.' })
   const trade = await c.env.DB.prepare('SELECT wallet FROM trades WHERE id = ?').bind(body.tradeId).first<{ wallet: string }>()
-  // Same answer as a trade you can't see: a 404 would confirm Tailgate holds a wallet's trades.
-  if (!trade) throw new HTTPException(403, { message: 'You can only give kudos on trades in your feed.' })
-  if (trade.wallet === c.var.wallet) throw new HTTPException(400, { message: "You can't give yourself kudos." })
+  // Your own trade says so: it tells you nothing you don't know.
+  if (trade?.wallet === c.var.wallet) throw new HTTPException(400, { message: "You can't give yourself kudos." })
+  // One answer for a trade Tailgate doesn't hold and one outside your crews, given before the
+  // signature is looked at: anything else would confirm which wallets Tailgate tracks.
+  if (!trade || !(await sharesCrew(c.env.DB, c.var.wallet, trade.wallet)))
+    throw new HTTPException(403, { message: 'You can only give kudos on trades in your feed.' })
 
   let sig: ReturnType<typeof toSignature>
   try {

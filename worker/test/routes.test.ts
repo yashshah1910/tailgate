@@ -1208,5 +1208,14 @@ describe('unknown trades', () => {
     expect(kudos.status).toBe(403)
     const note = await call('/notes/nope', t, { method: 'PUT', body: JSON.stringify({ note: 'hi' }) })
     expect(note.status).toBe(403)
+    // A real trade by someone outside your crews gets the very same answer.
+    await env.DB.prepare(
+      `INSERT INTO trades (id, wallet, block_ts, tx_hash, side, token_address, quote_address, token_amount, price_usd, volume_usd)
+       VALUES ('far', 'stranger', ?, 'sigf', 'buy', ?, 'So11111111111111111111111111111111111111112', 1, 1, 1)`,
+    )
+      .bind(Date.now(), TOKEN)
+      .run()
+    const far = await call('/kudos', t, { method: 'POST', body: JSON.stringify({ tradeId: 'far', signature: 'x' }) })
+    expect(far).toEqual(kudos)
   })
 })
