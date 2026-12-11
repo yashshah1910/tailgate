@@ -45,6 +45,11 @@ beforeEach(() => {
     'fetch',
     vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
       const body = typeof init?.body === 'string' ? init.body : input instanceof Request ? await input.clone().text() : ''
+      // Live balances for the exit check: nothing beyond the trades read, unless a test says so.
+      if (body.includes('"getTokenAccountsByOwner"')) {
+        const { id } = JSON.parse(body)
+        return Response.json({ jsonrpc: '2.0', id, result: { context: { slot: 1 }, value: [] } })
+      }
       if (body.includes('"getTransaction"')) {
         const { id } = JSON.parse(body)
         return Response.json({ jsonrpc: '2.0', id, result: chainTx })

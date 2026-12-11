@@ -187,11 +187,11 @@ describe('an old bag from before the trades Tailgate has read', () => {
     expect((await exitsOf(db, [buy], balance(0))).get('b')?.id).toBe('s2')
   })
 
-  it("shows the ledger's exit when the balance can't be read, but keeps it only once checked", async () => {
+  it('counts an exit only once checked: an unreadable balance leaves it for later', async () => {
     const { add, db, known } = await setup()
     await add('b', 1_000, 'buy', 10)
     await add('s1', 2_000, 'sell', 10)
-    expect((await exitsOf(db, [buy], async () => null)).get('b')?.id).toBe('s1')
+    expect((await exitsOf(db, [buy], async () => null)).get('b')).toBeUndefined()
     expect(await known()).toBe(0)
     // Nothing unseen: the exit stands and is kept.
     expect((await exitsOf(db, [buy], async () => 0)).get('b')?.id).toBe('s1')

@@ -1,4 +1,4 @@
-import { address, createSolanaRpc } from '@solana/kit'
+import { type Address, createSolanaRpc } from '@solana/kit'
 import { liveRow } from './live-rows'
 
 /** A trader is out of a buy once they've sold at least this share of it: a trim isn't an exit. */
@@ -151,7 +151,7 @@ export function chainHoldings(rpcUrl: string): Holdings {
   const rpc = createSolanaRpc(rpcUrl)
   return async (wallet, mint) => {
     try {
-      const { value } = await rpc.getTokenAccountsByOwner(address(wallet), { mint: address(mint) }, { encoding: 'jsonParsed' }).send()
+      const { value } = await rpc.getTokenAccountsByOwner(wallet as Address, { mint: mint as Address }, { encoding: 'jsonParsed' }).send()
       return value.reduce((n, a) => {
         const amount = (a.account.data as { parsed?: { info?: { tokenAmount?: { uiAmountString?: string } } } }).parsed?.info?.tokenAmount
           ?.uiAmountString
@@ -165,8 +165,7 @@ export function chainHoldings(rpcUrl: string): Holdings {
 
 /**
  * Live balances checked per exitsOf call at most: each is an outbound call, and a request has
- * few. Exits past it are worked out from the ledger alone, shown, and not kept, so a later call
- * checks them.
+ * few. Exits past it wait, unshown, for a later call to check them.
  */
 export const BALANCE_CHECKS = 4
 
@@ -259,12 +258,14 @@ export async function exitsOf(db: D1Database, buys: BuyRef[], holdings?: Holding
   for (const b of todo) {
     const key = `${b.wallet}|${b.token_address}`
     let exit = found.get(b.id) ?? null
-    // Checked: an old bag can undo the exit. Unchecked (no holdings, over the cap, or the read
-    // failed): the ledger's answer stands for now, but isn't kept.
     const extra = unseen.get(key)
+    // With holdings, an exit counts only once checked: an old bag can undo it. Unchecked (over the
+    // cap, or the read failed), it isn't shown, used to refuse a tail or alerted on, and isn't
+    // kept: a later call checks it. Held is held either way.
+    if (holdings && exit && extra == null) continue
     if (exit && extra) exit = exitFromLedger(ledgers.get(key) ?? [], b.block_ts, extra)
     if (exit) out.set(b.id, exit)
-    if (!canKeep || (holdings && found.get(b.id) && extra == null)) continue
+    if (!canKeep) continue
     remember.push(
       db
         .prepare(

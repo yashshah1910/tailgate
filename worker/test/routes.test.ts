@@ -18,7 +18,10 @@ const ctx = { waitUntil: () => undefined, passThroughOnException: () => undefine
 function stubCoinGecko() {
   vi.stubGlobal(
     'fetch',
-    vi.fn(async (input: RequestInfo | URL) => {
+    vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      // Live balances for the exit check: nothing beyond the trades read.
+      if (typeof init?.body === 'string' && init.body.includes('"getTokenAccountsByOwner"'))
+        return Response.json({ jsonrpc: '2.0', id: JSON.parse(init.body).id, result: { context: { slot: 1 }, value: [] } })
       const url = String(input instanceof Request ? input.url : input)
       if (url.includes('/trades')) return Response.json({ data: [], meta: { next_cursor: null } })
       if (url.includes('/token_price/'))
