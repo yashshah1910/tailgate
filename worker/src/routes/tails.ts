@@ -8,7 +8,7 @@ import { liveRow } from '../live-rows'
 import { CLOSES_SQL, exitsOf } from '../exits'
 import { YOU_SOLD_BY_TAIL_SQL, yourExitSql } from '../push'
 import { syncMembers } from './crews'
-import { CHASE_PCT, checkTailTx, type TailTx } from '../tails'
+import { CHASE_PCT, checkTailTx, TAIL_WINDOW_MS, type TailTx } from '../tails'
 
 export const tails = new Hono<AppEnv>()
 tails.use('*', requireSession)
@@ -40,13 +40,30 @@ async function sharesCrew(db: D1Database, me: string, trader: string) {
 tails.post('/practice', async (c) => {
   const body = await c.req.json<{ tradeId?: string }>()
   if (!body.tradeId) throw new HTTPException(400, { message: 'tradeId is required.' })
-  const trade = await c.env.DB.prepare('SELECT wallet, token_address, side, block_ts FROM trades WHERE id = ?')
+  const trade = await c.env.DB.prepare('SELECT wallet, token_address, side, block_ts, price_usd FROM trades WHERE id = ?')
     .bind(body.tradeId)
-    .first<{ wallet: string; token_address: string; side: string; block_ts: number }>()
+    .first<{ wallet: string; token_address: string; side: string; block_ts: number; price_usd: number | null }>()
   if (!trade || !(await sharesCrew(c.env.DB, c.var.wallet, trade.wallet)))
     throw new HTTPException(403, { message: 'You can only tail trades from your crews.' })
   if (trade.wallet === c.var.wallet) throw new HTTPException(400, { message: "You can't tail your own trade." })
   if (trade.side !== 'buy') throw new HTTPException(400, { message: 'Practice tails are for buys.' })
+  // Already practised: the same tail again, whatever has happened since.
+  const again = await c.env.DB.prepare('SELECT 1 FROM practice_tails WHERE wallet = ? AND trade_id = ?')
+    .bind(c.var.wallet, body.tradeId)
+    .first()
+  if (again) return c.json({ ok: true })
+  // A real tail's window and chase rule too, or a week-old buy that has since run 10x could be
+  // "practised" for a guaranteed win at the trader's price.
+  if (Date.now() > trade.block_ts + TAIL_WINDOW_MS)
+    throw new HTTPException(400, { message: 'Practice tails are for buys from the last 24 hours.' })
+  if (trade.price_usd && trade.price_usd > 0) {
+    const now = await new CoinGecko(c.env)
+      .tokenPrices([trade.token_address])
+      .then((p) => p[trade.token_address])
+      .catch(() => undefined)
+    if (now != null && now > 0 && Math.abs((now / trade.price_usd - 1) * 100) >= CHASE_PCT)
+      throw new HTTPException(400, { message: `The price has moved ${CHASE_PCT}% or more from theirs.` })
+  }
   if ((await exitsOf(c.env.DB, [{ ...trade, id: body.tradeId }])).has(body.tradeId))
     throw new HTTPException(400, { message: "They'd already sold most of it." })
   await c.env.DB.prepare('INSERT OR IGNORE INTO practice_tails (wallet, trade_id, created_at) VALUES (?, ?, ?)')

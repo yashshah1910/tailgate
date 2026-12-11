@@ -368,6 +368,28 @@ describe('tails', () => {
     expect((await call('/tails/practice', alice, { tradeId: 'x1' })).status).toBe(403)
   })
 
+  it('holds practice tails to the 24-hour window and the chase rule', async () => {
+    const { clearCoinGeckoCache } = await import('../src/coingecko')
+    const { alice } = await setup()
+    await env.DB.prepare(
+      `INSERT INTO trades (id, wallet, block_ts, tx_hash, side, token_address, quote_address, token_amount, price_usd, volume_usd)
+       VALUES ('old', 'bob', ?, 'sigold', 'buy', 'Tok', 'So11111111111111111111111111111111111111112', 1, 1, 1)`,
+    )
+      .bind(Date.now() - 3 * 86_400_000)
+      .run()
+    expect((await call('/tails/practice', alice, { tradeId: 'old' })).status).toBe(400)
+    clearCoinGeckoCache()
+    cgPrice = 1.5 // their buy was at $1
+    expect((await call('/tails/practice', alice, { tradeId: 't1' })).status).toBe(400)
+    clearCoinGeckoCache()
+    cgPrice = 1.1
+    expect((await call('/tails/practice', alice, { tradeId: 't1' })).status).toBe(200)
+    // Once practised it stays practised, even after the price runs.
+    clearCoinGeckoCache()
+    cgPrice = 3
+    expect((await call('/tails/practice', alice, { tradeId: 't1' })).status).toBe(200)
+  })
+
   it('refuses a tail once the price had run 30% or more from theirs, and allows one near it', async () => {
     const { clearCoinGeckoCache } = await import('../src/coingecko')
     const { alice } = await setup()
