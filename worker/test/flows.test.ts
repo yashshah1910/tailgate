@@ -266,6 +266,22 @@ describe('tails', () => {
     expect(item).toMatchObject({ tails: 1, youTailed: false })
   })
 
+  it('refuses a first report hours after its swap, so nobody reports only the winners', async () => {
+    const { alice } = await setup()
+    const now = Date.now()
+    await env.DB.prepare(
+      `INSERT INTO trades (id, wallet, block_ts, tx_hash, side, token_address, quote_address, token_amount, price_usd, volume_usd)
+       VALUES ('early', 'bob', ?, 'sige', 'buy', 'Tok', 'So11111111111111111111111111111111111111112', 1, 1, 1)`,
+    )
+      .bind(now - 4 * 3600_000)
+      .run()
+    chainTx = swapInto('Tok', 'alice', 5n, Math.floor((now - 3 * 3600_000) / 1000))
+    const late = await call('/tails', alice, { tradeId: 'early', signature: sig(3) })
+    expect(late.status).toBe(400)
+    chainTx = swapInto('Tok', 'alice', 5n, Math.floor((now - 30 * 60_000) / 1000))
+    expect((await call('/tails', alice, { tradeId: 'early', signature: sig(4) })).status).toBe(200)
+  })
+
   it("counts a tail of the demo crew's traders, which nobody joins, but not of a stranger", async () => {
     const { alice } = await setup()
     const now = Date.now()
@@ -430,10 +446,10 @@ describe('tails', () => {
     expect((await call('/tails', alice, { tradeId: 'ts1', signature: sig(1), share: 100 })).status).toBe(200)
   })
 
-  it("doesn't judge a tail reported hours after its swap by today's price", async () => {
+  it("doesn't judge a tail reported well after its swap by today's price", async () => {
     const { clearCoinGeckoCache } = await import('../src/coingecko')
     const { alice } = await setup()
-    const hoursAgo = Date.now() - 3 * 3600_000
+    const hoursAgo = Date.now() - 100 * 60_000 // inside the two-hour report window
     await env.DB.prepare(
       `INSERT INTO trades (id, wallet, block_ts, tx_hash, side, token_address, quote_address, token_amount, price_usd, volume_usd)
        VALUES ('t3', 'bob', ?, 'sig3', 'buy', 'Tok', 'So11111111111111111111111111111111111111112', 1, 1, 1)`,

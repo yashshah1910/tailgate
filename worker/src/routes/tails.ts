@@ -20,6 +20,12 @@ tails.use('*', requireSession)
 /** How soon after your swap a report is, for CoinGecko's price then to stand in for yours. */
 const CHASE_CHECK_MS = 2 * 60_000
 
+/**
+ * How long after its swap a tail can be reported. The app reports at once, or when you reopen the
+ * token after a restart; a later report could be one picked because it won, so it doesn't count.
+ */
+export const REPORT_WINDOW_MS = 2 * 3600_000
+
 /** Whether `me` may tail `trader`: a crewmate (or a wallet their crew scouts), or anyone in the demo crew. */
 async function sharesCrew(db: D1Database, me: string, trader: string) {
   return !!(await db
@@ -111,6 +117,12 @@ tails.post('/', async (c) => {
   const check = checkTailTx(tx, c.var.wallet, trade)
   // Not indexed yet is worth retrying (503); anything else is final (400).
   if (!check.ok) throw new HTTPException(tx ? 400 : 503, { message: check.reason })
+  // A retry of a tail already counted is fine at any age; a first report is held to the window.
+  const known = await c.env.DB.prepare('SELECT 1 FROM tails WHERE tx_signature = ?').bind(body.signature).first()
+  if (!known && Date.now() - Number(tx!.blockTime) * 1000 > REPORT_WINDOW_MS)
+    throw new HTTPException(400, {
+      message: 'Reported too late to count. A tail is scored only when reported within two hours of its swap.',
+    })
   // The chase rule, held on the server too: CHASE_PCT or more from their price, a copy isn't
   // theirs to score. CoinGecko's price now stands in for yours, so it's only checked while the
   // report is fresh: a tail resumed after a restart, hours on, is judged by the app's check at
