@@ -36,11 +36,14 @@ function pnlColor(v: number | null) {
 /** An athlete's profile: lifetime PnL and holdings from CoinGecko's wallet endpoints. */
 export function AthleteCardView({
   wallet,
+  lead,
   footer,
   scoutInto,
   scoutLabel,
 }: {
   wallet: string
+  /** Right under the jersey: on Me, "Did tailing pay?", the number the app is for. */
+  lead?: ReactNode
   footer?: ReactNode
   /** The crew a Scout tap on this card goes into: the one whose suggestions led here. */
   scoutInto?: string
@@ -69,6 +72,7 @@ export function AthleteCardView({
         ) : (
           <ErrorState error={q.error} onRetry={() => q.refetch()} />
         )}
+        {lead}
         {footer}
       </ScrollView>
     )
@@ -162,6 +166,8 @@ export function AthleteCardView({
             </View>
           )}
         </View>
+
+        {lead}
 
         {a.scoutable ? (
           <ScoutButton

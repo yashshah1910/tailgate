@@ -31,11 +31,15 @@ export function MeScreen() {
 
   return (
     <AthleteCardView
-      footer={
-        <View className="gap-3 pt-2">
+      lead={
+        <View className="gap-3">
           <TailReport />
           {/* The scoreboard is priced by CoinGecko: say so where it's read. */}
           <DataByCoinGecko />
+        </View>
+      }
+      footer={
+        <View className="gap-3 pt-2">
           <SectionTitle>Settings</SectionTitle>
           <View style={{ backgroundColor: BRAND.stock, borderRadius: 14, overflow: 'hidden' }}>
             <SettingRow

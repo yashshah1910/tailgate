@@ -293,7 +293,7 @@ function WhistleSample({ exit }: { exit?: RecentExit }) {
   const symbol = exit?.symbol ?? 'BONK'
   return (
     <View
-      accessibilityLabel={`${exit ? 'From your feed' : 'Sample'}: Final whistle. ${name} is out of ${symbol}. Them at the exit, ${formatPct(them)}.${exit ? '' : ' You so far, plus 19 percent.'} Sell too, or keep holding.`}
+      accessibilityLabel={`${exit ? 'From your feed' : 'Sample'}: Final whistle. ${name} is out of ${symbol}. Them at the exit, ${formatPct(them)}.${exit ? '' : ' You so far, plus 19 percent. Sell too, or keep holding.'}`}
       accessible
       className="gap-2 rounded-xl p-3"
       style={{ backgroundColor: BRAND.board }}
@@ -331,11 +331,15 @@ function WhistleSample({ exit }: { exit?: RecentExit }) {
           </View>
         )}
         <View className="flex-1" />
-        <View className="rounded-lg px-3 py-1.5" style={{ backgroundColor: BRAND.accent }}>
-          <Display color={BRAND.onAccent} size={15} weight="bold">
-            Sell too
-          </Display>
-        </View>
+        {/* A picture of the alert's button, not one: outlined so it doesn't ask to be tapped, and
+            left off a real exit you never tailed (there's nothing of yours to sell). */}
+        {exit ? null : (
+          <View className="rounded-lg border px-3 py-1.5" style={{ borderColor: BRAND.boardDim }}>
+            <Display color={BRAND.boardDim} size={15} weight="bold">
+              Sell too
+            </Display>
+          </View>
+        )}
       </View>
     </View>
   )

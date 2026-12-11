@@ -28,15 +28,14 @@ export async function getQuote({
   slippageBps: number
 }) {
   const url = `${JUPITER}/quote?inputMint=${inputMint}&outputMint=${outputMint}&amount=${amount}&slippageBps=${slippageBps}`
-  const res = await fetch(url)
-  const json = await res.json()
+  const { res, json } = await jupiterFetch(url)
   if (!res.ok || json.error) throw new Error(json.error ?? 'No route found for this token right now.')
-  return json as JupiterQuote
+  return json as unknown as JupiterQuote
 }
 
 /** Returns the base64 versioned transaction for the wallet to sign and send. */
 export async function buildSwap(quote: JupiterQuote, userPublicKey: string) {
-  const res = await fetch(`${JUPITER}/swap`, {
+  const { res, json } = await jupiterFetch(`${JUPITER}/swap`, {
     body: JSON.stringify({
       dynamicComputeUnitLimit: true,
       prioritizationFeeLamports: { priorityLevelWithMaxLamports: { maxLamports: 200_000, priorityLevel: 'medium' } },
@@ -46,9 +45,31 @@ export async function buildSwap(quote: JupiterQuote, userPublicKey: string) {
     headers: { 'content-type': 'application/json' },
     method: 'POST',
   })
-  const json = await res.json()
   if (!res.ok || !json.swapTransaction) throw new Error(json.error ?? 'Could not build the swap.')
-  return json as { swapTransaction: string; lastValidBlockHeight: number }
+  return json as unknown as { swapTransaction: string; lastValidBlockHeight: number }
+}
+
+const JUPITER_TIMEOUT_MS = 15_000
+
+/**
+ * Jupiter, with a timeout and a plain answer when it's down: a rate limit or outage replies with an
+ * HTML page, which would otherwise surface as a JSON parse error.
+ */
+async function jupiterFetch(url: string, init: RequestInit = {}) {
+  const abort = new AbortController()
+  const timer = setTimeout(() => abort.abort(), JUPITER_TIMEOUT_MS)
+  const busy = 'Jupiter is busy right now. Try again in a moment.'
+  try {
+    const res = await fetch(url, { ...init, signal: abort.signal }).catch(() => {
+      throw new Error(abort.signal.aborted ? busy : "Can't reach Jupiter. Check your connection and try again.")
+    })
+    const json = (await res.json().catch(() => null)) as (Record<string, unknown> & { error?: string }) | null
+    if (!json)
+      throw new Error(res.status === 429 || res.status >= 500 ? busy : 'Jupiter sent an answer Tailgate can’t read.')
+    return { json, res }
+  } finally {
+    clearTimeout(timer)
+  }
 }
 
 /** USD amount to the input token's smallest unit. */
