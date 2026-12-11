@@ -76,8 +76,10 @@ Measured on 10 Dec 2026: for very active wallets the newest indexed trade was 1â
 
 ```
 app/      Expo / React Native (Android). Sign-in gate, Feed, Token sheet + Tail, League, Crews, Me.
-worker/   Cloudflare Worker (Hono) + D1. Holds the CoinGecko key, verifies sign-in and kudos,
-          syncs crew wallets every 5 minutes and sends Expo push notifications.
+worker/   Cloudflare Worker (Hono) + D1. Holds the CoinGecko key and the mainnet RPC key, verifies
+          sign-in and kudos, syncs crew wallets every 5 minutes and sends Expo push notifications.
+          The app's mainnet reads (balances, blockhash, signature status) go through its /rpc,
+          which passes on only those calls, so no key ships in the APK.
 ```
 
 Scoring and trade parsing are pure functions with unit tests (`worker/test`).
