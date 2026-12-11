@@ -13,8 +13,8 @@ export const MAX_NOTE = 140
 notes.put('/:tradeId', async (c) => {
   const tradeId = c.req.param('tradeId')
   const trade = await c.env.DB.prepare('SELECT wallet FROM trades WHERE id = ?').bind(tradeId).first<{ wallet: string }>()
-  if (!trade) throw new HTTPException(404, { message: 'Trade not found.' })
-  if (trade.wallet !== c.var.wallet) throw new HTTPException(403, { message: 'You can only explain your own trades.' })
+  // One answer for a trade that isn't yours and one Tailgate doesn't hold, so neither is confirmed.
+  if (!trade || trade.wallet !== c.var.wallet) throw new HTTPException(403, { message: 'You can only explain your own trades.' })
   const { note } = await c.req.json<{ note?: string }>()
   const clean = (note ?? '').replace(/\s+/g, ' ').trim()
   if (clean.length > MAX_NOTE) throw new HTTPException(400, { message: `Keep it to ${MAX_NOTE} characters.` })

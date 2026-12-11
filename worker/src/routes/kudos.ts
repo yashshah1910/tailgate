@@ -17,7 +17,8 @@ kudos.post('/', async (c) => {
   const body = await c.req.json<{ tradeId?: string; signature?: string; cluster?: 'mainnet' | 'devnet' }>()
   if (!body.tradeId || !body.signature) throw new HTTPException(400, { message: 'tradeId and signature are required.' })
   const trade = await c.env.DB.prepare('SELECT wallet FROM trades WHERE id = ?').bind(body.tradeId).first<{ wallet: string }>()
-  if (!trade) throw new HTTPException(404, { message: 'Trade not found.' })
+  // Same answer as a trade you can't see: a 404 would confirm Tailgate holds a wallet's trades.
+  if (!trade) throw new HTTPException(403, { message: 'You can only give kudos on trades in your feed.' })
   if (trade.wallet === c.var.wallet) throw new HTTPException(400, { message: "You can't give yourself kudos." })
 
   let sig: ReturnType<typeof toSignature>

@@ -1197,3 +1197,13 @@ describe('cron size', () => {
     expect(cronSyncWallets({ CRON_SYNC_WALLETS: 'lots' })).toBe(30)
   })
 })
+
+describe('unknown trades', () => {
+  it("answer kudos and notes as a trade you can't touch, never 'not found'", async () => {
+    const t = await athlete('alice')
+    const kudos = await call('/kudos', t, { method: 'POST', body: JSON.stringify({ tradeId: 'nope', signature: 'x' }) })
+    expect(kudos.status).toBe(403)
+    const note = await call('/notes/nope', t, { method: 'PUT', body: JSON.stringify({ note: 'hi' }) })
+    expect(note.status).toBe(403)
+  })
+})
