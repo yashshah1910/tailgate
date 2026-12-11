@@ -46,7 +46,8 @@ export interface WeeklyScore {
  * buys in the week set an average cost per token, sells in the week realise PnL against it
  * (sells beyond what was bought this week belong to older positions and are ignored),
  * and whatever is still held is marked at `prices`. Anomalous trades are excluded. A `capped`
- * token's price (a thin pool) only ever marks a position down, never above its cost.
+ * token (a thin pool) only ever counts against you: its price marks a position down, never above
+ * its cost, and a realized gain in it counts as nothing.
  */
 export function scoreWeek(
   wallet: string,
@@ -81,7 +82,11 @@ export function scoreWeek(
     const held = p.boughtAmt - p.soldAmt
     const avgCost = p.boughtUsd / p.boughtAmt
     const quoted = prices[tokenAddress]
-    const price = quoted != null && capped.has(tokenAddress) ? Math.min(quoted, avgCost) : quoted
+    const thin = capped.has(tokenAddress)
+    const price = quoted != null && thin ? Math.min(quoted, avgCost) : quoted
+    // Sold into a thin pool: a gain there is one a side wallet can make up by pumping it first, so
+    // it doesn't count; a loss does.
+    if (thin) p.realizedUsd = Math.min(p.realizedUsd, 0)
     // No current price: value the open part at cost rather than guess.
     const unrealizedUsd = price != null ? held * (price - avgCost) : 0
     const pnlUsd = p.realizedUsd + unrealizedUsd

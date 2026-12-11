@@ -40,6 +40,12 @@ describe('scoreWeek', () => {
     expect(pumped.pnlUsd).toBe(0)
   })
 
+  it("doesn't count a gain realized in a thin pool, which a side wallet could pump first", () => {
+    const sold = [t({}), t({ blockTs: MON + 7200_000, side: 'sell', volumeUsd: 1000 })]
+    expect(scoreWeek('alice', sold, {}, range).pnlUsd).toBeGreaterThan(0)
+    expect(scoreWeek('alice', sold, {}, range, new Set(['A'])).pnlUsd).toBe(0)
+  })
+
   it('marks an open position to the current price', () => {
     const s = scoreWeek('alice', [t({})], { A: 1.5 }, range)
     expect(s.boughtUsd).toBe(100)
