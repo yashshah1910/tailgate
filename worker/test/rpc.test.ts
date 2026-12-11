@@ -81,6 +81,19 @@ describe('mainnet RPC pass-through', () => {
     expect(JSON.parse(String(init.body))).toEqual({ jsonrpc: '2.0', id: 7, method: 'getBalance', params: ['Wallet111'] })
   })
 
+  it("reads only the signed-in wallet's accounts, a small page at a time", async () => {
+    const fetchMock = vi.fn(async () => Response.json({ jsonrpc: '2.0', id: 1, result: {} }))
+    vi.stubGlobal('fetch', fetchMock)
+    expect((await call({ jsonrpc: '2.0', id: 1, method: 'getBalance', params: ['Someone1111'] })).status).toBe(403)
+    expect((await call({ jsonrpc: '2.0', id: 1, method: 'getSignaturesForAddress', params: ['Wallet111', { limit: 1000 }] })).status).toBe(
+      400,
+    )
+    expect(fetchMock).not.toHaveBeenCalled()
+    expect((await call({ jsonrpc: '2.0', id: 1, method: 'getSignaturesForAddress', params: ['Wallet111', { limit: 20 }] })).status).toBe(
+      200,
+    )
+  })
+
   it('refuses methods the app does not use, batches and junk, without calling upstream', async () => {
     const fetchMock = vi.fn()
     vi.stubGlobal('fetch', fetchMock)
