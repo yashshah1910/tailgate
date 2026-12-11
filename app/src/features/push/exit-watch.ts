@@ -35,16 +35,19 @@ function seen(wallet: string): string[] {
   }
 }
 
-function alertsFor(wallet: string, tails: MyTails) {
+function alertsFor(wallet: string, tails: MyTails, onlyReal = false) {
   // With Expo push on, the server already sends real tails' exits; practice ones are only here.
   const all = exitAlerts(tails, exitsDoneFor(wallet), Date.now(), !registeredPushToken())
-  const { fresh, remember } = unseenAlerts(all, seen(wallet))
+  const { fresh, remember } = unseenAlerts(onlyReal ? all.filter((a) => !a.data.practice) : all, seen(wallet))
   return { fresh, remember: () => fresh.length && store.set(`seen:${wallet}`, JSON.stringify(remember)) }
 }
 
-/** The app is open and showing these on the Feed and Me: they're not news for a notification. */
+/**
+ * The open app shows a real tail's exit as the Feed's banner, so it isn't news for a notification
+ * later. A practice exit has no banner: it still gets its notification at the next check.
+ */
 export function markAlertsSeen(wallet: string, tails: MyTails) {
-  alertsFor(wallet, tails).remember()
+  alertsFor(wallet, tails, true).remember()
 }
 
 export type CheckOutcome = 'signed-out' | 'open' | 'not-allowed' | 'checked'
