@@ -303,6 +303,32 @@ const IDLE_SYNC_MS = 30 * 60_000
  * then, and the Workers Free plan allows 50 outbound calls a run: 30 fits it with room for
  * pushes. On the Paid plan (1,000 a run), raise CRON_SYNC_WALLETS.
  */
+/** Outbound calls a run allows itself: the Free plan's 50, less a few for safety. */
+const RUN_CALLS = 46
+/** A wallet's worst case: three trade pages, a page of older trades, token names, a push. */
+const CALLS_PER_WALLET = 6
+const BATCH = 3
+
+/**
+ * Counts fetches from now until stop(). Requests served by the same isolate meanwhile are counted
+ * too, which only makes the run stop sooner.
+ */
+export function countFetches() {
+  const real = globalThis.fetch
+  const counter = {
+    used: 0,
+    stop: () => {
+      if (globalThis.fetch === counted) globalThis.fetch = real
+    },
+  }
+  const counted: typeof fetch = (...args) => {
+    counter.used++
+    return real(...args)
+  }
+  globalThis.fetch = counted
+  return counter
+}
+
 export function cronSyncWallets(env: Pick<Env, 'CRON_SYNC_WALLETS'>) {
   const n = Number(env.CRON_SYNC_WALLETS)
   return Number.isInteger(n) && n > 0 ? Math.min(n, 300) : 30
@@ -347,22 +373,30 @@ export async function runScheduledSync(env: Env) {
   let newTrades = 0
   let failed = 0
   let outOfSubrequests = false
-  for (let i = 0; i < wallets.length && !outOfSubrequests; i += 6) {
-    const batch = wallets.slice(i, i + 6)
-    const results = await Promise.allSettled(
-      batch.map(async (w) => {
-        const fresh = await syncWallet(env, w)
-        newTrades += fresh.length
-        await notifyCrewmates(env, w, fresh)
-      }),
-    )
-    results.forEach((r, j) => {
-      if (r.status !== 'rejected') return
-      failed++
-      // The run's outbound-call allowance is spent: the rest wait for the next run, stalest first.
-      if (/subrequest/i.test(String(r.reason))) outOfSubrequests = true
-      console.error('sync failed', batch[j], String(r.reason))
-    })
+  // Outbound calls are counted, not guessed: a batch starts only while its worst case still fits.
+  const calls = countFetches()
+  let i = 0
+  try {
+    for (; i < wallets.length && !outOfSubrequests && calls.used + BATCH * CALLS_PER_WALLET <= RUN_CALLS; i += BATCH) {
+      const batch = wallets.slice(i, i + BATCH)
+      const results = await Promise.allSettled(
+        batch.map(async (w) => {
+          const fresh = await syncWallet(env, w)
+          newTrades += fresh.length
+          await notifyCrewmates(env, w, fresh)
+        }),
+      )
+      results.forEach((r, j) => {
+        if (r.status !== 'rejected') return
+        failed++
+        // The run's outbound-call allowance is spent: the rest wait for the next run, stalest first.
+        if (/subrequest/i.test(String(r.reason))) outOfSubrequests = true
+        console.error('sync failed', batch[j], String(r.reason))
+      })
+    }
+  } finally {
+    calls.stop()
   }
-  console.log(`cron: ${wallets.length - failed}/${wallets.length} wallets synced, ${newTrades} new trades`)
+  const tried = Math.min(i, wallets.length)
+  console.log(`cron: ${tried - failed}/${wallets.length} wallets synced, ${newTrades} new trades, ${calls.used} calls`)
 }

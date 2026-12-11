@@ -10,7 +10,7 @@ import { isOffensive } from '../moderation'
 import { notifyCrewmates } from '../push'
 import { publicScore, rankScores, scoreWeek, tradesByWallet, weekRange, RANK_RULES, type WeeklyScore } from '../scoring'
 import { requireSession, type AppEnv } from '../session'
-import { rowToTrade, syncWallet, type TradeRow } from '../sync'
+import { FRESH_MS, rowToTrade, syncWallet, type TradeRow } from '../sync'
 import { changeSinceTrade } from '../trades'
 import { TtlCache } from '../ttl-cache'
 import { exitsOf } from '../exits'
@@ -110,6 +110,33 @@ export const MAX_CREW_MEMBERS = 50
 const SYNC_BUDGET_MS = 1500
 
 /**
+ * Wallets one request syncs at most. Each takes up to five outbound calls (trade pages, token
+ * names, a push), and a request on the Workers Free plan gets 50, the feed's own price call
+ * included: the rest are left to the cron.
+ */
+export const REQUEST_SYNCS = 8
+
+/** Of these wallets, the ones not synced in the last two minutes, stalest (or never synced) first. */
+async function stalest(db: D1Database, wallets: string[]) {
+  const unique = [...new Set(wallets)]
+  if (!unique.length) return []
+  const synced = new Map<string, number>()
+  for (let i = 0; i < unique.length; i += 90) {
+    const ids = unique.slice(i, i + 90)
+    const { results } = await db
+      .prepare(`SELECT wallet, synced_at FROM wallet_sync WHERE wallet IN (${ids.map(() => '?').join(',')})`)
+      .bind(...ids)
+      .all<{ wallet: string; synced_at: number }>()
+    for (const r of results) synced.set(r.wallet, r.synced_at)
+  }
+  const now = Date.now()
+  return unique
+    .filter((w) => now - (synced.get(w) ?? 0) >= FRESH_MS)
+    .sort((a, b) => (synced.get(a) ?? 0) - (synced.get(b) ?? 0))
+    .slice(0, REQUEST_SYNCS)
+}
+
+/**
  * Refresh members whose trades are older than 2 minutes. The sync keeps running after the
  * response (waitUntil), so a slow CoinGecko call costs at most SYNC_BUDGET_MS of latency.
  * Failures leave the cached feed in place.
@@ -118,9 +145,10 @@ export async function syncMembers(
   c: { env: AppEnv['Bindings']; executionCtx: { waitUntil(p: Promise<unknown>): void } },
   wallets: string[],
 ) {
+  const due = await stalest(c.env.DB, wallets)
   // Trades first seen here are announced too; otherwise the cron would treat them as old news.
   const work = Promise.allSettled(
-    wallets.map(async (w) => {
+    due.map(async (w) => {
       const fresh = await syncWallet(c.env, w)
       await notifyCrewmates(c.env, w, fresh)
       return fresh.length
