@@ -48,29 +48,40 @@ export function markAlertsSeen(wallet: string, tails: MyTails) {
   alertsFor(wallet, tails)
 }
 
+export type CheckOutcome = 'signed-out' | 'open' | 'not-allowed' | 'checked'
+
+/** When the last background check got as far as asking the API, for Me's "last checked". */
+export function lastExitCheck(): number | null {
+  return store.getNumber('checked-at') ?? null
+}
+
 /** One check: what sold since last time, posted as notifications. */
-export async function checkExits() {
+export async function checkExits(): Promise<CheckOutcome> {
   const session = storedSession()
+  if (!session) return 'signed-out'
   // Open in front of you, the Feed's banner says it already.
-  if (!session || AppState.currentState === 'active') return
-  if ((await Notifications.getPermissionsAsync()).status !== 'granted') return
+  if (AppState.currentState === 'active') return 'open'
+  if ((await Notifications.getPermissionsAsync()).status !== 'granted') return 'not-allowed'
   const tails = await apiFetch<MyTails>('/tails/mine', { token: session.token })
+  store.set('checked-at', Date.now())
   const fresh = alertsFor(session.athlete.wallet, tails)
-  if (!fresh.length) return
+  if (!fresh.length) return 'checked'
   await Notifications.setNotificationChannelAsync(CHANNEL, { importance: AndroidImportance.HIGH, name: 'Exit alerts' })
   for (const a of fresh.slice(0, MOST_AT_ONCE))
     await Notifications.scheduleNotificationAsync({
       content: { body: a.body, data: a.data, title: a.title },
       trigger: { channelId: CHANNEL },
     })
+  return 'checked'
 }
 
 // Defined when the bundle loads, so Android can run it with the app closed.
 TaskManager.defineTask(EXIT_WATCH, async () => {
   try {
-    await checkExits()
+    console.info(`exit check: ${await checkExits()}`)
     return BackgroundTask.BackgroundTaskResult.Success
-  } catch {
+  } catch (err) {
+    console.warn('exit check failed', String(err))
     return BackgroundTask.BackgroundTaskResult.Failed
   }
 })

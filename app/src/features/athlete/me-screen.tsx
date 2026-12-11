@@ -10,18 +10,20 @@ import { apiFetch } from '@/features/api/api-client'
 import { usePrivacy } from '@/features/athlete/use-privacy'
 import { AthleteCardView } from '@/features/athlete/athlete-card-screen'
 import { forgetPushToken, registeredPushToken } from '@/features/push/push'
-import { askForExitAlerts, EXIT_WATCH_MINUTES } from '@/features/push/exit-watch'
+import { askForExitAlerts, EXIT_WATCH_MINUTES, lastExitCheck } from '@/features/push/exit-watch'
 import { useExitAlertStatus, usePushStatus } from '@/features/push/use-push'
 import { useRequiredSession } from '@/features/session/session-provider'
 import { TailReport } from '@/features/tail/tail-report'
 import { BRAND } from '@/features/ui/brand'
 import { DataByCoinGecko, SectionTitle } from '@/features/ui/components'
+import { timeAgo } from '@/features/ui/format'
 
 export function MeScreen() {
   const { athlete, token, clearSession } = useRequiredSession()
   const queryClient = useQueryClient()
   const push = usePushStatus()
   const local = useExitAlertStatus()
+  const checkedAt = lastExitCheck()
   const wallet = useMobileWallet()
   const router = useRouter()
   const privacy = usePrivacy()
@@ -112,7 +114,7 @@ export function MeScreen() {
                 }
                 subtitle={
                   local.data === 'on'
-                    ? `On. About every ${EXIT_WATCH_MINUTES} minutes this phone checks whether a trader you tailed, or practised copying, has sold.`
+                    ? `On. About every ${EXIT_WATCH_MINUTES} minutes this phone checks whether a trader you tailed, or practised copying, has sold.${checkedAt ? ` Last checked ${timeAgo(checkedAt)}.` : ''}`
                     : local.data === 'denied'
                       ? 'Off. Tap to allow notifications in system settings.'
                       : local.data === 'ask'

@@ -44,7 +44,15 @@
       "expo-status-bar",
       "expo-font",
       "expo-secure-store",
-      "expo-background-task"
+      "expo-background-task",
+      [
+        "expo-build-properties",
+        {
+          "android": {
+            "extraProguardRules": "# WorkManager (exit alerts' background check) builds its Room database by reflection.\n-keep class * extends androidx.room.RoomDatabase { <init>(); }\n-keep class androidx.work.impl.WorkDatabase_Impl { *; }\n"
+          }
+        }
+      ]
     ],
     "scheme": "tailgate",
     "slug": "tailgate",
