@@ -14,7 +14,7 @@ import { useCrews } from '@/features/crews/use-crews'
 import { useRequiredSession } from '@/features/session/session-provider'
 import { reportTailResult } from '@/features/tail/report-tail'
 import { markExitDone } from '@/features/tail/exits-done'
-import type { MyTails } from '@/features/tail/tail-report'
+import { type MyTails, useMyTails } from '@/features/tail/tail-report'
 import { assertCanPay, assertCanSell, tokenBalance } from '@/features/tail/can-pay'
 import { buildSwap, getQuote, type JupiterQuote, SOL_MINT, toInputAmount, USDC_MINT } from '@/features/tail/jupiter'
 import { BRAND } from '@/features/ui/brand'
@@ -622,11 +622,15 @@ function PracticeTail({ tradeId, guide }: { tradeId: string; guide: boolean }) {
     mutationFn: () => apiFetch('/tails/practice', { body: { tradeId }, token }),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ['my-tails'] }),
   })
-  if (practice.isSuccess)
+  // Practising the same buy twice changes nothing on Me, so a second visit says where it is instead.
+  const already = !!useMyTails().data?.practice?.items.some((t) => t.tradeId === tradeId)
+  if (practice.isSuccess || already)
     return (
       <View className="gap-2">
         <Text accessibilityLiveRegion="polite" className="text-sm" style={{ color: BRAND.ink }}>
-          Practice tail saved. No money moved: Tailgate scores it on Me as if you had bought at their price.
+          {practice.isSuccess
+            ? 'Practice tail saved. No money moved: Tailgate scores it on Me as if you had bought at their price.'
+            : 'You practised this one. Tailgate scores it on Me as if you had bought at their price.'}
         </Text>
         <ActionButton
           icon="stats-chart-outline"
