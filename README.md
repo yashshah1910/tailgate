@@ -65,7 +65,7 @@ All calls go through the API worker, which holds the key; the app never sees it.
 | Scout ideas: net buyers in trending pools; small-trade sample to spot bots              | `GET /onchain/networks/solana/pools/{pool}/trades` (≥ $1k, and all sizes) |
 | Scout ideas: each candidate's realized profit and hit rate; routers and losers left out | `GET /onchain/wallets/{wallet}/pnl`                                       |
 
-Measured on 10 Dec 2026: for very active wallets the newest indexed trade was 1–2 minutes old, so a 5-minute sync keeps the feed close to real time. Each run reads the 30 stalest watched wallets (crewmates with pushes first), which fits the Workers Free plan's 50 outbound calls a run; opening a feed also syncs its crew on the spot. On the Paid plan, `CRON_SYNC_WALLETS` raises it.
+Measured on 10 Dec 2026: for very active wallets the newest indexed trade was 1–2 minutes old, so a 5-minute sync keeps the feed close to real time. Each run reads up to 30 of the stalest watched wallets: crews with a verified Seeker (and the demo crew) first, then guest-only crews, crewmates with pushes ahead within each. It keeps going while a wallet's worst case still fits the Workers Free plan's 50 outbound calls a run, so quiet runs cover about 30 wallets and busy ones fewer. Opening a feed also syncs its 4 stalest wallets on the spot. On the Paid plan, `CRON_SYNC_WALLETS` raises it.
 
 ## How Solana Mobile is used
 

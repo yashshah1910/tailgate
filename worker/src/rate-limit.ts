@@ -8,7 +8,7 @@ import type { AppEnv } from './session'
  * (tests, some local runs) requests pass through.
  */
 export function rateLimit(
-  binding: 'API_LIMITER' | 'AUTH_LIMITER' | 'RPC_LIMITER' | 'RPC_IP_LIMITER',
+  binding: 'API_LIMITER' | 'AUTH_LIMITER' | 'RPC_LIMITER' | 'RPC_IP_LIMITER' | 'SCOUT_IP_LIMITER',
   { by = 'wallet' }: { by?: 'wallet' | 'ip' } = {},
 ) {
   return createMiddleware<AppEnv>(async (c, next) => {

@@ -350,7 +350,14 @@ crews.get('/scout-ideas', async (c) => {
  * Scout a public wallet: any member can add a trader the crew rates, by address or .skr name, with
  * no invite. Their trades join the feed and the table; they don't get a say in the crew.
  */
-crews.post('/:id/scouts', rateLimit('AUTH_LIMITER'), async (c) => {
+/**
+ * Scouts added by guests (no Genesis Token, so free to make by the thousand) that get synced on
+ * the spot, per day across everyone. Past it a guest's scout waits for the cron, which serves
+ * crews with a verified Seeker first: a script can't spend CoinGecko credits real crews need.
+ */
+export const GUEST_SCOUT_SYNCS_PER_DAY = 300
+
+crews.post('/:id/scouts', rateLimit('SCOUT_IP_LIMITER', { by: 'ip' }), rateLimit('AUTH_LIMITER'), async (c) => {
   const { crew, members, isMember } = await loadCrew(c, c.req.param('id'), c.var.wallet)
   if (crew.is_demo === 1 || !isMember) throw new HTTPException(403, { message: 'Only crew members can scout for it.' })
   if (members.filter((m) => m.scouted_by != null).length >= MAX_SCOUTS)
@@ -372,8 +379,23 @@ crews.post('/:id/scouts', rateLimit('AUTH_LIMITER'), async (c) => {
   await c.env.DB.prepare('INSERT OR IGNORE INTO crew_members (crew_id, wallet, label, joined_at, scouted_by) VALUES (?, ?, ?, ?, ?)')
     .bind(crew.id, target.wallet, label, Date.now(), c.var.wallet)
     .run()
-  // Their recent trades start arriving now, not at the next scheduled sync.
-  if (!athlete || athlete.public) c.executionCtx.waitUntil(syncWallet(c.env, target.wallet).catch(() => undefined))
+  // Their recent trades start arriving now, not at the next scheduled sync (for guests, while the
+  // day's allowance lasts).
+  const guestOverAllowance = async () => {
+    const me = await c.env.DB.prepare('SELECT sgt_mint IS NOT NULL AS verified FROM athletes WHERE wallet = ?')
+      .bind(c.var.wallet)
+      .first<{ verified: number }>()
+    if (me?.verified) return false
+    const today = await c.env.DB.prepare(
+      `SELECT COUNT(*) AS n FROM crew_members m JOIN athletes a ON a.wallet = m.scouted_by
+       WHERE m.joined_at > ? AND a.sgt_mint IS NULL`,
+    )
+      .bind(Date.now() - 86_400_000)
+      .first<{ n: number }>()
+    return (today?.n ?? 0) > GUEST_SCOUT_SYNCS_PER_DAY
+  }
+  if ((!athlete || athlete.public) && !(await guestOverAllowance()))
+    c.executionCtx.waitUntil(syncWallet(c.env, target.wallet).catch(() => undefined))
   return c.json({ wallet: target.wallet, name: label }, 201)
 })
 

@@ -793,6 +793,27 @@ describe('pushes about a scout', () => {
     expect(asked(idleRecent)).toBe(true)
   })
 
+  it('serves crews with a verified Seeker before guest-only ones, however stale', async () => {
+    const { runScheduledSync } = await import('../src/push')
+    await athlete('vera')
+    await env.DB.prepare("UPDATE athletes SET sgt_mint = 'sgt-vera' WHERE wallet = 'vera'").run()
+    await athlete('guest')
+    const real = 'Realcrewmate1111111111111111111111111111111'
+    const spam = 'Spamscout11111111111111111111111111111111111'
+    await crew('real', ['vera', real])
+    await crew('spam', ['guest', spam])
+    await env.DB.prepare('INSERT INTO wallet_sync (wallet, synced_at) VALUES (?, ?), (?, ?)')
+      .bind(real, Date.now() - 40 * 60_000, 'vera', Date.now())
+      .run()
+    const fetchSpy = vi.mocked(fetch)
+    fetchSpy.mockClear()
+    // Room for one wallet: the never-synced guest scout waits.
+    await runScheduledSync({ ...env, CRON_SYNC_WALLETS: '1' })
+    const asked = (w: string) => fetchSpy.mock.calls.some(([u]) => String(u).includes(w))
+    expect(asked(real)).toBe(true)
+    expect(asked(spam)).toBe(false)
+  })
+
   it('hands the crew to the next member when its starter leaves, and closes it when the last one does', async () => {
     const alice = await athlete('alice')
     const bob = await athlete('bob')

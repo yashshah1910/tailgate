@@ -303,9 +303,10 @@ const WATCHED_HEAD_START_MS = 15 * 60_000
 const IDLE_SYNC_MS = 30 * 60_000
 
 /**
- * Wallets read per five-minute run. Each costs one to three CoinGecko calls, plus a push now and
- * then, and the Workers Free plan allows 50 outbound calls a run: 30 fits it with room for
- * pushes. On the Paid plan (1,000 a run), raise CRON_SYNC_WALLETS.
+ * Wallets a five-minute run may read, stalest first. Each costs one to three CoinGecko calls in
+ * the usual case, and the Workers Free plan allows 50 outbound calls a run: a run keeps going
+ * while a wallet's worst case still fits (see the loop), which covers about 30 quiet wallets and
+ * fewer busy ones. On the Paid plan (1,000 a run), raise CRON_SYNC_WALLETS and RUN_CALLS.
  */
 /** Outbound calls a run allows itself: the Free plan's 50, less a few for safety. */
 const RUN_CALLS = 46
@@ -356,20 +357,24 @@ export async function runScheduledSync(env: Env) {
          SELECT m.wallet,
            CASE WHEN NOT EXISTS (SELECT 1 FROM crew_members m2 JOIN push_tokens p ON p.wallet = m2.wallet
                WHERE m2.crew_id = m.crew_id AND m2.scouted_by IS NULL AND m2.wallet != m.wallet) THEN 0
-             WHEN m.scouted_by IS NULL THEN 2 ELSE 1 END AS watched
+             WHEN m.scouted_by IS NULL THEN 2 ELSE 1 END AS watched,
+           -- A crew with a verified Seeker in it (or the demo crew) is served before guest-only ones.
+           (EXISTS (SELECT 1 FROM crew_members v JOIN athletes a ON a.wallet = v.wallet
+               WHERE v.crew_id = m.crew_id AND v.scouted_by IS NULL AND a.sgt_mint IS NOT NULL)
+             OR EXISTS (SELECT 1 FROM crews k WHERE k.id = m.crew_id AND k.is_demo = 1)) AS trusted
          FROM crew_members m
          WHERE ${liveRow('m')} AND (m.scouted_by IS NULL
            OR EXISTS (SELECT 1 FROM crew_members r WHERE r.crew_id = m.crew_id AND r.scouted_by IS NULL))
-         UNION ALL SELECT wallet, 0 FROM athletes WHERE sgt_mint IS NOT NULL
+         UNION ALL SELECT wallet, 0, 1 FROM athletes WHERE sgt_mint IS NOT NULL
          -- A trader someone tailed lately is watched too: their sell is that person's exit alert, a
          -- push for 30 days, and the Feed's banner for the first three days whether or not pushes are on.
-         UNION ALL SELECT t.wallet, 1 FROM tails tl JOIN trades t ON t.id = tl.trade_id
+         UNION ALL SELECT t.wallet, 1, 1 FROM tails tl JOIN trades t ON t.id = tl.trade_id
            WHERE tl.created_at > ? AND t.side = 'buy' AND tl.exit_alerted_at IS NULL
              AND (tl.created_at > ? OR EXISTS (SELECT 1 FROM push_tokens p WHERE p.wallet = tl.wallet))) w
        LEFT JOIN wallet_sync s ON s.wallet = w.wallet
        GROUP BY w.wallet
        HAVING MAX(w.watched) > 0 OR COALESCE(MAX(s.synced_at), 0) < ?
-       ORDER BY COALESCE(MAX(s.synced_at), 0) - (MAX(w.watched) = 2) * ? LIMIT ?`,
+       ORDER BY MAX(w.trusted) DESC, COALESCE(MAX(s.synced_at), 0) - (MAX(w.watched) = 2) * ? LIMIT ?`,
     )
       .bind(
         now - EXIT_ALERT_DAYS * 86_400_000,
@@ -388,8 +393,11 @@ export async function runScheduledSync(env: Env) {
   const calls = countFetches()
   let i = 0
   try {
-    for (; i < wallets.length && !outOfSubrequests && calls.used + BATCH * CALLS_PER_WALLET <= RUN_CALLS; i += BATCH) {
-      const batch = wallets.slice(i, i + BATCH)
+    // Batches shrink as the allowance runs down, so quiet wallets (a call or two each) fill the run.
+    for (let size = BATCH; i < wallets.length && !outOfSubrequests; i += size) {
+      size = Math.min(BATCH, Math.floor((RUN_CALLS - calls.used) / CALLS_PER_WALLET))
+      if (size < 1) break
+      const batch = wallets.slice(i, i + size)
       const results = await Promise.allSettled(
         batch.map(async (w) => {
           const fresh = await syncWallet(env, w)

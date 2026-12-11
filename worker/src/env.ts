@@ -16,4 +16,6 @@ export interface Env {
   RPC_LIMITER?: RateLimit
   /** /rpc per IP: guest wallets cost nothing to make, so one script can't spread over many. */
   RPC_IP_LIMITER?: RateLimit
+  /** Scouts added per IP: each starts a CoinGecko sync, and guest wallets are free to make. */
+  SCOUT_IP_LIMITER?: RateLimit
 }
