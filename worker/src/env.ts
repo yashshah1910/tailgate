@@ -8,6 +8,8 @@ export interface Env {
   SIWS_DOMAIN: string
   /** Wallets the cron reads per run; see cronSyncWallets. */
   CRON_SYNC_WALLETS?: string
+  /** Where the invite page sends someone without the app (an APK release or the dApp Store), once there is one. */
+  INSTALL_URL?: string
   /** Per-wallet limit on signed-in API calls (wrangler.jsonc ratelimits). */
   API_LIMITER?: RateLimit
   /** Per-IP limit on sign-in calls. */

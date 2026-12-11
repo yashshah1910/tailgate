@@ -83,6 +83,9 @@ invite.get('/:code', async (c) => {
 
   const title = crew ? `Join ${escapeHtml(crew.name)} on Tailgate` : 'Tailgate invite'
   const appLink = `intent://crews?code=${code}#Intent;scheme=tailgate;package=${ANDROID_PACKAGE};end`
+  // Only a web link: anything else set here would be a script on the page.
+  const install = (c.env.INSTALL_URL ?? '').trim()
+  const installUrl = /^https:\/\//.test(install) ? install : null
   const bragBlock = brag
     ? `<div class="brag"><span>${escapeHtml(brag.name)}, ${when}</span>
        <b class="${brag.roi_pct >= 0 ? 'up' : 'down'}">${pct(brag.roi_pct)}</b>
@@ -92,7 +95,11 @@ invite.get('/:code', async (c) => {
     ? `${bragBlock}<p class="crew">${escapeHtml(crew.name)}</p>
        <p>${crew.members} ${crew.members === 1 ? 'athlete' : 'athletes'} trading together. Their real trades, straight from the chain.</p>
        <a class="btn" href="${appLink}">Open in Tailgate</a>
-       <p class="small">No app yet? Install Tailgate, then enter this code in Crews:</p>
+       <p class="small">No app yet? ${
+         installUrl
+           ? `<a href="${escapeHtml(installUrl)}">Install Tailgate</a>`
+           : 'Tailgate is for Seeker and Android phones: ask whoever sent this for the app'
+       }, then enter this code in Crews:</p>
        <span class="code">${code}</span>`
     : `<p>This invite code isn't valid any more. Ask your friend for a new one.</p>`
 

@@ -502,6 +502,12 @@ describe('share my week', () => {
     // A snapshot only shows on its own crew's page.
     await crew('other', ['bob'], 'OTHR42')
     expect((await page(`/i/OTHR42?s=${made.body.id}`)).html).not.toContain('+100.0%')
+    // No install link until there's somewhere to install from; then a web link only.
+    expect((await page('/i/FRND42')).html).toContain('ask whoever sent this for the app')
+    const withInstall = async (url: string) =>
+      (await worker.fetch(new Request('https://api.test/i/FRND42'), { ...env, INSTALL_URL: url }, ctx)).text()
+    expect(await withInstall('https://example.com/tailgate.apk')).toContain('href="https://example.com/tailgate.apk"')
+    expect(await withInstall('javascript:alert(1)')).not.toContain('javascript:')
   })
 })
 
