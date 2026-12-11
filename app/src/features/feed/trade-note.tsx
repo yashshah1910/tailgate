@@ -22,7 +22,11 @@ export function TradeNote({ item, color }: { item: FeedItem; color: string }) {
   const [draft, setDraft] = useState<string | null>(null)
   const save = useMutation({
     mutationFn: (note: string) =>
-      apiFetch<{ note: string | null }>(`/notes/${encodeURIComponent(item.id)}`, { body: { note }, method: 'PUT', token }),
+      apiFetch<{ note: string | null }>(`/notes/${encodeURIComponent(item.id)}`, {
+        body: { note },
+        method: 'PUT',
+        token,
+      }),
     onSuccess: async () => {
       setDraft(null)
       await queryClient.invalidateQueries({ queryKey: ['feed'] })

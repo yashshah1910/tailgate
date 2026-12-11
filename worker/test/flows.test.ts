@@ -256,7 +256,11 @@ describe('tails', () => {
     chainTx = swapInto('Tok')
     const res = await call('/tails', alice, { tradeId: 't1', signature: sig(1) })
     expect(res.body).toMatchObject({ ok: true, tails: 1 })
-    await call('/tails', alice, { tradeId: 't1', signature: sig(2) })
+    // A second swap on the same move isn't scored, and isn't reported as if it were.
+    const again = await call('/tails', alice, { tradeId: 't1', signature: sig(2) })
+    expect(again.status).toBe(409)
+    // The first one reported again (a retry) is still fine.
+    expect((await call('/tails', alice, { tradeId: 't1', signature: sig(1) })).status).toBe(200)
     const feed = await worker.fetch(new Request('https://api.test/crews/c/feed', { headers: { authorization: `Bearer ${bob}` } }), env, ctx)
     const item = ((await feed.json()) as any).items[0]
     expect(item).toMatchObject({ tails: 1, youTailed: false })

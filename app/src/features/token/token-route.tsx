@@ -3,6 +3,7 @@ import { useRef } from 'react'
 
 import type { TokenSheet } from '@/features/api/api-types'
 import { TailPanel } from '@/features/tail/tail-panel'
+import { useMyTails } from '@/features/tail/tail-report'
 import { CHASE_PCT, canTail, tooFarToCopy } from '@/features/tail/tail-rules'
 import { TokenScreen } from '@/features/token/token-screen'
 import { timeAgo } from '@/features/ui/format'
@@ -28,6 +29,9 @@ export function TokenRoute() {
     guide?: string
   }>()
   const candidate = trade && at && !moved && !out && canTail(Number(at)) ? trade : undefined
+  // One tail per trade is scored: a second swap on the same move is a plain buy, and says so.
+  const myTails = useMyTails().data
+  const tailedAlready = !!trade && !!myTails?.items.some((t) => t.tradeId === trade)
   // Why this move, opened from the feed, can't be tailed: shown above the panel so a plain buy
   // never looks like a tail that silently didn't count.
   const reasonFor = (sheet: TokenSheet) => {
@@ -38,6 +42,8 @@ export function TokenRoute() {
     if (moved || (candidate && tooFarToCopy(Number(price), sheet.priceUsd)))
       return `The price has moved ${CHASE_PCT}% or more since their ${side === 'sell' ? 'sale' : 'buy'}, so this is a plain trade at today's price and won't count as a tail.`
     if (!candidate) return "Their move is over a day old, so this is a plain trade and won't count as a tail."
+    if (tailedAlready)
+      return 'You already tailed this move, and that first tail is the one scored on Me. Buying more is a plain buy.'
     return undefined
   }
   // Decided on the first sheet and kept: the sheet refreshes every 30 seconds, and a price

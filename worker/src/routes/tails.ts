@@ -145,6 +145,11 @@ tails.post('/', async (c) => {
       .first<{ wallet: string; trade_id: string }>()
     if (prior && (prior.trade_id !== body.tradeId || prior.wallet !== c.var.wallet))
       throw new HTTPException(409, { message: 'That swap already counts as a tail of another trade.' })
+    // Not this swap at all: you'd tailed this trade before with another one, and only that one counts.
+    if (!prior)
+      throw new HTTPException(409, {
+        message: 'You already tailed this move. Your first tail is the one scored; this swap is a plain buy.',
+      })
   }
   const count = await c.env.DB.prepare('SELECT COUNT(*) AS n FROM tails WHERE trade_id = ?').bind(body.tradeId).first<{ n: number }>()
   return c.json({ ok: true, tails: count?.n ?? 0 })
