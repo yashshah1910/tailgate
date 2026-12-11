@@ -916,6 +916,28 @@ describe('pushes about a scout', () => {
     fetchSpy.mockClear()
     await notifyCrewmates(env, 'pro', [await sell('pro', 'pro-sell-2')])
     expect(fetchSpy.mock.calls.filter(([u]) => String(u).includes('exp.host'))).toHaveLength(0)
+    // A sale stored without its alert (the exit check failed that time) is retried by the cron, once.
+    const { retryExitAlerts } = await import('../src/push')
+    fetchSpy.mockClear()
+    await sell('stranger', 'stranger-sell-2')
+    await retryExitAlerts(env, 'stranger')
+    await retryExitAlerts(env, 'pro')
+    expect(exitPushes()).toHaveLength(0)
+    await boughtThisWeek('pro', 'p2', [TOKEN2])
+    await env.DB.prepare("INSERT INTO tails (tx_signature, wallet, trade_id, created_at) VALUES ('sig-p2', 'alice', 'p2', ?)")
+      .bind(Date.now())
+      .run()
+    await env.DB.prepare(
+      `INSERT INTO trades (id, wallet, block_ts, tx_hash, side, token_address, quote_address, token_amount, price_usd, volume_usd)
+       VALUES ('pro-sell-t2', 'pro', ?, 'h-t2', 'sell', ?, 'q', 100, 2, 200)`,
+    )
+      .bind(Date.now(), TOKEN2)
+      .run()
+    await retryExitAlerts(env, 'pro')
+    expect(exitPushes()).toHaveLength(1)
+    expect(JSON.parse(String((exitPushes()[0]![1] as RequestInit).body))[0].data).toMatchObject({ token: TOKEN2 })
+    await retryExitAlerts(env, 'pro')
+    expect(exitPushes()).toHaveLength(1)
     // The report shows it without a push: they sold, you still hold.
     const report = (await call('/tails/mine', await createSession(env.DB, 'alice'))).body
     const proTail = report.items.find((i: any) => i.tradeId === 'p1')

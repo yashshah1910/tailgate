@@ -106,7 +106,7 @@ export const EXIT_ALERT_DAYS = 30
  * row in a crew you're really in, or the public demo crew. Returns the devices told, so the
  * ordinary crew push doesn't tell them again.
  */
-export async function notifyTailers(env: Env, wallet: string, recent: Trade[]) {
+export async function notifyTailers(env: Env, wallet: string, recent: Pick<Trade, 'id' | 'side' | 'tokenAddress' | 'blockTs'>[]) {
   const told = new Set<string>()
   const sells = recent.filter((t) => t.side === 'sell')
   if (!sells.length) return told
@@ -191,6 +191,36 @@ export async function notifyTailers(env: Env, wallet: string, recent: Trade[]) {
     }),
   )
   return told
+}
+
+/** How far back a stored sale can still be news for an alert that never went out. */
+const RETRY_EXIT_DAYS = 3
+
+/**
+ * A sale already stored, whose tailers were never told: the balance check that confirms an exit
+ * was over its cap or failed in the sync that brought it, and that sync doesn't come again.
+ * Each cron run gives such a trader's recent sales another go. Settled exits are kept on the
+ * trade, so this costs a query unless a check is still owed.
+ */
+export async function retryExitAlerts(env: Env, wallet: string) {
+  const now = Date.now()
+  const { results } = await env.DB.prepare(
+    `SELECT s.id, s.token_address, s.block_ts FROM trades s
+     WHERE s.wallet = ? AND s.side = 'sell' AND s.block_ts > ? AND EXISTS (
+       SELECT 1 FROM tails tl JOIN trades t ON t.id = tl.trade_id
+       WHERE t.wallet = s.wallet AND t.token_address = s.token_address AND t.side = 'buy' AND t.block_ts < s.block_ts
+         AND tl.exit_alerted_at IS NULL AND tl.created_at > ?
+         AND EXISTS (SELECT 1 FROM push_tokens p WHERE p.wallet = tl.wallet))
+     ORDER BY s.block_ts DESC LIMIT 20`,
+  )
+    .bind(wallet, now - RETRY_EXIT_DAYS * 86_400_000, now - EXIT_ALERT_DAYS * 86_400_000)
+    .all<{ id: string; token_address: string; block_ts: number }>()
+  if (!results.length) return
+  await notifyTailers(
+    env,
+    wallet,
+    results.map((r) => ({ blockTs: r.block_ts, id: r.id, side: 'sell' as const, tokenAddress: r.token_address })),
+  )
 }
 
 /** Notifies crewmates about trades made in the last 30 minutes. */
@@ -406,6 +436,8 @@ export async function runScheduledSync(env: Env) {
           const fresh = await syncWallet(env, w)
           newTrades += fresh.length
           await notifyCrewmates(env, w, fresh)
+          // No new sale took this run's balance checks: one owed from an earlier sale may have them.
+          if (!fresh.some((t) => t.side === 'sell')) await retryExitAlerts(env, w)
         }),
       )
       results.forEach((r, j) => {
