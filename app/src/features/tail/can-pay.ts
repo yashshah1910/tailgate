@@ -1,3 +1,4 @@
+import { findAssociatedTokenPda } from '@solana-program/token'
 import { address } from '@solana/kit'
 
 import type { SolanaClient } from '@/features/cluster/data-access/create-solana-client'
@@ -32,20 +33,31 @@ function fmt(units: bigint, decimals: number) {
 }
 
 /**
- * All of `owner`'s balance of `mint`, in the token's smallest unit, across its token accounts,
- * with the mint's decimals as the chain reports them (null when there is no account).
+ * `owner`'s balance of `mint` that a swap can spend, in the token's smallest unit: its associated
+ * token account, the one Jupiter swaps from (a balance in any other account of the mint would
+ * fail the swap). The mint's decimals come from the chain (null when there is no account).
  */
 export async function tokenBalance(client: SolanaClient, owner: string, mint: string) {
   const { value: accounts } = await client.rpc
     .getTokenAccountsByOwner(address(owner), { mint: address(mint) }, { encoding: 'jsonParsed' })
     .send()
+  // The associated account for each token program holding one (Token or Token-2022).
+  const programs = [...new Set(accounts.map((a) => a.account.owner))]
+  const associated = new Set<string>(
+    await Promise.all(
+      programs.map(
+        async (tokenProgram) =>
+          (await findAssociatedTokenPda({ mint: address(mint), owner: address(owner), tokenProgram }))[0],
+      ),
+    ),
+  )
   let amount = 0n
   let decimals: number | null = null
   for (const a of accounts) {
     const info = (a.account.data as { parsed?: { info?: { tokenAmount?: { amount?: string; decimals?: number } } } })
       .parsed?.info
-    amount += BigInt(info?.tokenAmount?.amount ?? '0')
     decimals ??= info?.tokenAmount?.decimals ?? null
+    if (associated.has(a.pubkey)) amount += BigInt(info?.tokenAmount?.amount ?? '0')
   }
   return { amount, decimals }
 }
