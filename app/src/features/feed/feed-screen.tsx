@@ -146,10 +146,10 @@ export function FeedScreen() {
             />
           )
         }
-        ListFooterComponent={items.length ? <DataByCoinGecko /> : undefined}
         ListHeaderComponent={
           <View>
             <CrewPicker activeId={active.id} crews={crews.data ?? []} onChange={setActive} />
+            {items.length ? <DataByCoinGecko compact /> : null}
             {/* Showing what was saved last time, the server not answering: say so, and how old. */}
             {(feed.error || crews.error || fromSaved) && items.length ? (
               <Pressable

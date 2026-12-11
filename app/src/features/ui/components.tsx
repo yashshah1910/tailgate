@@ -607,15 +607,17 @@ export function EmptyState({
 }
 
 /** CoinGecko's attribution, in the hackathon's required wording, wherever its data appears. */
-export function DataByCoinGecko() {
+/** `compact` sits in a header, right-aligned, where a long list's footer would rarely be seen. */
+export function DataByCoinGecko({ compact = false }: { compact?: boolean } = {}) {
   return (
     <Pressable
       accessibilityHint="Opens CoinGecko's API page"
       accessibilityRole="link"
       hitSlop={8}
       onPress={() => void Linking.openURL('https://www.coingecko.com/en/api')}
+      style={compact ? { alignSelf: 'flex-end', marginRight: 16 } : undefined}
     >
-      <Text className="py-4 text-center text-xs" style={{ color: BRAND.graphite }}>
+      <Text className={compact ? 'pb-2 text-xs' : 'py-4 text-center text-xs'} style={{ color: BRAND.graphite }}>
         Data by CoinGecko API
       </Text>
     </Pressable>

@@ -14,7 +14,7 @@ import { usePushStatus } from '@/features/push/use-push'
 import { useRequiredSession } from '@/features/session/session-provider'
 import { TailReport } from '@/features/tail/tail-report'
 import { BRAND } from '@/features/ui/brand'
-import { SectionTitle } from '@/features/ui/components'
+import { DataByCoinGecko, SectionTitle } from '@/features/ui/components'
 
 export function MeScreen() {
   const { athlete, token, clearSession } = useRequiredSession()
@@ -30,6 +30,8 @@ export function MeScreen() {
       footer={
         <View className="gap-3 pt-2">
           <TailReport />
+          {/* The scoreboard is priced by CoinGecko: say so where it's read. */}
+          <DataByCoinGecko />
           <SectionTitle>Settings</SectionTitle>
           <View style={{ backgroundColor: BRAND.stock, borderRadius: 14, overflow: 'hidden' }}>
             <SettingRow
