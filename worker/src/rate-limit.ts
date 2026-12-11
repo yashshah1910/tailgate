@@ -6,7 +6,7 @@ import type { AppEnv } from './session'
  * Throttles by signed-in wallet (falling back to the caller's IP) using a Workers rate-limit
  * binding. Without the binding (tests, some local runs) requests pass through.
  */
-export function rateLimit(binding: 'API_LIMITER' | 'AUTH_LIMITER') {
+export function rateLimit(binding: 'API_LIMITER' | 'AUTH_LIMITER' | 'RPC_LIMITER') {
   return createMiddleware<AppEnv>(async (c, next) => {
     const limiter = c.env[binding]
     if (limiter) {

@@ -12,6 +12,7 @@ import { notes } from './routes/notes'
 import { league } from './routes/league'
 import { tails } from './routes/tails'
 import { push } from './routes/push'
+import { rpc } from './routes/rpc'
 import { runScheduledSync } from './push'
 import { token } from './routes/token'
 import type { AppEnv } from './session'
@@ -28,6 +29,7 @@ app.route('/kudos', kudos)
 app.route('/league', league)
 app.route('/notes', notes)
 app.route('/push', push)
+app.route('/rpc', rpc)
 app.route('/tails', tails)
 app.route('/token', token)
 

@@ -8,4 +8,6 @@ export interface Env {
   API_LIMITER?: RateLimit
   /** Per-IP limit on sign-in calls. */
   AUTH_LIMITER?: RateLimit
+  /** Per-IP limit on the mainnet RPC pass-through. */
+  RPC_LIMITER?: RateLimit
 }
