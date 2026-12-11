@@ -26,17 +26,24 @@ export function markExitDone(wallet: string, token: string, at = Date.now()) {
   prefs.set(KEY, JSON.stringify(Object.fromEntries(recent)))
 }
 
+function forWallet(raw: string | undefined, wallet: string) {
+  const mine = new Map<string, number>()
+  const prefix = `${wallet}:`
+  for (const [k, at] of parse(raw)) {
+    if (k.startsWith(prefix)) mine.set(k.slice(prefix.length), at)
+    // Saved before dismissals were per wallet: still honoured, so nothing comes back.
+    else if (!k.includes(':') && !mine.has(k)) mine.set(k, at)
+  }
+  return mine
+}
+
+/** Token → when this wallet was done with its exit, read once (the background exit check). */
+export function exitsDoneFor(wallet: string): ReadonlyMap<string, number> {
+  return forWallet(prefs.getString(KEY), wallet)
+}
+
 /** Token → when this wallet was done with its exit, shared live across Feed and Me. */
 export function useExitsDone(wallet: string): ReadonlyMap<string, number> {
   const [raw] = useMMKVString(KEY, prefs)
-  return useMemo(() => {
-    const mine = new Map<string, number>()
-    const prefix = `${wallet}:`
-    for (const [k, at] of parse(raw)) {
-      if (k.startsWith(prefix)) mine.set(k.slice(prefix.length), at)
-      // Saved before dismissals were per wallet: still honoured, so nothing comes back.
-      else if (!k.includes(':') && !mine.has(k)) mine.set(k, at)
-    }
-    return mine
-  }, [raw, wallet])
+  return useMemo(() => forWallet(raw, wallet), [raw, wallet])
 }

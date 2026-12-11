@@ -13,6 +13,7 @@ import { useAppCluster, useSolanaClient } from '@/features/cluster/data-access/c
 import { useCrews } from '@/features/crews/use-crews'
 import { useRequiredSession } from '@/features/session/session-provider'
 import { reportTailResult } from '@/features/tail/report-tail'
+import { askForExitAlerts } from '@/features/push/exit-watch'
 import { markExitDone } from '@/features/tail/exits-done'
 import { type MyTails, useMyTails } from '@/features/tail/tail-report'
 import { assertCanPay, assertCanSell, tokenBalance } from '@/features/tail/can-pay'
@@ -249,6 +250,9 @@ export function TailPanel({
           ? { ...old, items: old.items.map((i) => (i.token.address === sheet.address ? { ...i, youSold: true } : i)) }
           : old,
       )
+    // A buy you copied is one you'll want to hear about when they sell: ask now, when it makes sense.
+    if (done !== 'sell')
+      void askForExitAlerts().then(() => queryClient.invalidateQueries({ queryKey: ['exit-alerts'] }))
     if (followed && signature) {
       setCounted('checking')
       // Best effort: the swap stands whether or not it counts as a tail.
@@ -621,7 +625,14 @@ function PracticeTail({ tradeId, guide }: { tradeId: string; guide: boolean }) {
   const router = useRouter()
   const practice = useMutation({
     mutationFn: () => apiFetch('/tails/practice', { body: { tradeId }, token }),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['my-tails'] }),
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({ queryKey: ['my-tails'] })
+      // So the phone can say when the trader sells and your practice copy closes. Not awaited:
+      // the saved message shows behind Android's prompt.
+      void askForExitAlerts()
+        .catch(() => null)
+        .then(() => queryClient.invalidateQueries({ queryKey: ['exit-alerts'] }))
+    },
   })
   // Practising the same buy twice changes nothing on Me, so a second visit says where it is instead.
   const already = !!useMyTails().data?.practice?.items.some((t) => t.tradeId === tradeId)

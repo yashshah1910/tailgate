@@ -1,0 +1,98 @@
+/**
+ * "They sold" alerts without a push server: Android runs this check about every 15 minutes
+ * (WorkManager decides exactly when), asks the API for your tails, and posts a notification on
+ * the phone for each trader who sold since you last looked. Builds with Expo push get the same
+ * alert from the server for real tails; this still covers practice tails there.
+ */
+import * as BackgroundTask from 'expo-background-task'
+import * as Notifications from 'expo-notifications'
+import { AndroidImportance } from 'expo-notifications'
+import * as TaskManager from 'expo-task-manager'
+import { AppState } from 'react-native'
+import { createMMKV } from 'react-native-mmkv'
+
+import { apiFetch } from '@/features/api/api-client'
+import { exitAlerts, unseenAlerts } from '@/features/push/exit-alerts'
+import { registeredPushToken } from '@/features/push/push'
+import { storedSession } from '@/features/session/session-provider'
+import { exitsDoneFor } from '@/features/tail/exits-done'
+import type { MyTails } from '@/features/tail/tail-report'
+
+export const EXIT_WATCH = 'tailgate-exit-watch'
+/** Minutes between checks at the least: Android's floor for periodic work. */
+export const EXIT_WATCH_MINUTES = 15
+const CHANNEL = 'exit-alerts'
+/** A phone back from a week offline gets the newest few, not a stack. */
+const MOST_AT_ONCE = 3
+
+const store = createMMKV({ id: 'tailgate-exit-alerts' })
+
+function seen(wallet: string): string[] {
+  try {
+    return JSON.parse(store.getString(`seen:${wallet}`) ?? '[]') as string[]
+  } catch {
+    return []
+  }
+}
+
+function alertsFor(wallet: string, tails: MyTails) {
+  // With Expo push on, the server already sends real tails' exits; practice ones are only here.
+  const all = exitAlerts(tails, exitsDoneFor(wallet), Date.now(), !registeredPushToken())
+  const { fresh, remember } = unseenAlerts(all, seen(wallet))
+  if (fresh.length) store.set(`seen:${wallet}`, JSON.stringify(remember))
+  return fresh
+}
+
+/** The app is open and showing these on the Feed and Me: they're not news for a notification. */
+export function markAlertsSeen(wallet: string, tails: MyTails) {
+  alertsFor(wallet, tails)
+}
+
+/** One check: what sold since last time, posted as notifications. */
+export async function checkExits() {
+  const session = storedSession()
+  // Open in front of you, the Feed's banner says it already.
+  if (!session || AppState.currentState === 'active') return
+  if ((await Notifications.getPermissionsAsync()).status !== 'granted') return
+  const tails = await apiFetch<MyTails>('/tails/mine', { token: session.token })
+  const fresh = alertsFor(session.athlete.wallet, tails)
+  if (!fresh.length) return
+  await Notifications.setNotificationChannelAsync(CHANNEL, { importance: AndroidImportance.HIGH, name: 'Exit alerts' })
+  for (const a of fresh.slice(0, MOST_AT_ONCE))
+    await Notifications.scheduleNotificationAsync({
+      content: { body: a.body, data: a.data, title: a.title },
+      trigger: { channelId: CHANNEL },
+    })
+}
+
+// Defined when the bundle loads, so Android can run it with the app closed.
+TaskManager.defineTask(EXIT_WATCH, async () => {
+  try {
+    await checkExits()
+    return BackgroundTask.BackgroundTaskResult.Success
+  } catch {
+    return BackgroundTask.BackgroundTaskResult.Failed
+  }
+})
+
+/** Schedules the check (once; Android keeps it across restarts). Harmless without permission. */
+export async function startExitWatch() {
+  if ((await BackgroundTask.getStatusAsync()) !== BackgroundTask.BackgroundTaskStatus.Available) return
+  if (!(await TaskManager.isTaskRegisteredAsync(EXIT_WATCH)))
+    await BackgroundTask.registerTaskAsync(EXIT_WATCH, { minimumInterval: EXIT_WATCH_MINUTES })
+}
+
+export type ExitAlertStatus = 'on' | 'ask' | 'denied'
+
+export async function exitAlertStatus(): Promise<ExitAlertStatus> {
+  const p = await Notifications.getPermissionsAsync()
+  return p.status === 'granted' ? 'on' : p.canAskAgain ? 'ask' : 'denied'
+}
+
+/** Asks for notifications (Android 13+ shows its prompt once), then starts the check. */
+export async function askForExitAlerts(): Promise<ExitAlertStatus> {
+  let status = await exitAlertStatus()
+  if (status === 'ask') status = (await Notifications.requestPermissionsAsync()).status === 'granted' ? 'on' : 'denied'
+  if (status === 'on') await startExitWatch()
+  return status
+}

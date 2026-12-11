@@ -22,6 +22,11 @@ interface SessionContextValue {
 
 const SessionContext = createContext<SessionContextValue | null>(null)
 
+/** The signed-in session, outside React: the background exit check reads it. */
+export function storedSession(): Session | null {
+  return readStored()
+}
+
 function readStored(): Session | null {
   try {
     const raw = SecureStore.getItem(KEY) ?? migrateFromMmkv()

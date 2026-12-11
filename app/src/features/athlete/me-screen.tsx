@@ -10,7 +10,8 @@ import { apiFetch } from '@/features/api/api-client'
 import { usePrivacy } from '@/features/athlete/use-privacy'
 import { AthleteCardView } from '@/features/athlete/athlete-card-screen'
 import { forgetPushToken, registeredPushToken } from '@/features/push/push'
-import { usePushStatus } from '@/features/push/use-push'
+import { askForExitAlerts, EXIT_WATCH_MINUTES } from '@/features/push/exit-watch'
+import { useExitAlertStatus, usePushStatus } from '@/features/push/use-push'
 import { useRequiredSession } from '@/features/session/session-provider'
 import { TailReport } from '@/features/tail/tail-report'
 import { BRAND } from '@/features/ui/brand'
@@ -20,6 +21,7 @@ export function MeScreen() {
   const { athlete, token, clearSession } = useRequiredSession()
   const queryClient = useQueryClient()
   const push = usePushStatus()
+  const local = useExitAlertStatus()
   const wallet = useMobileWallet()
   const router = useRouter()
   const privacy = usePrivacy()
@@ -73,7 +75,7 @@ export function MeScreen() {
                 title="Appear in the Seeker League"
               />
             ) : null}
-            {
+            {push.data === 'on' || push.data === 'denied' ? (
               <SettingRow
                 icon="notifications-outline"
                 onPress={push.data === 'denied' ? () => void Linking.openSettings() : undefined}
@@ -85,15 +87,41 @@ export function MeScreen() {
                 subtitle={
                   push.data === 'on'
                     ? "On. You'll hear when a crewmate trades, and when a trader you tailed sells."
-                    : push.data === 'denied'
-                      ? 'Off. Tap to allow them in system settings.'
-                      : push.data === 'unavailable'
-                        ? "Not on this build. When a trader you tailed sells, it's on your Feed and here instead."
-                        : 'Checking…'
+                    : 'Off. Tap to allow them in system settings.'
                 }
                 title="Trade and exit alerts"
               />
-            }
+            ) : (
+              // No push server on this build: the phone checks for exits itself.
+              <SettingRow
+                icon="notifications-outline"
+                onPress={
+                  local.data === 'on' || !local.data
+                    ? undefined
+                    : local.data === 'denied'
+                      ? () => void Linking.openSettings()
+                      : async () => {
+                          await askForExitAlerts()
+                          await queryClient.invalidateQueries({ queryKey: ['exit-alerts'] })
+                        }
+                }
+                right={
+                  local.data === 'ask' || local.data === 'denied' ? (
+                    <Ionicons color={BRAND.graphite} name="chevron-forward" size={18} />
+                  ) : undefined
+                }
+                subtitle={
+                  local.data === 'on'
+                    ? `On. About every ${EXIT_WATCH_MINUTES} minutes this phone checks whether a trader you tailed, or practised copying, has sold.`
+                    : local.data === 'denied'
+                      ? 'Off. Tap to allow notifications in system settings.'
+                      : local.data === 'ask'
+                        ? `Tap to hear when a trader you tailed sells. This phone checks about every ${EXIT_WATCH_MINUTES} minutes.`
+                        : 'Checking…'
+                }
+                title="Exit alerts"
+              />
+            )}
             <SettingRow
               icon="globe-outline"
               onPress={() => router.push('/me/network')}
