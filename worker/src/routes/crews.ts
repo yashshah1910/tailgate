@@ -13,7 +13,7 @@ import { requireSession, type AppEnv } from '../session'
 import { FRESH_MS, rowToTrade, syncWallet, type TradeRow } from '../sync'
 import { changeSinceTrade } from '../trades'
 import { TtlCache } from '../ttl-cache'
-import { exitsOf } from '../exits'
+import { chainHoldings, exitsOf } from '../exits'
 
 export const crews = new Hono<AppEnv>()
 crews.use('*', requireSession)
@@ -465,6 +465,7 @@ crews.get('/:id/feed', async (c) => {
   const exits = await exitsOf(
     c.env.DB,
     rows.filter((r) => r.side === 'buy'),
+    chainHoldings(c.env.SOLANA_RPC_URL),
   )
 
   // Current prices only add the "since they bought" move; the feed still shows if CoinGecko is down.

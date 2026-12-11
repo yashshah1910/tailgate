@@ -140,3 +140,61 @@ describe('exitsOf', () => {
     expect((await exitsOf(db, [{ block_ts: 1_000, id: 'b', token_address: T, wallet: W }])).get('b')?.id).toBe('s')
   })
 })
+
+describe('an old bag from before the trades Tailgate has read', () => {
+  async function setup() {
+    const db = createTestD1()
+    const add = (id: string, ts: number, side: string, amt: number) =>
+      db
+        .prepare(
+          `INSERT INTO trades (id, wallet, block_ts, tx_hash, side, token_address, quote_address, token_amount, price_usd, volume_usd)
+           VALUES (?, ?, ?, ?, ?, ?, 'So11111111111111111111111111111111111111112', ?, 1, ?)`,
+        )
+        .bind(id, W, ts, `tx-${id}`, side, T, amt, amt)
+        .run()
+    const known = async () =>
+      (await db.prepare('SELECT exit_known FROM trades WHERE id = ?').bind('b').first<{ exit_known: number }>())!.exit_known
+    return { add, db, known }
+  }
+  const buy = { block_ts: 1_000, id: 'b', token_address: T, wallet: W }
+
+  it('counts as held before the buy: trimming it is not selling out of a small new buy', () => {
+    const ledger = [
+      { block_ts: 1_000, id: 'b', side: 'buy', token_amount: 10_000, volume_usd: 1 },
+      { block_ts: 2_000, id: 's', side: 'sell', token_amount: 100_000, volume_usd: 1 },
+    ]
+    expect(exitFromLedger(ledger, 1_000)?.id).toBe('s')
+    // They still hold 910k: a 1M bag they had before, trimmed 10%.
+    expect(exitFromLedger(ledger, 1_000, 1_000_000)).toBeNull()
+  })
+
+  it("is read from the trader's live balance when the ledger finds an exit", async () => {
+    const { add, db, known } = await setup()
+    await add('b', 1_000, 'buy', 10_000)
+    await add('s1', 2_000, 'sell', 100_000)
+    const asked: string[] = []
+    const balance = (n: number | null) => async (wallet: string, mint: string) => {
+      asked.push(`${wallet}|${mint}`)
+      return n
+    }
+    // 910k left: an old 1M bag, trimmed. No exit, and that's kept.
+    expect((await exitsOf(db, [buy], balance(910_000))).get('b')).toBeUndefined()
+    expect(asked).toEqual([`${W}|${T}`])
+    expect(await known()).toBe(1)
+
+    // Then they dump the rest: out, by the same rule.
+    await add('s2', 3_000, 'sell', 910_000)
+    expect((await exitsOf(db, [buy], balance(0))).get('b')?.id).toBe('s2')
+  })
+
+  it("shows the ledger's exit when the balance can't be read, but keeps it only once checked", async () => {
+    const { add, db, known } = await setup()
+    await add('b', 1_000, 'buy', 10)
+    await add('s1', 2_000, 'sell', 10)
+    expect((await exitsOf(db, [buy], async () => null)).get('b')?.id).toBe('s1')
+    expect(await known()).toBe(0)
+    // Nothing unseen: the exit stands and is kept.
+    expect((await exitsOf(db, [buy], async () => 0)).get('b')?.id).toBe('s1')
+    expect(await known()).toBe(1)
+  })
+})

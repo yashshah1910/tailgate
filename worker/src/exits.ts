@@ -1,3 +1,4 @@
+import { address, createSolanaRpc } from '@solana/kit'
 import { liveRow } from './live-rows'
 
 /** A trader is out of a buy once they've sold at least this share of it: a trim isn't an exit. */
@@ -65,7 +66,7 @@ export const CLOSES_SQL = `(t.side = 'sell' AND EXISTS (SELECT 1 FROM tails b JO
       AND c.created_at < tl.created_at AND (c.share IS NULL OR c.share >= ${EXIT_SHARE * 100}))))`
 
 /** When the trader was out of a crew member's buy (by the rule above), or null; null for anything else. */
-export async function crewTradeSoldAt(db: D1Database, crewId: string, tradeId: string, mint: string) {
+export async function crewTradeSoldAt(db: D1Database, crewId: string, tradeId: string, mint: string, holdings?: Holdings) {
   const buy = await db
     .prepare(
       `SELECT t.id, t.wallet, t.token_address, t.block_ts FROM trades t
@@ -75,7 +76,7 @@ export async function crewTradeSoldAt(db: D1Database, crewId: string, tradeId: s
     .bind(crewId, tradeId, mint)
     .first<BuyRef>()
   if (!buy) return null
-  return (await exitsOf(db, [buy])).get(buy.id)?.at ?? null
+  return (await exitsOf(db, [buy], holdings)).get(buy.id)?.at ?? null
 }
 
 export interface BuyRef {
@@ -106,8 +107,10 @@ export interface Exit {
  * The SQL form re-sums the history for every sell, which reads rows by the square of a busy
  * trader's history; this reads it once.
  */
-export function exitFromLedger(ledger: LedgerRow[], from: number): Exit | null {
-  let held = 0
+export function exitFromLedger(ledger: LedgerRow[], from: number, unseen = 0): Exit | null {
+  // `unseen`: tokens they held from before the trades Tailgate has read (an old bag), counted
+  // as held before the buy.
+  let held = Math.max(0, unseen)
   let sold = 0
   let soldUsd = 0
   let bought = 0
@@ -132,6 +135,41 @@ export function exitFromLedger(ledger: LedgerRow[], from: number): Exit | null {
   return null
 }
 
+/** What a ledger says they hold now: every buy less every sell Tailgate has read. */
+export function ledgerBalance(ledger: LedgerRow[]) {
+  return ledger.reduce((n, x) => n + (x.side === 'buy' ? 1 : x.side === 'sell' ? -1 : 0) * (x.token_amount ?? 0), 0)
+}
+
+/**
+ * A wallet's live balance of a token, in whole tokens (as trades count them); null when it
+ * couldn't be read.
+ */
+export type Holdings = (wallet: string, mint: string) => Promise<number | null>
+
+/** Live balances on chain, over the worker's RPC: every token account of the mint, either program. */
+export function chainHoldings(rpcUrl: string): Holdings {
+  const rpc = createSolanaRpc(rpcUrl)
+  return async (wallet, mint) => {
+    try {
+      const { value } = await rpc.getTokenAccountsByOwner(address(wallet), { mint: address(mint) }, { encoding: 'jsonParsed' }).send()
+      return value.reduce((n, a) => {
+        const amount = (a.account.data as { parsed?: { info?: { tokenAmount?: { uiAmountString?: string } } } }).parsed?.info?.tokenAmount
+          ?.uiAmountString
+        return n + (Number(amount) || 0)
+      }, 0)
+    } catch {
+      return null
+    }
+  }
+}
+
+/**
+ * Live balances checked per exitsOf call at most: each is an outbound call, and a request has
+ * few. Exits past it are worked out from the ledger alone, shown, and not kept, so a later call
+ * checks them.
+ */
+export const BALANCE_CHECKS = 4
+
 /** Pairs per ledger query: two bound values each, inside D1's 100. */
 const PAIRS_PER_QUERY = 40
 
@@ -142,8 +180,13 @@ const IDS_PER_QUERY = 90
  * Each buy's exit by the rule above, keyed by buy id; buys still held are absent. Kept on the buy
  * once worked out, so a feed page reads its buys, not their traders' histories. A trigger forgets
  * it when a trade in that token comes in (migration 0015).
+ *
+ * Tailgate reads a week of trades, so a trader may hold a bag from before it: trimming that bag
+ * would look like selling out of a small new buy. With `holdings`, an exit the ledger finds is
+ * checked against the trader's live balance: what they hold beyond what their read trades explain
+ * is that older bag, and counts as held before the buy.
  */
-export async function exitsOf(db: D1Database, buys: BuyRef[]) {
+export async function exitsOf(db: D1Database, buys: BuyRef[], holdings?: Holdings) {
   const out = new Map<string, Exit>()
   if (!buys.length) return out
   const stored = new Map<string, { exit_known: number; exit_id: string | null; exit_at: number | null; exit_price: number | null }>()
@@ -199,12 +242,29 @@ export async function exitsOf(db: D1Database, buys: BuyRef[]) {
       else ledgers.set(key, [r])
     }
   }
+  // Exits by the ledger alone first; then the pairs behind them get their live balance checked.
+  const found = new Map(todo.map((b) => [b.id, exitFromLedger(ledgers.get(`${b.wallet}|${b.token_address}`) ?? [], b.block_ts)]))
+  const unseen = new Map<string, number | null>()
+  if (holdings) {
+    const toCheck = [...new Set(todo.filter((b) => found.get(b.id)).map((b) => `${b.wallet}|${b.token_address}`))]
+    await Promise.all(
+      toCheck.slice(0, BALANCE_CHECKS).map(async (key) => {
+        const [wallet, mint] = key.split('|') as [string, string]
+        const now = await holdings(wallet, mint)
+        unseen.set(key, now == null ? null : Math.max(0, now - ledgerBalance(ledgers.get(key) ?? [])))
+      }),
+    )
+  }
   const remember: D1PreparedStatement[] = []
   for (const b of todo) {
     const key = `${b.wallet}|${b.token_address}`
-    const exit = exitFromLedger(ledgers.get(key) ?? [], b.block_ts)
+    let exit = found.get(b.id) ?? null
+    // Checked: an old bag can undo the exit. Unchecked (no holdings, over the cap, or the read
+    // failed): the ledger's answer stands for now, but isn't kept.
+    const extra = unseen.get(key)
+    if (exit && extra) exit = exitFromLedger(ledgers.get(key) ?? [], b.block_ts, extra)
     if (exit) out.set(b.id, exit)
-    if (!canKeep) continue
+    if (!canKeep || (holdings && found.get(b.id) && extra == null)) continue
     remember.push(
       db
         .prepare(

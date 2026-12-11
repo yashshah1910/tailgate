@@ -5,7 +5,7 @@ import { requireSession, type AppEnv } from '../session'
 import { CoinGecko } from '../coingecko'
 import { leaderNameSql, visibleSql } from '../leader-name'
 import { liveRow } from '../live-rows'
-import { CLOSES_SQL, exitsOf, ownExits } from '../exits'
+import { chainHoldings, CLOSES_SQL, exitsOf, ownExits } from '../exits'
 import { YOU_SOLD_BY_TAIL_SQL, YOUR_TAIL_AT, yourTailExitSql } from '../push'
 import { syncMembers } from './crews'
 import { CHASE_PCT, checkTailTx, TAIL_WINDOW_MS, type TailTx } from '../tails'
@@ -72,7 +72,7 @@ tails.post('/practice', async (c) => {
     throw new HTTPException(503, { message: "Couldn't get today's price from CoinGecko. Try again in a minute." })
   if (trade.price_usd && trade.price_usd > 0 && Math.abs((now / trade.price_usd - 1) * 100) >= CHASE_PCT)
     throw new HTTPException(400, { message: `The price has moved ${CHASE_PCT}% or more from theirs.` })
-  if ((await exitsOf(c.env.DB, [{ ...trade, id: body.tradeId }])).has(body.tradeId))
+  if ((await exitsOf(c.env.DB, [{ ...trade, id: body.tradeId }], chainHoldings(c.env.SOLANA_RPC_URL))).has(body.tradeId))
     throw new HTTPException(400, { message: "They'd already sold most of it." })
   await c.env.DB.prepare('INSERT OR IGNORE INTO practice_tails (wallet, trade_id, created_at, price_usd) VALUES (?, ?, ?, ?)')
     .bind(c.var.wallet, body.tradeId, Date.now(), now)
@@ -143,7 +143,7 @@ tails.post('/', async (c) => {
   // A buy the trader had already got out of (half sold, the feed's rule) before your swap isn't a
   // tail of their move: the app opens it as a plain buy, and the server holds the same line.
   if (trade.side === 'buy') {
-    const out = (await exitsOf(c.env.DB, [{ ...trade, id: body.tradeId }])).get(body.tradeId)
+    const out = (await exitsOf(c.env.DB, [{ ...trade, id: body.tradeId }], chainHoldings(c.env.SOLANA_RPC_URL))).get(body.tradeId)
     if (out != null && out.at <= Number(tx!.blockTime) * 1000) throw new HTTPException(400, { message: "They'd already sold most of it." })
   }
 
@@ -232,6 +232,7 @@ tails.get('/mine', async (c) => {
       rows
         .filter((r) => r.side === 'buy' && r.sees_exit === 1)
         .map((r) => ({ block_ts: r.their_at, id: r.trade_id, token_address: r.token_address, wallet: r.leader })),
+      chainHoldings(c.env.SOLANA_RPC_URL),
     )
     const own = await ownExits(
       c.env.DB,
@@ -281,6 +282,7 @@ tails.get('/mine', async (c) => {
     practiceRows
       .filter((r) => r.sees_exit === 1)
       .map((r) => ({ block_ts: r.their_at, id: r.trade_id, token_address: r.token_address, wallet: r.leader })),
+    chainHoldings(c.env.SOLANA_RPC_URL),
   )
   // Your price comes from your own swap, synced like any wallet's. Someone who only tails the demo
   // crew isn't synced by anything else, so a tail from the last day still waiting on it after a

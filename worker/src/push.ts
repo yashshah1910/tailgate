@@ -4,7 +4,7 @@ import { syncWallet } from './sync'
 import type { Trade } from './trades'
 import { relabelAutoScouts, SUGGESTED_FOR_MS } from './scout-ideas'
 import { leaderNameSql, visibleSql } from './leader-name'
-import { EXIT_SHARE, exitsOf, halfSoldSql } from './exits'
+import { chainHoldings, EXIT_SHARE, exitsOf, halfSoldSql } from './exits'
 
 const EXPO_PUSH_URL = 'https://exp.host/--/api/v2/push/send'
 const NOTIFY_WINDOW_MS = 30 * 60_000
@@ -135,6 +135,7 @@ export async function notifyTailers(env: Env, wallet: string, recent: Trade[]) {
     ? await exitsOf(
         env.DB,
         candidates.map((r) => ({ block_ts: r.block_ts, id: r.trade_id, token_address: r.token_address, wallet: r.wallet })),
+        chainHoldings(env.SOLANA_RPC_URL),
       )
     : new Map()
   const rows = candidates.filter((r) => exits.has(r.trade_id))

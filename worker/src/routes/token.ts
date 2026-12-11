@@ -6,7 +6,7 @@ import { HTTPException } from 'hono/http-exception'
 import { CoinGecko } from '../coingecko'
 import { requireSession, type AppEnv } from '../session'
 import { SOL } from '../trades'
-import { crewTradeSoldAt } from '../exits'
+import { chainHoldings, crewTradeSoldAt } from '../exits'
 
 export const token = new Hono<AppEnv>()
 token.use('*', requireSession)
@@ -195,7 +195,7 @@ token.get('/:mint', async (c) => {
       // Opened on a crew trade (a push, a card): whether the trader is out of that buy since, by the
       // same rule as the feed, so a buy they've left is never offered as a tail.
       const tradeId = c.req.query('trade')
-      if (tradeId) tradeSoldAt = await crewTradeSoldAt(c.env.DB, crewId, tradeId, mint)
+      if (tradeId) tradeSoldAt = await crewTradeSoldAt(c.env.DB, crewId, tradeId, mint, chainHoldings(c.env.SOLANA_RPC_URL))
     }
   }
 
