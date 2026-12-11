@@ -1219,3 +1219,12 @@ describe('unknown trades', () => {
     expect(far).toEqual(kudos)
   })
 })
+
+describe('crew cap', () => {
+  it("stops one wallet making or joining more than 10 crews, so scripts can't flood the cron", async () => {
+    const t = await athlete('alice')
+    for (let i = 0; i < 10; i++)
+      expect((await call('/crews', t, { method: 'POST', body: JSON.stringify({ name: `C${i}` }) })).status).toBe(201)
+    expect((await call('/crews', t, { method: 'POST', body: JSON.stringify({ name: 'One more' }) })).status).toBe(409)
+  })
+})

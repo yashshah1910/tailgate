@@ -94,6 +94,9 @@ export const YOU_SOLD_BY_TAIL_SQL = `EXISTS (SELECT 1 FROM tails ys JOIN trades 
     -- Until its swap is synced: then your own sells decide, by the half-sold rule.
     AND NOT EXISTS (SELECT 1 FROM trades yy WHERE yy.tx_hash = ys.tx_signature AND yy.wallet = ys.wallet))`
 
+/** How long a trader you tailed is read every run with pushes off: the Feed's banner needs their sell too. */
+const BANNER_WATCH_DAYS = 3
+
 /** How long after you tail a buy you're told when the trader sells. */
 export const EXIT_ALERT_DAYS = 30
 
@@ -358,16 +361,23 @@ export async function runScheduledSync(env: Env) {
          WHERE ${liveRow('m')} AND (m.scouted_by IS NULL
            OR EXISTS (SELECT 1 FROM crew_members r WHERE r.crew_id = m.crew_id AND r.scouted_by IS NULL))
          UNION ALL SELECT wallet, 0 FROM athletes WHERE sgt_mint IS NOT NULL
-         -- A trader someone tailed lately is watched too: their sell is that person's exit alert.
+         -- A trader someone tailed lately is watched too: their sell is that person's exit alert, a
+         -- push for 30 days, and the Feed's banner for the first three days whether or not pushes are on.
          UNION ALL SELECT t.wallet, 1 FROM tails tl JOIN trades t ON t.id = tl.trade_id
            WHERE tl.created_at > ? AND t.side = 'buy' AND tl.exit_alerted_at IS NULL
-             AND EXISTS (SELECT 1 FROM push_tokens p WHERE p.wallet = tl.wallet)) w
+             AND (tl.created_at > ? OR EXISTS (SELECT 1 FROM push_tokens p WHERE p.wallet = tl.wallet))) w
        LEFT JOIN wallet_sync s ON s.wallet = w.wallet
        GROUP BY w.wallet
        HAVING MAX(w.watched) > 0 OR COALESCE(MAX(s.synced_at), 0) < ?
        ORDER BY COALESCE(MAX(s.synced_at), 0) - (MAX(w.watched) = 2) * ? LIMIT ?`,
     )
-      .bind(now - EXIT_ALERT_DAYS * 86_400_000, now - IDLE_SYNC_MS, WATCHED_HEAD_START_MS, cronSyncWallets(env))
+      .bind(
+        now - EXIT_ALERT_DAYS * 86_400_000,
+        now - BANNER_WATCH_DAYS * 86_400_000,
+        now - IDLE_SYNC_MS,
+        WATCHED_HEAD_START_MS,
+        cronSyncWallets(env),
+      )
       .all<{ wallet: string }>()
   ).results.map((r) => r.wallet)
 

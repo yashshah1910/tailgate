@@ -86,6 +86,21 @@ function amountsHidden(m: MemberRow, viewer: string) {
 /** Scouts one crew can watch: enough for a shortlist of traders, few enough to sync every few minutes. */
 export const MAX_SCOUTS = 10
 
+/**
+ * Crews one wallet can be in. Each brings up to 10 scouts the cron reads, and wallets are free to
+ * make: without a cap one script could fill the cron's queue and leave real crews' feeds stale.
+ */
+export const MAX_CREWS = 10
+
+async function assertRoomForCrew(db: D1Database, wallet: string) {
+  const mine = await db
+    .prepare('SELECT COUNT(*) AS n FROM crew_members WHERE wallet = ? AND scouted_by IS NULL')
+    .bind(wallet)
+    .first<{ n: number }>()
+  if ((mine?.n ?? 0) >= MAX_CREWS)
+    throw new HTTPException(409, { message: `You're in ${MAX_CREWS} crews, the most there's room for. Leave one to join another.` })
+}
+
 const BASE58_ADDRESS = /^[1-9A-HJ-NP-Za-km-z]{32,44}$/
 
 /** A wallet address, or the owner of a .skr name. Null when neither resolves. */
@@ -190,6 +205,7 @@ crews.post('/', async (c) => {
   if (!clean) throw new HTTPException(400, { message: 'Give your crew a name.' })
   // The name shows on the public invite page and its link preview.
   if (isOffensive(clean)) throw new HTTPException(400, { message: 'That name has a slur in it. Pick another.' })
+  await assertRoomForCrew(c.env.DB, c.var.wallet)
   const id = crypto.randomUUID()
   const code = inviteCode()
   const now = Date.now()
@@ -241,6 +257,11 @@ crews.post('/join', async (c) => {
   // Already a member, or a scout turning into one: no new place is taken.
   if (!size?.has_row && (size?.n ?? 0) >= MAX_CREW_MEMBERS)
     throw new HTTPException(409, { message: `This crew is full (${MAX_CREW_MEMBERS} athletes).` })
+  // Already in it: rejoining takes no new place. A scout row turning into a membership does.
+  const member = await c.env.DB.prepare('SELECT 1 FROM crew_members WHERE crew_id = ? AND wallet = ? AND scouted_by IS NULL')
+    .bind(crew.id, c.var.wallet)
+    .first()
+  if (!member) await assertRoomForCrew(c.env.DB, c.var.wallet)
   // Joining with the code turns a scout row into a real membership: their name, their kudos.
   await c.env.DB.prepare(
     `INSERT INTO crew_members (crew_id, wallet, joined_at) VALUES (?, ?, ?)
