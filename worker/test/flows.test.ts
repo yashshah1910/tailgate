@@ -388,6 +388,11 @@ describe('tails', () => {
     clearCoinGeckoCache()
     cgPrice = 3
     expect((await call('/tails/practice', alice, { tradeId: 't1' })).status).toBe(200)
+    // Scored from the price when you practised ($1.10), not theirs ($1): you didn't get their entry.
+    const res = await worker.fetch(new Request('https://api.test/tails/mine', { headers: { authorization: `Bearer ${alice}` } }), env, ctx)
+    const item = ((await res.json()) as any).practice.items[0]
+    expect(item.resultPct).toBeCloseTo((3 / 1.1 - 1) * 100)
+    expect(item.theirResultPct).toBeCloseTo(200)
   })
 
   it('refuses a tail once the price had run 30% or more from theirs, and allows one near it', async () => {

@@ -35,7 +35,7 @@ async function sharesCrew(db: D1Database, me: string, trader: string) {
 
 /**
  * A practice tail: no swap, no money. Held to a real tail's rules (a buy from your crews, not one
- * they'd already got out of), then scored on Me as if you'd bought at their price.
+ * they'd already got out of), then scored on Me as if you'd bought at the price of the moment.
  */
 tails.post('/practice', async (c) => {
   const body = await c.req.json<{ tradeId?: string }>()
@@ -56,18 +56,17 @@ tails.post('/practice', async (c) => {
   // "practised" for a guaranteed win at the trader's price.
   if (Date.now() > trade.block_ts + TAIL_WINDOW_MS)
     throw new HTTPException(400, { message: 'Practice tails are for buys from the last 24 hours.' })
-  if (trade.price_usd && trade.price_usd > 0) {
-    const now = await new CoinGecko(c.env)
-      .tokenPrices([trade.token_address])
-      .then((p) => p[trade.token_address])
-      .catch(() => undefined)
-    if (now != null && now > 0 && Math.abs((now / trade.price_usd - 1) * 100) >= CHASE_PCT)
-      throw new HTTPException(400, { message: `The price has moved ${CHASE_PCT}% or more from theirs.` })
-  }
+  // Your entry is the price now, as a real copy's would be; the trader's only if CoinGecko has none.
+  const now = await new CoinGecko(c.env)
+    .tokenPrices([trade.token_address])
+    .then((p) => p[trade.token_address])
+    .catch(() => undefined)
+  if (trade.price_usd && trade.price_usd > 0 && now != null && now > 0 && Math.abs((now / trade.price_usd - 1) * 100) >= CHASE_PCT)
+    throw new HTTPException(400, { message: `The price has moved ${CHASE_PCT}% or more from theirs.` })
   if ((await exitsOf(c.env.DB, [{ ...trade, id: body.tradeId }])).has(body.tradeId))
     throw new HTTPException(400, { message: "They'd already sold most of it." })
-  await c.env.DB.prepare('INSERT OR IGNORE INTO practice_tails (wallet, trade_id, created_at) VALUES (?, ?, ?)')
-    .bind(c.var.wallet, body.tradeId, Date.now())
+  await c.env.DB.prepare('INSERT OR IGNORE INTO practice_tails (wallet, trade_id, created_at, price_usd) VALUES (?, ?, ?, ?)')
+    .bind(c.var.wallet, body.tradeId, Date.now(), now != null && now > 0 ? now : null)
     .run()
   return c.json({ ok: true })
 })
@@ -235,7 +234,7 @@ tails.get('/mine', async (c) => {
   let rows = await withExits()
   const practiceRows = (
     await c.env.DB.prepare(
-      `SELECT p.trade_id, p.created_at, t.wallet AS leader, t.price_usd AS their_price, t.token_address, t.block_ts AS their_at,
+      `SELECT p.trade_id, p.created_at, p.price_usd AS your_price, t.wallet AS leader, t.price_usd AS their_price, t.token_address, t.block_ts AS their_at,
          k.symbol, k.name AS token_name, k.image_url, ${leaderNameSql('t.wallet', 'p.wallet')} AS leader_name,
          CASE WHEN ${visibleSql('t.wallet', 'p.wallet')} THEN 1 ELSE 0 END AS sees_exit
        FROM practice_tails p JOIN trades t ON t.id = p.trade_id LEFT JOIN tokens k ON k.address = t.token_address
@@ -245,6 +244,7 @@ tails.get('/mine', async (c) => {
       .all<{
         trade_id: string
         created_at: number
+        your_price: number | null
         leader: string
         their_price: number
         token_address: string
@@ -323,18 +323,22 @@ tails.get('/mine', async (c) => {
   const leaders = everyone
     .map((r) => ({ wallet: r.wallet, name: r.name, ...tally(byLeader.get(r.wallet) ?? []), tails: r.n }))
     .sort((a, b) => b.tails - a.tails || (b.averagePct ?? -Infinity) - (a.averagePct ?? -Infinity))
-  // Practice: bought at their price, held to now. Their side is at their exit once they're out.
+  // Practice: bought at the price when you practised, held to now. Their side is from their own
+  // buy, at their exit once they're out.
   const practiceItems = practiceRows.map((r) => {
     const now = prices[r.token_address]
     const exit = practiceExits.get(r.trade_id)
-    const pct = (to: number | null | undefined) => (to != null && to > 0 && r.their_price > 0 ? (to / r.their_price - 1) * 100 : null)
+    const move = (from: number | null, to: number | null | undefined) =>
+      to != null && to > 0 && from != null && from > 0 ? (to / from - 1) * 100 : null
+    const pct = (to: number | null | undefined) => move(r.your_price ?? r.their_price, to)
+    const theirs = (to: number | null | undefined) => move(r.their_price, to)
     return {
       tradeId: r.trade_id,
       at: r.created_at,
       token: { address: r.token_address, symbol: r.symbol, name: r.token_name, imageUrl: r.image_url },
       leader: { wallet: r.leader, name: r.leader_name },
       resultPct: pct(now),
-      theirResultPct: exit ? pct(exit.avgPriceUsd) : pct(now),
+      theirResultPct: exit ? theirs(exit.avgPriceUsd) : theirs(now),
       leaderSoldAt: exit?.at ?? null,
     }
   })

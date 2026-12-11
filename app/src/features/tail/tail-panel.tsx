@@ -630,8 +630,8 @@ function PracticeTail({ tradeId, guide }: { tradeId: string; guide: boolean }) {
       <View className="gap-2">
         <Text accessibilityLiveRegion="polite" className="text-sm" style={{ color: BRAND.ink }}>
           {practice.isSuccess
-            ? 'Practice tail saved. No money moved: Tailgate scores it on Me as if you had bought at their price.'
-            : 'You practised this one. Tailgate scores it on Me as if you had bought at their price.'}
+            ? 'Practice tail saved. No money moved: Tailgate scores it on Me as if you had bought just now.'
+            : 'You practised this one. Tailgate scores it on Me from the price when you practised.'}
         </Text>
         <ActionButton
           icon="stats-chart-outline"
