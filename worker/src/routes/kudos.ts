@@ -1,6 +1,8 @@
-import { createSolanaRpc, signature as toSignature } from '@solana/kit'
+import { signature as toSignature } from '@solana/kit'
 import { Hono } from 'hono'
 import { HTTPException } from 'hono/http-exception'
+
+import { parsedTransaction } from '../parsed-tx'
 import { checkKudosTx, type ParsedTx } from '../kudos'
 import { requireSession, type AppEnv } from '../session'
 import { sharesCrew } from './tails'
@@ -49,12 +51,9 @@ kudos.post('/', async (c) => {
     // A malformed signature will never verify; don't tell the app to retry it.
     throw new HTTPException(400, { message: 'That is not a Solana transaction signature.' })
   }
-  const rpc = createSolanaRpc(body.cluster === 'devnet' ? devnetRpcUrl(c.env) : c.env.SOLANA_RPC_URL)
   let tx: ParsedTx | null
   try {
-    tx = (await rpc
-      .getTransaction(sig, { encoding: 'jsonParsed', maxSupportedTransactionVersion: 0, commitment: 'confirmed' })
-      .send()) as unknown as ParsedTx | null
+    tx = (await parsedTransaction(body.cluster === 'devnet' ? devnetRpcUrl(c.env) : c.env.SOLANA_RPC_URL, sig)) as ParsedTx | null
   } catch {
     throw new HTTPException(503, { message: 'Could not reach Solana. Try again.' })
   }

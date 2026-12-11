@@ -524,3 +524,23 @@ describe('tails', () => {
     expect((await call('/tails', carol, { tradeId: 't1', signature: sig(1) })).status).toBe(403)
   })
 })
+
+describe('reading transactions of any version', () => {
+  it('asks for version 1, and for version 0 from an RPC that refuses it', async () => {
+    const { parsedTransaction } = await import('../src/parsed-tx')
+    const asked: number[] = []
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (_: RequestInfo | URL, init?: RequestInit) => {
+        const { id, params } = JSON.parse(String(init?.body))
+        asked.push(params[1].maxSupportedTransactionVersion)
+        if (params[1].maxSupportedTransactionVersion === 1)
+          return Response.json({ jsonrpc: '2.0', id, error: { code: -32602, message: 'Invalid params' } })
+        return Response.json({ jsonrpc: '2.0', id, result: { slot: 1 } })
+      }),
+    )
+    const sig = '5'.repeat(88) as never
+    expect(await parsedTransaction('https://rpc.test', sig)).toEqual({ slot: 1n })
+    expect(asked).toEqual([1, 0])
+  })
+})

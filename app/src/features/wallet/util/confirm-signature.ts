@@ -133,13 +133,16 @@ export async function findTokenTxSince(
   }
   let unreadable = false
   for (const s of candidates) {
-    const tx = (await client.rpc
-      .getTransaction(s.signature, {
-        commitment: 'confirmed',
-        encoding: 'jsonParsed',
-        maxSupportedTransactionVersion: 0,
-      })
-      .send()) as unknown as {
+    // Version 1 transactions exist on mainnet now; an RPC that doesn't know them yet is asked for 0.
+    const read = (maxSupportedTransactionVersion: 0 | 1) =>
+      client.rpc
+        .getTransaction(s.signature, {
+          commitment: 'confirmed',
+          encoding: 'jsonParsed',
+          maxSupportedTransactionVersion,
+        })
+        .send()
+    const tx = (await read(1).catch(() => read(0))) as unknown as {
       meta: { preTokenBalances?: TokenBalanceRow[]; postTokenBalances?: TokenBalanceRow[] } | null
       transaction?: { message?: { accountKeys?: { pubkey: string; signer: boolean }[] } }
     } | null

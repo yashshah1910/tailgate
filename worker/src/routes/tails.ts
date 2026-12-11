@@ -1,6 +1,8 @@
-import { createSolanaRpc, signature as toSignature } from '@solana/kit'
+import { signature as toSignature } from '@solana/kit'
 import { Hono } from 'hono'
 import { HTTPException } from 'hono/http-exception'
+
+import { parsedTransaction } from '../parsed-tx'
 import { requireSession, type AppEnv } from '../session'
 import { CoinGecko } from '../coingecko'
 import { leaderNameSql, visibleSql } from '../leader-name'
@@ -107,9 +109,7 @@ tails.post('/', async (c) => {
   }
   let tx: TailTx
   try {
-    tx = (await createSolanaRpc(c.env.SOLANA_RPC_URL)
-      .getTransaction(sig, { encoding: 'jsonParsed', maxSupportedTransactionVersion: 0, commitment: 'confirmed' })
-      .send()) as unknown as TailTx
+    tx = (await parsedTransaction(c.env.SOLANA_RPC_URL, sig)) as TailTx
   } catch {
     throw new HTTPException(503, { message: 'Could not reach Solana. Try again.' })
   }
