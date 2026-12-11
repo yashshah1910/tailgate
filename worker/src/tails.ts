@@ -20,11 +20,12 @@ export type TailTx =
     })
   | null
 
-/** How much `owner`'s balance of `mint` changed in a transaction, in the token's smallest unit. */
+/** `owner`'s balance of `mint` before a transaction, and how much it changed, in the token's smallest unit. */
 function balanceChange(meta: NonNullable<NonNullable<TailTx>['meta']>, owner: string, mint: string) {
   const total = (rows: TokenBalance[] | undefined) =>
     (rows ?? []).filter((b) => b.mint === mint && b.owner === owner).reduce((n, b) => n + BigInt(b.uiTokenAmount?.amount ?? '0'), 0n)
-  return total(meta.postTokenBalances) - total(meta.preTokenBalances)
+  const before = total(meta.preTokenBalances)
+  return { before, change: total(meta.postTokenBalances) - before }
 }
 
 /**
@@ -53,12 +54,14 @@ export function checkTailTx(tx: TailTx, wallet: string, trade: { token_address: 
     return { ok: false as const, reason: 'This transaction is older than the trade.' }
   if (Number(tx.blockTime) * 1000 > trade.block_ts + TAIL_WINDOW_MS)
     return { ok: false as const, reason: 'Tails count for a day after the trade.' }
-  const change = tx.meta ? balanceChange(tx.meta, wallet, trade.token_address) : 0n
+  const { before, change } = tx.meta ? balanceChange(tx.meta, wallet, trade.token_address) : { before: 0n, change: 0n }
   if (change === 0n) return { ok: false as const, reason: "This transaction didn't trade that token." }
   if ((trade.side === 'buy') !== change > 0n)
     return {
       ok: false as const,
       reason: trade.side === 'buy' ? 'This transaction sold it, not bought it.' : 'This transaction bought it, not sold it.',
     }
-  return { ok: true as const }
+  // A sale's share of what you held, from the chain, so a trim can't be reported as getting out.
+  const share = change < 0n && before > 0n ? Math.max(1, Math.min(100, Math.round(Number((-change * 1000n) / before) / 10))) : null
+  return { ok: true as const, share }
 }

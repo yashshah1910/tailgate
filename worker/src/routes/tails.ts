@@ -84,9 +84,8 @@ tails.post('/practice', async (c) => {
 const MY_PRACTICE = 20
 
 tails.post('/', async (c) => {
-  const body = await c.req.json<{ tradeId?: string; signature?: string; share?: number }>()
-  // For a sale: the percent of your holding it sold, so a trim isn't taken for getting out.
-  const share = typeof body.share === 'number' && body.share > 0 && body.share <= 100 ? Math.round(body.share) : null
+  // A sale's share of your holding is read from the transaction (checkTailTx), not taken from here.
+  const body = await c.req.json<{ tradeId?: string; signature?: string }>()
   if (!body.tradeId || !body.signature) throw new HTTPException(400, { message: 'tradeId and signature are required.' })
   const trade = await c.env.DB.prepare('SELECT wallet, token_address, side, block_ts, price_usd FROM trades WHERE id = ?')
     .bind(body.tradeId)
@@ -117,6 +116,7 @@ tails.post('/', async (c) => {
   const check = checkTailTx(tx, c.var.wallet, trade)
   // Not indexed yet is worth retrying (503); anything else is final (400).
   if (!check.ok) throw new HTTPException(tx ? 400 : 503, { message: check.reason })
+  const share = check.share
   // A retry of a tail already counted is fine at any age; a first report is held to the window.
   const known = await c.env.DB.prepare('SELECT 1 FROM tails WHERE tx_signature = ?').bind(body.signature).first()
   if (!known && Date.now() - Number(tx!.blockTime) * 1000 > REPORT_WINDOW_MS)

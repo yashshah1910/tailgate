@@ -463,6 +463,23 @@ describe('tails', () => {
     clearCoinGeckoCache()
     cgPrice = 0.6 // down 40% from where they sold
     expect((await call('/tails', alice, { tradeId: 'ts1', signature: sig(1), share: 100 })).status).toBe(200)
+    // Half of the 10 she held, as the chain says, whatever the app claimed.
+    const row = await env.DB.prepare('SELECT share FROM tails WHERE tx_signature = ?').bind(sig(1)).first<{ share: number }>()
+    expect(row?.share).toBe(50)
+  })
+
+  it("reads a sale's share from the chain: a trim reported as everything is still a trim", async () => {
+    const { alice } = await setup()
+    await env.DB.prepare(
+      `INSERT INTO trades (id, wallet, block_ts, tx_hash, side, token_address, quote_address, token_amount, price_usd, volume_usd)
+       VALUES ('ts2', 'bob', ?, 'sigs2', 'sell', 'Tok', 'So11111111111111111111111111111111111111112', 1, 1, 1)`,
+    )
+      .bind(Date.now())
+      .run()
+    chainTx = swapInto('Tok', 'alice', -1n)
+    expect((await call('/tails', alice, { tradeId: 'ts2', signature: sig(6), share: 100 })).status).toBe(200)
+    const row = await env.DB.prepare('SELECT share FROM tails WHERE tx_signature = ?').bind(sig(6)).first<{ share: number }>()
+    expect(row?.share).toBe(10)
   })
 
   it("doesn't judge a tail reported well after its swap by today's price", async () => {
