@@ -39,13 +39,12 @@ function alertsFor(wallet: string, tails: MyTails) {
   // With Expo push on, the server already sends real tails' exits; practice ones are only here.
   const all = exitAlerts(tails, exitsDoneFor(wallet), Date.now(), !registeredPushToken())
   const { fresh, remember } = unseenAlerts(all, seen(wallet))
-  if (fresh.length) store.set(`seen:${wallet}`, JSON.stringify(remember))
-  return fresh
+  return { fresh, remember: () => fresh.length && store.set(`seen:${wallet}`, JSON.stringify(remember)) }
 }
 
 /** The app is open and showing these on the Feed and Me: they're not news for a notification. */
 export function markAlertsSeen(wallet: string, tails: MyTails) {
-  alertsFor(wallet, tails)
+  alertsFor(wallet, tails).remember()
 }
 
 export type CheckOutcome = 'signed-out' | 'open' | 'not-allowed' | 'checked'
@@ -62,9 +61,10 @@ export async function checkExits(): Promise<CheckOutcome> {
   // Open in front of you, the Feed's banner says it already.
   if (AppState.currentState === 'active') return 'open'
   if ((await Notifications.getPermissionsAsync()).status !== 'granted') return 'not-allowed'
-  const tails = await apiFetch<MyTails>('/tails/mine', { token: session.token })
+  // The light read: stored exits only, no price lookups or syncs, since this runs all day.
+  const tails = await apiFetch<MyTails>('/tails/mine?alerts=1', { background: true, token: session.token })
   store.set('checked-at', Date.now())
-  const fresh = alertsFor(session.athlete.wallet, tails)
+  const { fresh, remember } = alertsFor(session.athlete.wallet, tails)
   if (!fresh.length) return 'checked'
   await Notifications.setNotificationChannelAsync(CHANNEL, { importance: AndroidImportance.HIGH, name: 'Exit alerts' })
   for (const a of fresh.slice(0, MOST_AT_ONCE))
@@ -72,6 +72,8 @@ export async function checkExits(): Promise<CheckOutcome> {
       content: { body: a.body, data: a.data, title: a.title },
       trigger: { channelId: CHANNEL },
     })
+  // Only once they're posted: one that failed to post is tried again next time.
+  remember()
   return 'checked'
 }
 

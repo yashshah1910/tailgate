@@ -48,10 +48,10 @@ export function exitAlerts(
     if (p.leaderSoldAt == null || now - p.leaderSoldAt >= EXIT_NEWS_MS) continue
     const who = p.leader.name ?? shortAddress(p.leader.wallet)
     const what = p.token.symbol ?? 'it'
-    const result = p.resultPct == null ? '' : ` Your practice copy ended ${formatPct(p.resultPct)}.`
+    const made = p.theirResultPct == null ? 'They got out' : `They got out at ${formatPct(p.theirResultPct)}`
     alerts.push({
-      body: `The buy you practised copying is closed at their sale.${result}`,
-      data: { token: p.token.address },
+      body: `${made}. Tap to see how your practice copy is doing.`,
+      data: { practice: 1 },
       key: `practice:${p.tradeId}:${p.leaderSoldAt}`,
       title: `${who} sold ${what}`,
     })

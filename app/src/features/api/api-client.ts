@@ -42,36 +42,60 @@ function whenActive(timeoutMs = 5000) {
 
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
 
+/** A stalled connection gives up after this, rather than spinning forever. */
+export const REQUEST_TIMEOUT_MS = 20_000
+
 /**
  * Calls right after a wallet prompt run while Android still treats the app as in the background,
  * where its network is blocked and lookups fail. Wait for the foreground and retry a network error twice.
+ * `background`: the phone's own background check, which has no foreground to wait for.
  */
-async function fetchWithRetry(url: string, init: RequestInit) {
+async function fetchWithRetry(url: string, init: RequestInit, background = false) {
   for (let attempt = 0; ; attempt++) {
-    await whenActive()
+    if (!background) await whenActive()
+    const abort = new AbortController()
+    const timer = setTimeout(() => abort.abort(), REQUEST_TIMEOUT_MS)
     try {
-      return await fetch(url, init)
+      return await fetch(url, { ...init, signal: abort.signal })
     } catch (err) {
-      if (attempt >= 2)
-        throw new NetworkError("Can't reach Tailgate. Check your connection and try again.", { cause: err })
+      // A write that timed out may have landed: sending it again could do it twice.
+      const timedOut = abort.signal.aborted
+      if (attempt >= 2 || (timedOut && init.method !== 'GET'))
+        throw new NetworkError(
+          timedOut
+            ? 'Tailgate is taking too long to answer. Try again in a moment.'
+            : "Can't reach Tailgate. Check your connection and try again.",
+          { cause: err },
+        )
       await sleep(600 * (attempt + 1))
+    } finally {
+      clearTimeout(timer)
     }
   }
 }
 
 export async function apiFetch<T>(
   path: string,
-  { body, method = body ? 'POST' : 'GET', token }: { body?: unknown; method?: string; token?: string | null } = {},
+  {
+    background,
+    body,
+    method = body ? 'POST' : 'GET',
+    token,
+  }: { background?: boolean; body?: unknown; method?: string; token?: string | null } = {},
 ): Promise<T> {
-  const res = await fetchWithRetry(API_URL + path, {
-    body: body === undefined ? undefined : JSON.stringify(body),
-    headers: {
-      accept: 'application/json',
-      ...(body === undefined ? {} : { 'content-type': 'application/json' }),
-      ...(token ? { authorization: `Bearer ${token}` } : {}),
+  const res = await fetchWithRetry(
+    API_URL + path,
+    {
+      body: body === undefined ? undefined : JSON.stringify(body),
+      headers: {
+        accept: 'application/json',
+        ...(body === undefined ? {} : { 'content-type': 'application/json' }),
+        ...(token ? { authorization: `Bearer ${token}` } : {}),
+      },
+      method,
     },
-    method,
-  })
+    background,
+  )
   const json = (await res.json().catch(() => null)) as { error?: string } | null
   if (res.status === 401 && token) onUnauthorized?.(token)
   if (!res.ok) throw new ApiError(res.status, json?.error ?? `Request failed (${res.status})`)

@@ -20,6 +20,11 @@ describe('routeForNotification', () => {
     expect(routeForNotification({})).toBeNull()
   })
 
+  it('opens Me for a practice exit, not a Buy sheet', async () => {
+    const { routeForNotification } = await import('@/features/push/push')
+    expect(routeForNotification({ practice: 1 })).toEqual({ params: {}, pathname: '/me' })
+  })
+
   it('carries the trade time, so a late tap opens a plain buy', async () => {
     const { routeForNotification } = await import('@/features/push/push')
     expect(routeForNotification({ at: 1700000000000, token: 'Mint1', tradeId: 't9' })?.params).toMatchObject({

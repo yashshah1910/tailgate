@@ -180,6 +180,9 @@ const MY_TAILS = 50
  */
 tails.get('/mine', async (c) => {
   const me = c.var.wallet
+  // The phone's background exit check, about every 15 minutes all day: stored exits only, no
+  // syncs and no CoinGecko price call (so today's results come back null).
+  const alertsOnly = c.req.query('alerts') === '1'
   const load = async () =>
     (
       await c.env.DB.prepare(
@@ -293,8 +296,8 @@ tails.get('/mine', async (c) => {
   const pending = (r: (typeof rows)[number]) =>
     (r.your_price == null && age(r) > 2 * 60_000 && age(r) < 24 * 3600_000) ||
     (r.leader_sell != null && r.your_exit_at == null && Date.now() - r.leader_sell.at < 30 * 60_000)
-  if (rows.some(pending) && (await syncMembers(c, [me]))) rows = await withExits()
-  const priced = [...new Set([...rows, ...practiceRows].map((r) => r.token_address))]
+  if (!alertsOnly && rows.some(pending) && (await syncMembers(c, [me]))) rows = await withExits()
+  const priced = alertsOnly ? [] : [...new Set([...rows, ...practiceRows].map((r) => r.token_address))]
   const prices: Record<string, number> = priced.length ? await new CoinGecko(c.env).tokenPrices(priced).catch(() => ({})) : {}
   const items = rows
     .filter((r) => r.closes !== 1)

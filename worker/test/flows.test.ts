@@ -394,6 +394,15 @@ describe('tails', () => {
     expect(mine.items).toHaveLength(0)
     expect(mine.practice.items).toHaveLength(1)
     expect(mine.practice.items[0]).toMatchObject({ tradeId: 't1', leaderSoldAt: null })
+    // The phone's background check: same list, no CoinGecko call.
+    const calls = vi.mocked(fetch).mock.calls.length
+    const light = await get('/tails/mine?alerts=1', alice)
+    expect(light.practice.items[0]).toMatchObject({ tradeId: 't1', resultPct: null })
+    const urls = vi
+      .mocked(fetch)
+      .mock.calls.slice(calls)
+      .map(([u]) => String(u instanceof Request ? u.url : u))
+    expect(urls.filter((u) => u.includes('cg.test'))).toEqual([])
   })
 
   it('refuses a practice tail of a sell, of a buy they got out of, or outside your crews', async () => {

@@ -80,8 +80,11 @@ export function routeForNotification(data: unknown) {
         at?: unknown
         price?: unknown
         exit?: unknown
+        practice?: unknown
       }
     | undefined
+  // A trader you practised copying got out: your practice tails are on Me, not a Buy sheet.
+  if (d?.practice === 1) return { params: {}, pathname: '/me' as const }
   if (typeof d?.token !== 'string') return null
   return {
     params: {

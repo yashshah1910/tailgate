@@ -61,7 +61,8 @@ describe('exitAlerts', () => {
   it('leaves real tails to the server when it pushes them, but still covers practice', () => {
     const alerts = exitAlerts(mine([tail()], [practice()]), new Map(), NOW, false)
     expect(alerts.map((a) => a.key)).toEqual([`practice:p1:${NOW - 3600_000}`])
-    expect(alerts[0]?.body).toContain('−3.7%')
+    expect(alerts[0]?.body).toBe('They got out at +4.0%. Tap to see how your practice copy is doing.')
+    expect(alerts[0]?.data).toEqual({ practice: 1 })
   })
 })
 
