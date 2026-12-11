@@ -133,7 +133,7 @@ const SYNC_BUDGET_MS = 1500
 export const REQUEST_SYNCS = 4
 
 /** Of these wallets, the ones not synced in the last two minutes, stalest (or never synced) first. */
-async function stalest(db: D1Database, wallets: string[]) {
+async function stalest(db: D1Database, wallets: string[], { freshMs = FRESH_MS, most = REQUEST_SYNCS } = {}) {
   const unique = [...new Set(wallets)]
   if (!unique.length) return []
   const synced = new Map<string, number>()
@@ -147,9 +147,9 @@ async function stalest(db: D1Database, wallets: string[]) {
   }
   const now = Date.now()
   return unique
-    .filter((w) => now - (synced.get(w) ?? 0) >= FRESH_MS)
+    .filter((w) => now - (synced.get(w) ?? 0) >= freshMs)
     .sort((a, b) => (synced.get(a) ?? 0) - (synced.get(b) ?? 0))
-    .slice(0, REQUEST_SYNCS)
+    .slice(0, most)
 }
 
 /**
@@ -160,8 +160,9 @@ async function stalest(db: D1Database, wallets: string[]) {
 export async function syncMembers(
   c: { env: AppEnv['Bindings']; executionCtx: { waitUntil(p: Promise<unknown>): void } },
   wallets: string[],
+  pace?: { freshMs?: number; most?: number },
 ) {
-  const due = await stalest(c.env.DB, wallets)
+  const due = await stalest(c.env.DB, wallets, pace)
   // Trades first seen here are announced too; otherwise the cron would treat them as old news.
   const work = Promise.allSettled(
     due.map(async (w) => {
@@ -453,14 +454,23 @@ async function feedPage(db: D1Database, wallets: string[], before: number, after
     .map((r) => r.id)
 }
 
+/**
+ * How often opening a crew with no verified Seeker of its own refreshes it, and how many wallets
+ * at a time: free keypairs can make crews full of scouts, and each refresh spends CoinGecko
+ * credits. The cron keeps those crews moving too, after the verified ones.
+ */
+export const GUEST_FEED_PACE = { freshMs: 30 * 60_000, most: 1 }
+
 crews.get('/:id/feed', async (c) => {
   const { crew, members } = await loadCrew(c, c.req.param('id'), c.var.wallet)
   // Older pages are already in D1; only the first page waits on fresh trades.
   const first = !c.req.query('before')
+  const trusted = crew.is_demo === 1 || members.some((m) => m.scouted_by == null && m.sgt_mint != null)
   const gotNew = first
     ? await syncMembers(
         c,
         members.filter((m) => m.live === 1).map((m) => m.wallet),
+        trusted ? undefined : GUEST_FEED_PACE,
       )
     : false
 

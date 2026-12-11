@@ -3,6 +3,8 @@ import type { Env } from './env'
 import { normalizeTrades, QUOTE_TOKENS, type Trade } from './trades'
 
 export const FRESH_MS = 2 * 60_000
+/** Token names looked up per sync: two CoinGecko calls at most. */
+export const TOKEN_NAMES_PER_SYNC = 60
 
 const WEEK_MS = 7 * 24 * 3600_000
 
@@ -76,12 +78,19 @@ export async function syncWallet(env: Env, wallet: string, opts: { force?: boole
   // this run inserted are new, so the same trade is never pushed twice.
   const inserted = new Set(results.slice(0, fresh.length).flatMap((r) => r.results.map((x) => x.id)))
   const mine = fresh.filter((t) => inserted.has(t.id))
-  // Names and logos for every token read, not only new trades', so one that failed last time
-  // (CoinGecko busy) is filled in now. A failure here never costs the caller its new trades:
-  // they're stored, and only announced if returned.
+  // Names and logos for this wallet's tokens still without them, a bounded few at a time: a busy
+  // wallet's first sync can bring hundreds, and each 30 cost a call out of the run's 50. The rest,
+  // and any that failed (CoinGecko busy), are filled in by the next syncs. A failure here never
+  // costs the caller its new trades: they're stored, and only announced if returned.
+  const nameless = await env.DB.prepare(
+    `SELECT DISTINCT token_address AS a FROM trades
+     WHERE wallet = ? AND token_address NOT IN (SELECT address FROM tokens) LIMIT ${TOKEN_NAMES_PER_SYNC}`,
+  )
+    .bind(wallet)
+    .all<{ a: string }>()
   await ensureTokenMeta(
     env,
-    trades.map((t) => t.tokenAddress),
+    nameless.results.map((r) => r.a),
   ).catch((err) => console.error('token meta failed', wallet, String(err)))
   return mine
 }

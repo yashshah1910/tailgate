@@ -383,6 +383,24 @@ describe('scouts', () => {
     expect((await call('/crews/solo/scouts', alice, { body: JSON.stringify({ target: SCOUT }), method: 'POST' })).status).toBe(409)
   })
 
+  it('refreshes a crew without a verified Seeker less often when it is opened', async () => {
+    const alice = await athlete('alice')
+    await crew('solo', ['alice'])
+    await env.DB.prepare('INSERT INTO crew_members (crew_id, wallet, scouted_by, joined_at) VALUES (?, ?, ?, ?)')
+      .bind('solo', SCOUT, 'alice', Date.now())
+      .run()
+    const tenMinutesAgo = Date.now() - 10 * 60_000
+    const syncedAt = async () =>
+      (await env.DB.prepare('SELECT synced_at FROM wallet_sync WHERE wallet = ?').bind(SCOUT).first<{ synced_at: number }>())?.synced_at
+    await env.DB.prepare('INSERT OR REPLACE INTO wallet_sync (wallet, synced_at) VALUES (?, ?)').bind(SCOUT, tenMinutesAgo).run()
+    await call('/crews/solo/feed', alice)
+    expect(await syncedAt()).toBe(tenMinutesAgo)
+    // Once a verified Seeker is in it, ten minutes old is stale.
+    await env.DB.prepare("UPDATE athletes SET sgt_mint = 'sgt-alice' WHERE wallet = 'alice'").run()
+    await call('/crews/solo/feed', alice)
+    expect(await syncedAt()).toBeGreaterThan(tenMinutesAgo)
+  })
+
   it('refuses outsiders, the demo crew, and Tailgate athletes, who join by invite instead', async () => {
     const alice = await athlete('alice')
     const bob = await athlete('bob')
