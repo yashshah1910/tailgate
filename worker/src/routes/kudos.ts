@@ -72,16 +72,37 @@ kudos.post('/', async (c) => {
     .first()
   const counted = body.cluster !== 'devnet' && check.skr && crewmates != null
   if (counted) {
-    const already = await c.env.DB.prepare('SELECT 1 FROM kudos WHERE from_wallet = ? AND trade_id = ? AND counted = 1')
-      .bind(c.var.wallet, body.tradeId)
+    // Another transaction's kudos, that is: the same one sent again is a retry, answered below.
+    const already = await c.env.DB.prepare(
+      'SELECT 1 FROM kudos WHERE from_wallet = ? AND trade_id = ? AND counted = 1 AND tx_signature != ?',
+    )
+      .bind(c.var.wallet, body.tradeId, body.signature)
       .first()
     if (already) throw new HTTPException(409, { message: 'You already gave kudos for this trade.' })
   }
-  await c.env.DB.prepare(
-    'INSERT OR IGNORE INTO kudos (tx_signature, from_wallet, to_wallet, trade_id, created_at, counted) VALUES (?, ?, ?, ?, ?, ?)',
-  )
-    .bind(body.signature, c.var.wallet, trade.wallet, body.tradeId, Date.now(), counted ? 1 : 0)
-    .run()
+  const insert = (asCounted: boolean) =>
+    c.env.DB.prepare(
+      'INSERT OR IGNORE INTO kudos (tx_signature, from_wallet, to_wallet, trade_id, created_at, counted) VALUES (?, ?, ?, ?, ?, ?)',
+    )
+      .bind(body.signature, c.var.wallet, trade.wallet, body.tradeId, Date.now(), asCounted ? 1 : 0)
+      .run()
+  if ((await insert(counted)).meta.changes === 0) {
+    const stored = await c.env.DB.prepare('SELECT from_wallet, trade_id, counted FROM kudos WHERE tx_signature = ?')
+      .bind(body.signature)
+      .first<{ from_wallet: string; trade_id: string; counted: number }>()
+    // The same kudos sent again (a retry): answer as before.
+    if (stored && stored.from_wallet === c.var.wallet && stored.trade_id === body.tradeId) {
+      const n = await c.env.DB.prepare('SELECT COUNT(*) AS n FROM kudos WHERE trade_id = ? AND counted = 1')
+        .bind(body.tradeId)
+        .first<{ n: number }>()
+      return c.json({ ok: true, skr: check.skr, counted: stored.counted === 1, kudos: n?.n ?? 0 })
+    }
+    if (stored) throw new HTTPException(409, { message: 'That transaction already counted as another kudos.' })
+    // Another kudos for this trade landed at the same moment and took the one counted place: keep
+    // this one on record, uncounted, and say so rather than claim it counted.
+    await insert(false)
+    throw new HTTPException(409, { message: "You already gave kudos for this trade, so this one didn't count." })
+  }
   const count = await c.env.DB.prepare('SELECT COUNT(*) AS n FROM kudos WHERE trade_id = ? AND counted = 1')
     .bind(body.tradeId)
     .first<{ n: number }>()

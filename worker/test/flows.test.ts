@@ -197,6 +197,9 @@ describe('kudos', () => {
     expect(first.body).toMatchObject({ ok: true, skr: true, counted: true, kudos: 1 })
     const again = await call('/kudos', token, { tradeId: 't1', signature: sig(2), cluster: 'mainnet' })
     expect(again.status).toBe(409)
+    // The same kudos reported again (the app retrying) is answered as before, not refused.
+    const retry = await call('/kudos', token, { tradeId: 't1', signature: sig(1), cluster: 'mainnet' })
+    expect(retry.body).toMatchObject({ counted: true, kudos: 1 })
   })
 
   it('keeps devnet practice kudos without counting them', async () => {

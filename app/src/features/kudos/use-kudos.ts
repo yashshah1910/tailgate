@@ -25,6 +25,7 @@ import type { FeedItem } from '@/features/api/api-types'
 import { useAppCluster, useSolanaClient } from '@/features/cluster/data-access/cluster-provider'
 import { clearPendingKudos, getPendingKudos, savePendingKudos } from '@/features/kudos/pending-kudos'
 import { useRequiredSession } from '@/features/session/session-provider'
+import { shortAddress } from '@/features/ui/format'
 import { confirmSignature, TxExpiredError, TxFailedError } from '@/features/wallet/util/confirm-signature'
 
 export const SKR_MINT = address('SKRbvo6Gf7GondiT3BbTfuRDPqLWei4j2Qy2NPGZhW3')
@@ -40,7 +41,7 @@ export function useKudos() {
   const wallet = useMobileWallet()
   const { cluster } = useAppCluster()
   const client = useSolanaClient()
-  const { token } = useRequiredSession()
+  const { athlete, token } = useRequiredSession()
   const queryClient = useQueryClient()
   const isMainnet = cluster.id === 'solana:mainnet'
 
@@ -93,6 +94,12 @@ export function useKudos() {
 
   async function sendKudos(item: FeedItem) {
     const account = wallet.account ?? (await wallet.connect())
+    // Kudos are credited to the signed-in athlete: SKR sent from another account would move and
+    // never count.
+    if (account.address.toString() !== athlete.wallet)
+      throw new Error(
+        `Your wallet is on a different account (${shortAddress(account.address.toString())}) than the one you signed in with. Switch to ${shortAddress(athlete.wallet)} in your wallet and tap again.`,
+      )
     const {
       context: { slot: minContextSlot },
       value: latestBlockhash,
