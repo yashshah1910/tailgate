@@ -1188,3 +1188,12 @@ describe('one exit, scored once', () => {
     expect(rb).toMatchObject({ closed: true, youSold: true })
   })
 })
+
+describe('cron size', () => {
+  it('reads 30 wallets a run on the Free plan unless told otherwise', async () => {
+    const { cronSyncWallets } = await import('../src/push')
+    expect(cronSyncWallets({})).toBe(30)
+    expect(cronSyncWallets({ CRON_SYNC_WALLETS: '120' })).toBe(120)
+    expect(cronSyncWallets({ CRON_SYNC_WALLETS: 'lots' })).toBe(30)
+  })
+})

@@ -298,6 +298,16 @@ export async function notifyCrewmates(env: Env, wallet: string, trades: Trade[])
 const WATCHED_HEAD_START_MS = 15 * 60_000
 const IDLE_SYNC_MS = 30 * 60_000
 
+/**
+ * Wallets read per five-minute run. Each costs one to three CoinGecko calls, plus a push now and
+ * then, and the Workers Free plan allows 50 outbound calls a run: 30 fits it with room for
+ * pushes. On the Paid plan (1,000 a run), raise CRON_SYNC_WALLETS.
+ */
+export function cronSyncWallets(env: Pick<Env, 'CRON_SYNC_WALLETS'>) {
+  const n = Number(env.CRON_SYNC_WALLETS)
+  return Number.isInteger(n) && n > 0 ? Math.min(n, 300) : 30
+}
+
 export async function runScheduledSync(env: Env) {
   const now = Date.now()
   await relabelAutoScouts(env.DB).catch((err) => console.error('relabel failed', String(err)))
@@ -328,15 +338,16 @@ export async function runScheduledSync(env: Env) {
        LEFT JOIN wallet_sync s ON s.wallet = w.wallet
        GROUP BY w.wallet
        HAVING MAX(w.watched) > 0 OR COALESCE(MAX(s.synced_at), 0) < ?
-       ORDER BY COALESCE(MAX(s.synced_at), 0) - (MAX(w.watched) = 2) * ? LIMIT 60`,
+       ORDER BY COALESCE(MAX(s.synced_at), 0) - (MAX(w.watched) = 2) * ? LIMIT ?`,
     )
-      .bind(now - EXIT_ALERT_DAYS * 86_400_000, now - IDLE_SYNC_MS, WATCHED_HEAD_START_MS)
+      .bind(now - EXIT_ALERT_DAYS * 86_400_000, now - IDLE_SYNC_MS, WATCHED_HEAD_START_MS, cronSyncWallets(env))
       .all<{ wallet: string }>()
   ).results.map((r) => r.wallet)
 
   let newTrades = 0
   let failed = 0
-  for (let i = 0; i < wallets.length; i += 6) {
+  let outOfSubrequests = false
+  for (let i = 0; i < wallets.length && !outOfSubrequests; i += 6) {
     const batch = wallets.slice(i, i + 6)
     const results = await Promise.allSettled(
       batch.map(async (w) => {
@@ -348,6 +359,8 @@ export async function runScheduledSync(env: Env) {
     results.forEach((r, j) => {
       if (r.status !== 'rejected') return
       failed++
+      // The run's outbound-call allowance is spent: the rest wait for the next run, stalest first.
+      if (/subrequest/i.test(String(r.reason))) outOfSubrequests = true
       console.error('sync failed', batch[j], String(r.reason))
     })
   }
