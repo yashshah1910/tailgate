@@ -100,7 +100,11 @@ export class CoinGecko {
   }
 
   /** All trades of a Solana wallet in [from, to] (at most 30 days apart), newest first. */
-  async walletTrades(wallet: string, opts: { from?: Date; to?: Date; maxPages?: number } = {}): Promise<WalletTrade[]> {
+  /** A wallet's trades, newest first; `more` when pages were left unread at maxPages. */
+  async walletTrades(
+    wallet: string,
+    opts: { from?: Date; to?: Date; maxPages?: number } = {},
+  ): Promise<{ trades: WalletTrade[]; more: boolean }> {
     const out: WalletTrade[] = []
     let cursor: string | undefined
     const range = opts.from && opts.to ? { from: toIsoMinute(opts.from), to: toIsoMinute(opts.to) } : { from: undefined, to: undefined }
@@ -110,10 +114,10 @@ export class CoinGecko {
         { ...range, per_page: 300, include_anomalous: true, cursor },
       )
       out.push(...res.data)
-      if (!res.meta.next_cursor) break
+      if (!res.meta.next_cursor) return { more: false, trades: out }
       cursor = res.meta.next_cursor
     }
-    return out
+    return { more: true, trades: out }
   }
 
   walletPnl(wallet: string) {

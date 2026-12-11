@@ -2,7 +2,9 @@ import { CoinGecko } from './coingecko'
 import type { Env } from './env'
 import { normalizeTrades, QUOTE_TOKENS, type Trade } from './trades'
 
-const FRESH_MS = 2 * 60_000
+export const FRESH_MS = 2 * 60_000
+
+const WEEK_MS = 7 * 24 * 3600_000
 
 // Re-read this much before the last sync, so trades indexed late are not missed.
 const OVERLAP_MS = 15 * 60_000
@@ -14,12 +16,26 @@ const OVERLAP_MS = 15 * 60_000
  */
 export async function syncWallet(env: Env, wallet: string, opts: { force?: boolean } = {}): Promise<Trade[]> {
   const now = Date.now()
-  const row = await env.DB.prepare('SELECT synced_at FROM wallet_sync WHERE wallet = ?').bind(wallet).first<{ synced_at: number }>()
+  const row = await env.DB.prepare('SELECT synced_at, backfill_to FROM wallet_sync WHERE wallet = ?')
+    .bind(wallet)
+    .first<{ synced_at: number; backfill_to: number | null }>()
   if (!opts.force && row && now - row.synced_at < FRESH_MS) return []
 
   const cg = new CoinGecko(env)
-  const incremental = row ? { from: new Date(Math.max(row.synced_at - OVERLAP_MS, now - 7 * 24 * 3600_000)), to: new Date(now) } : {}
-  const trades = (await cg.walletTrades(wallet, { ...incremental, maxPages: 3 })).flatMap((t) => normalizeTrades(wallet, t))
+  const incremental = row ? { from: new Date(Math.max(row.synced_at - OVERLAP_MS, now - WEEK_MS)), to: new Date(now) } : {}
+  const recent = await cg.walletTrades(wallet, { ...incremental, maxPages: 3 })
+  const raw = [...recent.trades]
+  // How far back this wallet's week has been read, when a page limit stopped short of it: the
+  // oldest trade reached. A busy wallet's first sync can stop there; later syncs read on back.
+  const oldest = (list: { attributes: { block_timestamp: string } }[]) =>
+    Math.min(...list.map((t) => Date.parse(t.attributes.block_timestamp)))
+  let backfillTo: number | null = recent.more && recent.trades.length ? oldest(recent.trades) : null
+  if (!backfillTo && row?.backfill_to && row.backfill_to > now - WEEK_MS) {
+    const older = await cg.walletTrades(wallet, { from: new Date(now - WEEK_MS), maxPages: 1, to: new Date(row.backfill_to) })
+    raw.push(...older.trades)
+    backfillTo = older.more && older.trades.length ? oldest(older.trades) : null
+  }
+  const trades = raw.flatMap((t) => normalizeTrades(wallet, t))
 
   const existing = new Set<string>()
   for (const ids of chunkIds(trades.map((t) => t.id))) {
@@ -51,18 +67,22 @@ export async function syncWallet(env: Env, wallet: string, opts: { force?: boole
   )
   stmts.push(
     env.DB.prepare(
-      'INSERT INTO wallet_sync (wallet, synced_at) VALUES (?, ?) ON CONFLICT (wallet) DO UPDATE SET synced_at = excluded.synced_at',
-    ).bind(wallet, now),
+      `INSERT INTO wallet_sync (wallet, synced_at, backfill_to) VALUES (?, ?, ?)
+       ON CONFLICT (wallet) DO UPDATE SET synced_at = excluded.synced_at, backfill_to = excluded.backfill_to`,
+    ).bind(wallet, now, backfillTo),
   )
   const results = await env.DB.batch<{ id: string }>(stmts)
   // A sync racing this one (the cron and a feed opening) may have stored some first: only the rows
   // this run inserted are new, so the same trade is never pushed twice.
   const inserted = new Set(results.slice(0, fresh.length).flatMap((r) => r.results.map((x) => x.id)))
   const mine = fresh.filter((t) => inserted.has(t.id))
+  // Names and logos for every token read, not only new trades', so one that failed last time
+  // (CoinGecko busy) is filled in now. A failure here never costs the caller its new trades:
+  // they're stored, and only announced if returned.
   await ensureTokenMeta(
     env,
-    mine.map((t) => t.tokenAddress),
-  )
+    trades.map((t) => t.tokenAddress),
+  ).catch((err) => console.error('token meta failed', wallet, String(err)))
   return mine
 }
 
