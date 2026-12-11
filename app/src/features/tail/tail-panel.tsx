@@ -612,8 +612,8 @@ export function TailPanel({
 }
 
 /**
- * Copy the buy without money: no swap, no wallet. Scored on Me apart from real tails, as if
- * bought at the trader's price, so anyone can see what tailing them would have done.
+ * Copy the buy without money: no swap, no wallet. Scored on Me apart from real tails, from the
+ * price when you practised (as a real copy would buy), so anyone can see what tailing them does.
  */
 function PracticeTail({ tradeId, guide }: { tradeId: string; guide: boolean }) {
   const { token } = useRequiredSession()
