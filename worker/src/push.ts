@@ -63,7 +63,15 @@ export const YOUR_TAIL_AT = `COALESCE((SELECT ys.block_ts FROM trades ys WHERE y
 export function yourExitSql(col: 'price_usd' | 'block_ts') {
   return `COALESCE(
     ${halfSoldSql('tl.wallet', 't.token_address', YOUR_TAIL_AT, `s.${col}`)},
-    (SELECT ${col === 'price_usd' ? 'st.price_usd' : 'ts.created_at'} FROM tails ts JOIN trades st ON st.id = ts.trade_id
+    ${yourTailExitSql(col)})`
+}
+
+/**
+ * yourExitSql's second half alone: a sell you tailed whose swap isn't synced yet. Me works the
+ * first half out in code (ownExits) instead of re-reading your history per sell.
+ */
+export function yourTailExitSql(col: 'price_usd' | 'block_ts') {
+  return `(SELECT ${col === 'price_usd' ? 'st.price_usd' : 'ts.created_at'} FROM tails ts JOIN trades st ON st.id = ts.trade_id
        WHERE ts.wallet = tl.wallet AND st.token_address = t.token_address AND st.side = 'sell'
          -- The same trader's sell: another trader's is a call of its own, scored on its own.
          AND st.wallet = t.wallet
@@ -72,7 +80,7 @@ export function yourExitSql(col: 'price_usd' | 'block_ts') {
          AND NOT EXISTS (SELECT 1 FROM trades yt WHERE yt.tx_hash = ts.tx_signature AND yt.wallet = ts.wallet)
          -- A trim (under half of what you held, as the app reported it) isn't getting out.
          AND (ts.share IS NULL OR ts.share >= ${EXIT_SHARE * 100})
-       ORDER BY ts.created_at LIMIT 1))`
+       ORDER BY ts.created_at LIMIT 1)`
 }
 
 /**

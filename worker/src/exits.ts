@@ -218,3 +218,41 @@ export async function exitsOf(db: D1Database, buys: BuyRef[]) {
   if (remember.length) await db.batch(remember).catch(() => undefined)
   return out
 }
+
+/** A tailed buy of yours: from when (your swap, else when you reported it) your own exit counts. */
+export interface OwnRef {
+  id: string
+  token_address: string
+  from: number
+}
+
+/**
+ * Your own exit from each tailed buy, by the same half-sold rule, over your trades read once per
+ * token: when, and the price of the sell that took you out. Absent while you hold.
+ */
+export async function ownExits(db: D1Database, wallet: string, refs: OwnRef[]) {
+  const out = new Map<string, { at: number; priceUsd: number | null }>()
+  const tokens = [...new Set(refs.map((r) => r.token_address))]
+  const ledger = new Map<string, (LedgerRow & { price_usd: number | null })[]>()
+  for (let i = 0; i < tokens.length; i += IDS_PER_QUERY) {
+    const chunk = tokens.slice(i, i + IDS_PER_QUERY)
+    const { results } = await db
+      .prepare(
+        `SELECT id, token_address, side, block_ts, token_amount, volume_usd, price_usd FROM trades
+         WHERE wallet = ? AND token_address IN (${chunk.map(() => '?').join(',')}) ORDER BY block_ts, id`,
+      )
+      .bind(wallet, ...chunk)
+      .all<LedgerRow & { token_address: string; price_usd: number | null }>()
+    for (const row of results) {
+      const rows = ledger.get(row.token_address) ?? []
+      rows.push(row)
+      ledger.set(row.token_address, rows)
+    }
+  }
+  for (const r of refs) {
+    const rows = ledger.get(r.token_address)
+    const exit = rows ? exitFromLedger(rows, r.from) : null
+    if (exit) out.set(r.id, { at: exit.at, priceUsd: rows!.find((x) => x.id === exit.id)?.price_usd ?? null })
+  }
+  return out
+}

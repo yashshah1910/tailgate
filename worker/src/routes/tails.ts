@@ -5,8 +5,8 @@ import { requireSession, type AppEnv } from '../session'
 import { CoinGecko } from '../coingecko'
 import { leaderNameSql, visibleSql } from '../leader-name'
 import { liveRow } from '../live-rows'
-import { CLOSES_SQL, exitsOf } from '../exits'
-import { YOU_SOLD_BY_TAIL_SQL, yourExitSql } from '../push'
+import { CLOSES_SQL, exitsOf, ownExits } from '../exits'
+import { YOU_SOLD_BY_TAIL_SQL, YOUR_TAIL_AT, yourTailExitSql } from '../push'
 import { syncMembers } from './crews'
 import { CHASE_PCT, checkTailTx, TAIL_WINDOW_MS, type TailTx } from '../tails'
 
@@ -173,8 +173,10 @@ tails.get('/mine', async (c) => {
          CASE WHEN t.side = 'buy' AND ${visibleSql('t.wallet', 'tl.wallet')} THEN 1 ELSE 0 END AS sees_exit,
          t.block_ts AS their_at,
          -- Your own exit from a buy you tailed (a sale before you tailed doesn't count).
-         CASE WHEN t.side = 'buy' THEN ${yourExitSql('price_usd')} END AS your_exit,
-         CASE WHEN t.side = 'buy' THEN ${yourExitSql('block_ts')} END AS your_exit_at,
+         -- From when your own exit counts; the exit itself is worked out in code (ownExits).
+         CASE WHEN t.side = 'buy' THEN ${YOUR_TAIL_AT} END AS your_from,
+         CASE WHEN t.side = 'buy' THEN ${yourTailExitSql('price_usd')} END AS tail_exit,
+         CASE WHEN t.side = 'buy' THEN ${yourTailExitSql('block_ts')} END AS tail_exit_at,
          CASE WHEN t.side = 'buy' AND ${YOU_SOLD_BY_TAIL_SQL} THEN 1 ELSE 0 END AS sold_by_tail,
          -- A sell you tailed that closes a buy you tailed earlier: scored on that buy, not again.
          ${CLOSES_SQL} AS closes
@@ -196,8 +198,9 @@ tails.get('/mine', async (c) => {
           leader_name: string | null
           sees_exit: number
           their_at: number
-          your_exit: number | null
-          your_exit_at: number | null
+          your_from: number | null
+          tail_exit: number | null
+          tail_exit_at: number | null
           sold_by_tail: number
           closes: number
         }>()
@@ -211,7 +214,23 @@ tails.get('/mine', async (c) => {
         .filter((r) => r.side === 'buy' && r.sees_exit === 1)
         .map((r) => ({ block_ts: r.their_at, id: r.trade_id, token_address: r.token_address, wallet: r.leader })),
     )
-    return rows.map((r) => ({ ...r, leader_sell: exits.get(r.trade_id) ?? null }))
+    const own = await ownExits(
+      c.env.DB,
+      me,
+      rows
+        .filter((r) => r.side === 'buy' && r.your_from != null)
+        .map((r) => ({ from: r.your_from!, id: r.trade_id, token_address: r.token_address })),
+    )
+    return rows.map((r) => {
+      // Your own sells by the half-sold rule first, else a sell you tailed that isn't synced yet.
+      const mine = own.get(r.trade_id)
+      return {
+        ...r,
+        leader_sell: exits.get(r.trade_id) ?? null,
+        your_exit: mine?.priceUsd ?? r.tail_exit,
+        your_exit_at: mine ? mine.at : r.tail_exit_at,
+      }
+    })
   }
   let rows = await withExits()
   const practiceRows = (
