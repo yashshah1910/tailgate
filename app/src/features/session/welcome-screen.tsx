@@ -51,6 +51,11 @@ function SampleTicket({
             {verb}
           </Text>
         </View>
+        <View style={{ flex: 1 }} />
+        {/* Made up to show the look: an app pitched against edited screenshots says so. */}
+        <Text className="text-xs" style={{ color: BRAND.graphite }}>
+          Example
+        </Text>
       </View>
       <Display size={28} style={{ marginTop: 10 }} weight="black">
         {symbol}

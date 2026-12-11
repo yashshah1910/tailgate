@@ -22,7 +22,7 @@ Friends who trade together live in group chats full of PnL screenshots. Screensh
 1. **Connect and sign** with your Seeker wallet (Mobile Wallet Adapter, one prompt). No crew yet? The Feed opens on _Open Market_, a demo crew of public wallets making real trades, with _Your first three plays_ on top: tail a buy, see if it paid, check the league. Each play ticks itself when you've done it.
 2. **Tail a fresh buy**: tap _Tail this buy_ on a demo trader's card, check the safety strip, review the Jupiter quote and sign. No funds on this wallet? _Practise instead, no money_ records the same tail without a swap, scored on Me in its own section, never mixed with real tails. Buys that ran 30% past their price, or that the trader already got out of, say so instead of offering a tail.
 3. **See it scored on Me** under _Did tailing pay?_: your result against the trader's own, and your record copying each trader.
-4. **Get told when they're out.** When that trader sells at least half, you get a push and a red banner on the Feed: _The Closer sold SCAT_. Tap it to sell too (scored as a tail of their sell) or _Keep holding_.
+4. **Get told when they're out.** When that trader sells at least half, a red banner opens the Feed: _The Closer sold SCAT_. Builds with push notifications set up (an EAS project and Firebase) also send it as a push. Tap it to sell too (scored as a tail of their sell) or _Keep holding_.
 
 ## What Tailgate does
 
