@@ -264,12 +264,16 @@ crews.post('/join', async (c) => {
     .first()
   if (!member) await assertRoomForCrew(c.env.DB, c.var.wallet)
   // Joining with the code turns a scout row into a real membership: their name, their kudos.
-  await c.env.DB.prepare(
-    `INSERT INTO crew_members (crew_id, wallet, joined_at) VALUES (?, ?, ?)
+  // The size is checked again in the same statement: two joins at once can't both take the last place.
+  const joined = await c.env.DB.prepare(
+    `INSERT INTO crew_members (crew_id, wallet, joined_at)
+     SELECT ?1, ?2, ?3 WHERE (SELECT COUNT(*) FROM crew_members WHERE crew_id = ?1) < ?4
+       OR EXISTS (SELECT 1 FROM crew_members WHERE crew_id = ?1 AND wallet = ?2)
      ON CONFLICT(crew_id, wallet) DO UPDATE SET scouted_by = NULL, label = NULL`,
   )
-    .bind(crew.id, c.var.wallet, Date.now())
+    .bind(crew.id, c.var.wallet, Date.now(), MAX_CREW_MEMBERS)
     .run()
+  if (!joined.meta.changes) throw new HTTPException(409, { message: `This crew is full (${MAX_CREW_MEMBERS} athletes).` })
   return c.json(crew)
 })
 

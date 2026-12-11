@@ -383,6 +383,24 @@ describe('scouts', () => {
     expect((await call('/crews/solo/scouts', alice, { body: JSON.stringify({ target: SCOUT }), method: 'POST' })).status).toBe(409)
   })
 
+  it('turns a join away once the crew is full, unless the joiner already has a place in it', async () => {
+    const { MAX_CREW_MEMBERS } = await import('../src/routes/crews')
+    const bob = await athlete('bob')
+    const carol = await athlete('carol')
+    await crew(
+      'big',
+      Array.from({ length: MAX_CREW_MEMBERS - 1 }, (_, i) => `m${i}`),
+      'BIGBIG',
+    )
+    await env.DB.prepare("INSERT INTO crew_members (crew_id, wallet, scouted_by, joined_at) VALUES ('big', 'carol', 'm0', 0)").run()
+    const join = (t: string) => call('/crews/join', t, { method: 'POST', body: JSON.stringify({ code: 'BIGBIG' }) })
+    expect((await join(bob)).status).toBe(409)
+    // Carol was scouted into it: joining turns her row into a membership, no new place taken.
+    expect((await join(carol)).status).toBe(200)
+    const { n } = (await env.DB.prepare("SELECT COUNT(*) AS n FROM crew_members WHERE crew_id = 'big'").first<{ n: number }>())!
+    expect(n).toBe(MAX_CREW_MEMBERS)
+  })
+
   it('refreshes a crew without a verified Seeker less often when it is opened', async () => {
     const alice = await athlete('alice')
     await crew('solo', ['alice'])

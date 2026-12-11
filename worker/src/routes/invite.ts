@@ -8,7 +8,8 @@ const ANDROID_PACKAGE = 'app.tailgate.seeker'
 const CODE = /^[A-Z0-9]{6}$/
 
 export const invite = new Hono<AppEnv>()
-invite.use('*', rateLimit('AUTH_LIMITER'))
+// Its own allowance: a group chat opening the same invite shouldn't use up sign-in's.
+invite.use('*', rateLimit('PAGE_LIMITER', { by: 'ip' }))
 
 function escapeHtml(text: string) {
   return text.replace(/[&<>"']/g, (ch) => `&#${ch.charCodeAt(0)};`)

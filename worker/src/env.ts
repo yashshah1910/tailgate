@@ -20,4 +20,6 @@ export interface Env {
   RPC_IP_LIMITER?: RateLimit
   /** Scouts added per IP: each starts a CoinGecko sync, and guest wallets are free to make. */
   SCOUT_IP_LIMITER?: RateLimit
+  /** Invite and shared-week pages, by IP. */
+  PAGE_LIMITER?: RateLimit
 }
