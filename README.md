@@ -5,11 +5,14 @@
 Built for the Seeker Mobile Apps track of _Long Tail: a CoinGecko API Hackathon on Solana_.
 
 <p>
+  <img src="docs/demo.gif" width="230" alt="45 seconds in the app: the Feed with a trader's exit banner, a buy's token page with its chart, safety checks and Jupiter quote, the League podium, then practice tails scored on Me" />
   <img src="docs/screenshots/feed.jpg" width="200" alt="Feed: a crew's real buys and sells, each with its move since the trade and a Tail this buy button" />
   <img src="docs/screenshots/token.jpg" width="200" alt="Token page: price chart with the crew's buys marked, and the safety checks before you tail" />
   <img src="docs/screenshots/league.jpg" width="200" alt="League: the week's podium and your place on the table" />
   <img src="docs/screenshots/me.jpg" width="200" alt="Me: the Did tailing pay scoreboard and a practice tail scored against the trader" />
 </p>
+
+_The demo is the release build on an Android emulator against the live API, recorded on 11 Dec 2026: real trades, nothing mocked._
 
 <sub>From the app on the live API, 11 Dec 2026. Wallet names are Tailgate's generated nicknames.</sub>
 
