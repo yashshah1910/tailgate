@@ -12,6 +12,7 @@ import { FeedCard } from '@/features/feed/feed-card'
 import { foldStreaks, groupFeed } from '@/features/feed/group'
 import { readSnapshot, writeSnapshot } from '@/features/api/snapshot'
 import Animated, { FadeInUp, FadeOutUp } from 'react-native-reanimated'
+import { useAppCluster } from '@/features/cluster/data-access/cluster-provider'
 import { KudosButton } from '@/features/kudos/kudos-button'
 import { useRequiredSession } from '@/features/session/session-provider'
 import { BRAND } from '@/features/ui/brand'
@@ -28,6 +29,7 @@ export function FeedScreen() {
   const router = useRouter()
   const { active, crews, setActive } = useActiveCrew()
   const starter = useStarterScouts()
+  const devnet = useAppCluster().cluster.id === 'solana:devnet'
 
   const feedKey = `feed:${me.wallet}:${active?.id}`
   const feed = useInfiniteQuery({
@@ -256,7 +258,12 @@ export function FeedScreen() {
               // wallet isn't a crewmate, so the one thing to do with their move is copy it.
               action={
                 stranger ? (
-                  <ScoutChip item={item} onPress={open} />
+                  // On devnet a kudos is a free practice transaction: the one thing anyone, alone
+                  // and without funds, can sign for real.
+                  <View className="flex-row flex-wrap items-center gap-3">
+                    <ScoutChip item={item} onPress={open} />
+                    {devnet ? <KudosButton item={item} /> : null}
+                  </View>
                 ) : (
                   <View className="flex-row flex-wrap items-center gap-3">
                     {item.athlete.wallet !== me.wallet ? <ScoutChip item={item} onPress={open} /> : null}

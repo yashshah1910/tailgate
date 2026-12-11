@@ -1,5 +1,6 @@
 import {
   address,
+  type Address,
   appendTransactionMessageInstructions,
   assertIsTransactionMessageWithSingleSendingSigner,
   createTransactionMessage,
@@ -105,6 +106,7 @@ export function useKudos() {
       value: latestBlockhash,
     } = await client.rpc.getLatestBlockhash({ commitment: 'confirmed' }).send()
     const signer = wallet.getTransactionSigner(account.address, minContextSlot)
+    if (!isMainnet) await ensureDevnetFee(client, account.address)
 
     const instructions: Instruction[] = [getAddMemoInstruction({ memo: `tailgate:kudos:${item.id}` })]
     if (isMainnet) {
@@ -147,4 +149,19 @@ export function useKudos() {
     const signature = getBase58Decoder().decode(await signAndSendTransactionMessageWithSigners(message))
     return { lastValidBlockHeight: latestBlockhash.lastValidBlockHeight as bigint | null, signature }
   }
+}
+
+/** A memo's fee, with room to spare. */
+const DEVNET_FEE_LAMPORTS = 100_000n
+
+/**
+ * A practice kudos on devnet still pays a fee, and a new wallet has no devnet SOL. Devnet's RPC
+ * faucet is closed, so say where to get some before the wallet opens on a transaction that would fail.
+ */
+async function ensureDevnetFee(client: ReturnType<typeof useSolanaClient>, owner: Address) {
+  const { value } = await client.rpc.getBalance(owner, { commitment: 'confirmed' }).send()
+  if (value < DEVNET_FEE_LAMPORTS)
+    throw new Error(
+      'A practice kudos needs a little devnet SOL for its fee. Get some free at faucet.solana.com, then tap Kudos again.',
+    )
 }
