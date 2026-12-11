@@ -17,6 +17,8 @@ export interface FeedEntry extends FeedItem {
     /** What they sold at on the way out, every sale since the buy counted: the price `pct` is from. */
     outPriceUsd: number | null
     pct: number | null
+    /** Why they bought, in their words, from the oldest buy that has a note: the sale keeps its own. */
+    buyNote: string | null
   }
 }
 
@@ -119,6 +121,7 @@ export function pairRoundTrips(entries: FeedEntry[]): FeedEntry[] {
         buys: buys.reduce((a, b) => a + b.count, 0),
         outPriceUsd,
         pct: outPriceUsd != null && buyPriceUsd > 0 ? (outPriceUsd / buyPriceUsd - 1) * 100 : (oldest.soldPct ?? null),
+        buyNote: [...buys].reverse().find((b) => b.note)?.note ?? null,
       },
       // Whoever tailed the buy or the sale. Counts can't be merged without double-counting someone
       // who tailed both, so the larger stands; kudos stay the sale's, which the button gives to.

@@ -85,10 +85,29 @@ describe('round trips', () => {
       ['alice', 'sell'],
       ['bob', 'buy'],
     ])
-    expect(out[0]!.roundTrip).toEqual({ buyAt: 7 * H, buyPriceUsd: 1, buys: 1, outPriceUsd: 1.5, pct: 50 })
+    expect(out[0]!.roundTrip).toEqual({
+      buyAt: 7 * H,
+      buyNote: null,
+      buyPriceUsd: 1,
+      buys: 1,
+      outPriceUsd: 1.5,
+      pct: 50,
+    })
     // The larger count stands: someone who tailed both isn't counted twice.
     expect(out[0]!.tails).toBe(2)
     expect(out[0]!.youTailed).toBe(true)
+  })
+
+  it('keeps why they bought on the round trip, from the oldest buy with a note', () => {
+    const out = groupFeed([
+      item({ at: 9 * H, side: 'sell', priceUsd: 2, note: 'Took profit' }),
+      // Over three hours apart, so they are two buys, not one run.
+      item({ at: 7 * H, soldAt: 9 * H, soldPriceUsd: 2, note: 'Added on the dip' }),
+      item({ at: 3 * H, soldAt: 9 * H, soldPriceUsd: 2, note: 'Dev burned the LP' }),
+    ])
+    expect(out).toHaveLength(1)
+    expect(out[0]!.roundTrip?.buyNote).toBe('Dev burned the LP')
+    expect(out[0]!.note).toBe('Took profit')
   })
 
   it("leaves a trim alone, and a buy whose sale isn't loaded", () => {

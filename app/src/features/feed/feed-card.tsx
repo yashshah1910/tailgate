@@ -161,6 +161,21 @@ export function FeedCard({
           </View>
         </Pressable>
 
+        {trip?.buyNote && trip.buyNote !== item.note ? (
+          // The reason they went in, kept when the trade closes: the moment it's most worth reading.
+          <View
+            accessibilityLabel={`Why they bought: ${trip.buyNote}`}
+            accessible
+            style={{ borderLeftColor: jersey(item.athlete.wallet), borderLeftWidth: 3, marginTop: 12, paddingLeft: 10 }}
+          >
+            <Text className="text-xs" style={{ color: BRAND.graphite }}>
+              Why they bought
+            </Text>
+            <Text className="text-sm italic leading-5" style={{ color: BRAND.ink }}>
+              {`“${trip.buyNote}”`}
+            </Text>
+          </View>
+        ) : null}
         <TradeNote color={jersey(item.athlete.wallet)} item={item} />
 
         {action || item.isAnomalous || tailed ? (
