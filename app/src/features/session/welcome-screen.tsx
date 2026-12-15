@@ -34,6 +34,10 @@ function SampleTicket({
       stripe={jerseyOf(wallet)}
       stub={
         <View className="items-center gap-1">
+          {/* Made up to show the look: an app pitched against edited screenshots says so. */}
+          <Text className="text-xs" style={{ color: BRAND.graphite }}>
+            Example
+          </Text>
           <Move size={26} value={move} />
           <Text className="text-center text-xs" style={{ color: BRAND.graphite }}>
             since they bought
@@ -51,11 +55,6 @@ function SampleTicket({
             {verb}
           </Text>
         </View>
-        <View style={{ flex: 1 }} />
-        {/* Made up to show the look: an app pitched against edited screenshots says so. */}
-        <Text className="text-xs" style={{ color: BRAND.graphite }}>
-          Example
-        </Text>
       </View>
       <Display size={28} style={{ marginTop: 10 }} weight="black">
         {symbol}
