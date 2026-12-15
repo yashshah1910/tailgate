@@ -12,9 +12,23 @@ Built for the Seeker Mobile Apps track of _Long Tail: a CoinGecko API Hackathon 
   <img src="docs/screenshots/me.jpg" width="200" alt="Me: the Did tailing pay scoreboard and a practice tail scored against the trader" />
 </p>
 
-_The demo is the release build on an Android emulator against the live API, recorded on 11 Dec 2026: real trades, nothing mocked._
+_The demo is the release build on an Android emulator against the live API, recorded on 11 Dec 2026: real trades, nothing mocked. Wallet names are Tailgate's generated nicknames._
 
-<sub>From the app on the live API, 11 Dec 2026. Wallet names are Tailgate's generated nicknames.</sub>
+## Install
+
+**[Download tailgate.apk](https://github.com/yashshah1910/tailgate/releases/latest/download/tailgate.apk)** (48 MB, Android 7.0 or later) from the [latest release](https://github.com/yashshah1910/tailgate/releases/latest).
+
+1. Open the link on the phone and allow your browser to install apps when Android asks.
+2. Open Tailgate and tap _Connect with Seeker_. Any wallet with Mobile Wallet Adapter works: Seed Vault on a Seeker, Phantom or Solflare on other Android phones. On an emulator, install the test wallet first: `npx solana-mobile@latest device install fakewallet`.
+3. No Seeker Genesis Token? You sign in as a guest: the feed, scouts, tails and crews all work; only the Seeker League needs the token.
+
+The APK talks to the live API. It isn't on the dApp Store yet and is signed with a development key, so Android may warn on install.
+
+## Demo video
+
+[![Watch the 2½-minute demo on YouTube](docs/video-thumbnail.jpg)](https://youtu.be/rNFf8uImcTI)
+
+**[Watch the demo on YouTube](https://youtu.be/rNFf8uImcTI)** (2:39): sign-in with Phantom over Mobile Wallet Adapter on mainnet, scouting traders, a tail with its safety checks and Jupiter quote, exit alerts, the league, and the CoinGecko endpoints behind it. Recorded on an Android emulator against the live API. The video's source is in [`video/`](video).
 
 ## The problem
 
@@ -86,7 +100,12 @@ worker/   Cloudflare Worker (Hono) + D1. Holds the CoinGecko key and the mainnet
           which passes on only those calls, so no key ships in the APK.
 ```
 
-Scoring and trade parsing are pure functions with unit tests (`worker/test`).
+Scoring and trade parsing are pure functions with unit tests (`worker/test`, 157 tests; `app` has 124 more).
+
+```
+video/    The demo film, made with HyperFrames: `python3 build.py` writes the scenes, `npm run render`
+          renders it. The phone footage is the release APK on an emulator and isn't committed.
+```
 
 ## Run it yourself
 
@@ -120,6 +139,10 @@ On an emulator, install the Mobile Wallet Adapter test wallet first: `npx solana
 ## Demo crew
 
 "Open Market" is a read-only crew of six active public Solana wallets, nicknamed like a team sheet (The Closer, Sixth Man, Night Shift, Fast Break, Overtime, Long Shot), so the app shows real, live trades before your friends join. Nothing in it is mocked.
+
+## Credits
+
+Market data by the [CoinGecko API](https://www.coingecko.com/en/api); the app shows "Data by CoinGecko API" wherever its numbers appear. Swaps are routed by [Jupiter](https://jup.ag). Built on the Solana Mobile Expo template.
 
 ## License
 
