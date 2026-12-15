@@ -24,6 +24,9 @@ export class TxPendingError extends Error {
   }
 }
 
+/** Polls in a row the RPC may fail before confirming gives up and reports the error. */
+const MAX_MISSED_POLLS = 5
+
 /**
  * Polls until the transaction is confirmed (returns), failed or dropped (throws, safe to retry),
  * or still pending after `maxPolls` (throws TxPendingError, not safe to retry).
@@ -36,13 +39,25 @@ export async function confirmSignature(
   maxPolls = 60,
   pollMs = 2000,
 ) {
+  let misses = 0
   for (let i = 0; i < maxPolls; i++) {
-    const { value } = await client.rpc
-      .getSignatureStatuses([signature as Signature], { searchTransactionHistory: i % 10 === 9 })
-      .send()
-    // The block height only matters once the blockhash could have run out, so read it every 4th
-    // poll: about 40 calls a minute in all, well inside the RPC limit.
-    const blockHeight = lastValidBlockHeight != null && i % 4 === 3 ? await client.rpc.getBlockHeight().send() : null
+    let value: Awaited<ReturnType<ReturnType<SolanaClient['rpc']['getSignatureStatuses']>['send']>>['value']
+    let blockHeight: bigint | null
+    try {
+      ;({ value } = await client.rpc
+        .getSignatureStatuses([signature as Signature], { searchTransactionHistory: i % 10 === 9 })
+        .send())
+      // The block height only matters once the blockhash could have run out, so read it every 4th
+      // poll: about 40 calls a minute in all, well inside the RPC limit.
+      blockHeight = lastValidBlockHeight != null && i % 4 === 3 ? await client.rpc.getBlockHeight().send() : null
+      misses = 0
+    } catch (err) {
+      // Coming back from the wallet, the phone's network can take a moment to return: a failed
+      // poll says nothing about the transaction, so keep polling unless the RPC stays unreachable.
+      if (++misses >= MAX_MISSED_POLLS) throw err
+      await new Promise((r) => setTimeout(r, pollMs))
+      continue
+    }
     const outcome = txOutcome(value[0], blockHeight, lastValidBlockHeight)
     if (outcome === 'confirmed') return
     if (outcome === 'failed') throw new TxFailedError()

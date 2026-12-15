@@ -40,6 +40,36 @@ describe('confirmSignature', () => {
     await expect(confirmSignature(client, 'sig', 20n, 5, 0)).resolves.toBeUndefined()
   })
 
+  it('keeps polling through a brief network failure, as when the app comes back from the wallet', async () => {
+    let calls = 0
+    const client = {
+      rpc: {
+        getBlockHeight: () => ({ send: async () => 10n }),
+        getSignatureStatuses: () => ({
+          send: async () => {
+            if (calls++ < 2) throw new Error('Unable to resolve host')
+            return { value: [{ confirmationStatus: 'confirmed' }] }
+          },
+        }),
+      },
+    } as unknown as SolanaClient
+    await expect(confirmSignature(client, 'sig', 20n, 10, 0)).resolves.toBeUndefined()
+  })
+
+  it('reports the network error once the RPC stays unreachable', async () => {
+    const client = {
+      rpc: {
+        getBlockHeight: () => ({ send: async () => 10n }),
+        getSignatureStatuses: () => ({
+          send: async () => {
+            throw new Error('Unable to resolve host')
+          },
+        }),
+      },
+    } as unknown as SolanaClient
+    await expect(confirmSignature(client, 'sig', 20n, 10, 0)).rejects.toThrow('Unable to resolve host')
+  })
+
   it('throws TxFailedError for an on-chain error', async () => {
     const { client } = rpc({ heights: [10n], recent: [{ confirmationStatus: 'confirmed', err: 'boom' }] })
     await expect(confirmSignature(client, 'sig', 20n, 5, 0)).rejects.toBeInstanceOf(TxFailedError)
