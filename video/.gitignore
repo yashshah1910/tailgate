@@ -1,0 +1,7 @@
+# Recordings, music and renders are large; build.py and the compositions are the source.
+assets/clips/
+assets/bgm/
+renders/
+.hyperframes/
+audio_meta.json
+node_modules/

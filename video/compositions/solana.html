@@ -1,0 +1,74 @@
+<template>
+  <style>
+
+    @font-face { font-family: 'BSD'; src: url('assets/fonts/BigShouldersDisplay_900Black.ttf'); font-weight: 900; }
+    @font-face { font-family: 'BSD XB'; src: url('assets/fonts/BigShouldersDisplay_800ExtraBold.ttf'); font-weight: 800; }
+
+
+    #root { position: absolute; inset: 0; font-family: 'Inter', sans-serif; color: #F2F3F5; }
+    .num { position: absolute; right: 40px; top: -70px; font-family: 'BSD'; font-size: 560px; line-height: 1;
+      color: #fff; opacity: 0.035; }
+    .txt { position: absolute; left: 130px; top: 0; width: 690px; height: 1080px; display: flex;
+      flex-direction: column; justify-content: center; gap: 30px; }
+    .kicker { font-family: 'BSD XB'; font-size: 34px; letter-spacing: 0.04em; color: #FFB020; }
+    .title { font-family: 'BSD'; font-size: 100px; line-height: 0.94; letter-spacing: -0.005em; }
+    .title .w { display: inline-block; margin-right: 0.22em; }
+    .lines { display: flex; flex-direction: column; gap: 22px; margin-top: 10px; }
+    .line { display: flex; gap: 20px; align-items: flex-start; font-size: 31px; line-height: 1.34; color: #9AA0AE; }
+    .line b { color: #F2F3F5; font-weight: 700; }
+    .bar { flex: none; width: 6px; height: 34px; margin-top: 5px; border-radius: 3px; background: #2D2AE0; }
+    .phone { position: absolute; left: 1250px; top: 62px; width: 440px;
+      height: 956px; padding: 13px; border-radius: 58px; background: #06070A;
+      box-shadow: 0 0 0 2px #2E3340, 0 50px 120px rgba(0, 0, 0, 0.55); }
+    .screen { position: relative; width: 414px; height: 930px; border-radius: 46px;
+      overflow: hidden; background: #E6E8EC; }
+    .screen video { position: absolute; left: 0; top: 0; width: 100%; height: 100%; object-fit: cover; }
+    .callout { position: absolute; right: 684px; display: flex; align-items: center; gap: 0; }
+    .pill { display: flex; align-items: center; gap: 0; }
+    .pill span { background: #2D2AE0; color: #fff; font-weight: 700; font-size: 28px; padding: 12px 20px;
+      border-radius: 14px; white-space: nowrap; box-shadow: 0 12px 30px rgba(45, 42, 224, 0.35); }
+    .pill i { display: block; width: 22px; height: 3px; background: #2D2AE0; }
+    .pill em { display: block; width: 14px; height: 14px; border-radius: 7px; background: #2D2AE0;
+      box-shadow: 0 0 0 5px rgba(45, 42, 224, 0.3); }
+
+
+    .head { position: absolute; left: 150px; top: 120px; }
+    .head .kicker { margin-bottom: 18px; color: #3DDC97; }
+    .grid { position: absolute; left: 150px; top: 380px; width: 1620px; display: grid;
+      grid-template-columns: 1fr 1fr 1fr; gap: 28px; }
+    .card { background: #1E2129; border: 1px solid #2A2E38; border-radius: 18px; padding: 28px 30px; min-height: 250px; }
+    .card .f { font-family: 'BSD XB'; font-size: 46px; color: #F2F3F5; }
+    .card .d { margin-top: 12px; font-size: 28px; line-height: 1.38; color: #9AA0AE; }
+    .card .tick { width: 48px; height: 6px; border-radius: 3px; background: #3DDC97; margin-bottom: 20px; }
+
+  </style>
+  <div id="root" data-composition-id="solana" data-width="1920" data-height="1080">
+    <div class="num" data-layout-ignore>09</div>
+    <div id="sol-layer" class="clip" data-start="0" data-duration="11" data-track-index="0" style="position:absolute; inset:0">
+      <div class="head">
+        <div class="kicker" id="sol-kicker">Solana Mobile</div>
+        <div class="title" id="sol-title"><span class="w">Solana,</span><span class="w">end</span><span class="w">to</span><span class="w">end</span></div>
+      </div>
+      <div class="grid" id="sol-grid">
+        <div class="card" id="sol-k0"><div class="tick"></div><div class="f">Mobile Wallet Adapter</div><div class="d">Connect and Sign-in-with-Solana in one prompt; every tail signed in your wallet.</div></div>
+        <div class="card" id="sol-k1"><div class="tick"></div><div class="f">Jupiter swaps</div><div class="d">A live quote, signAndSendTransaction, then the server checks the swap on chain.</div></div>
+        <div class="card" id="sol-k2"><div class="tick"></div><div class="f">Seeker Genesis Token</div><div class="d">Verified on the server: one Seeker, one athlete, so the Seeker League can't be farmed.</div></div>
+        <div class="card" id="sol-k3"><div class="tick"></div><div class="f">SKR kudos</div><div class="d">Tip a crewmate 1 SKR for a good call: a real transfer with a memo, checked on chain.</div></div>
+        <div class="card" id="sol-k4"><div class="tick"></div><div class="f">.skr names</div><div class="d">Shown instead of addresses, and you can scout a trader by name.</div></div>
+        <div class="card" id="sol-k5"><div class="tick"></div><div class="f">Built to be installed</div><div class="d">Native Expo app from the Solana Mobile template, with background exit checks.</div></div>
+      </div>
+    </div>
+  </div>
+  <script>
+    const tl = gsap.timeline({ paused: true });
+
+    tl.fromTo("#sol-kicker", { opacity: 0, filter: "blur(8px)" }, { opacity: 1, filter: "blur(0px)", duration: 0.2, ease: "power4.out" }, 0.15);
+    tl.fromTo("#sol-title .w", { opacity: 0, filter: "blur(6px)" }, { opacity: 1, filter: "blur(0px)", duration: 0.14, ease: "power4.out", stagger: 0.067 }, 0.3);
+    tl.fromTo("#sol-grid .card", { opacity: 0, y: 30, filter: "blur(6px)" }, { opacity: 1, y: 0, filter: "blur(0px)", duration: 0.55, ease: "expo.out", stagger: 0.7 }, 1.0);
+    tl.fromTo("#sol-grid .tick", { scaleX: 0 }, { scaleX: 1, duration: 0.4, ease: "expo.out", stagger: 0.7 }, 1.15);
+    tl.fromTo("#sol-grid", { scale: 1 }, { scale: 1.025, duration: 9.6, ease: "none" }, 1.0);
+    tl.to("#sol-layer > *", { opacity: 0, filter: "blur(10px)", duration: 0.25, ease: "power3.in" }, 10.65);
+
+    window.__timelines["solana"] = tl;
+  </script>
+</template>

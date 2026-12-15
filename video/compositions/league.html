@@ -1,0 +1,82 @@
+<template>
+  <style>
+
+    @font-face { font-family: 'BSD'; src: url('assets/fonts/BigShouldersDisplay_900Black.ttf'); font-weight: 900; }
+    @font-face { font-family: 'BSD XB'; src: url('assets/fonts/BigShouldersDisplay_800ExtraBold.ttf'); font-weight: 800; }
+
+
+    #root { position: absolute; inset: 0; font-family: 'Inter', sans-serif; color: #F2F3F5; }
+    .num { position: absolute; right: 40px; top: -70px; font-family: 'BSD'; font-size: 560px; line-height: 1;
+      color: #fff; opacity: 0.035; }
+    .txt { position: absolute; left: 130px; top: 0; width: 690px; height: 1080px; display: flex;
+      flex-direction: column; justify-content: center; gap: 30px; }
+    .kicker { font-family: 'BSD XB'; font-size: 34px; letter-spacing: 0.04em; color: #FFB020; }
+    .title { font-family: 'BSD'; font-size: 100px; line-height: 0.94; letter-spacing: -0.005em; }
+    .title .w { display: inline-block; margin-right: 0.22em; }
+    .lines { display: flex; flex-direction: column; gap: 22px; margin-top: 10px; }
+    .line { display: flex; gap: 20px; align-items: flex-start; font-size: 31px; line-height: 1.34; color: #9AA0AE; }
+    .line b { color: #F2F3F5; font-weight: 700; }
+    .bar { flex: none; width: 6px; height: 34px; margin-top: 5px; border-radius: 3px; background: #2D2AE0; }
+    .phone { position: absolute; left: 1250px; top: 62px; width: 440px;
+      height: 956px; padding: 13px; border-radius: 58px; background: #06070A;
+      box-shadow: 0 0 0 2px #2E3340, 0 50px 120px rgba(0, 0, 0, 0.55); }
+    .screen { position: relative; width: 414px; height: 930px; border-radius: 46px;
+      overflow: hidden; background: #E6E8EC; }
+    .screen video { position: absolute; left: 0; top: 0; width: 100%; height: 100%; object-fit: cover; }
+    .callout { position: absolute; right: 684px; display: flex; align-items: center; gap: 0; }
+    .pill { display: flex; align-items: center; gap: 0; }
+    .pill span { background: #2D2AE0; color: #fff; font-weight: 700; font-size: 28px; padding: 12px 20px;
+      border-radius: 14px; white-space: nowrap; box-shadow: 0 12px 30px rgba(45, 42, 224, 0.35); }
+    .pill i { display: block; width: 22px; height: 3px; background: #2D2AE0; }
+    .pill em { display: block; width: 14px; height: 14px; border-radius: 7px; background: #2D2AE0;
+      box-shadow: 0 0 0 5px rgba(45, 42, 224, 0.3); }
+
+
+  </style>
+  <div id="root" data-composition-id="league" data-width="1920" data-height="1080">
+    <div class="num" data-layout-ignore>06</div>
+    <div id="league-layer" class="clip" data-start="0" data-duration="20.4" data-track-index="0" style="position:absolute; inset:0">
+      <div class="txt" id="league-txt">
+        <div class="kicker" id="league-kicker">League</div>
+        <div class="title" id="league-title"><span class="w">A</span><span class="w">table</span><span class="w">that</span><span class="w">resets</span><span class="w">every</span><span class="w">Monday</span></div>
+        <div class="lines">
+          <div class="line" id="league-l0"><div class="bar"></div><div><b>Return on what each athlete put in</b> this week, CoinGecko-priced.</div></div>
+          <div class="line" id="league-l1"><div class="bar"></div><div>The <b>Seeker League</b> ranks only Genesis Token holders: no side wallets.</div></div>
+          <div class="line" id="league-l2"><div class="bar"></div><div><b>Pulse:</b> what's trending on Solana right now.</div></div>
+        </div>
+      </div>
+    </div>
+    <div class="phone" id="league-phone">
+      <div class="screen">
+        <video id="league-v-league" class="clip" src="assets/clips/league.mp4" data-start="0.00" data-duration="6" data-media-start="0" data-track-index="1" muted playsinline></video>
+        <video id="league-v-seekers" class="clip" src="assets/clips/seekers.mp4" data-start="6.00" data-duration="6" data-media-start="0" data-track-index="1" muted playsinline></video>
+        <video id="league-v-pulse" class="clip" src="assets/clips/pulse.mp4" data-start="12.00" data-duration="8.4" data-media-start="0" data-track-index="1" muted playsinline></video>
+      </div>
+    </div>
+    <div id="league-c0" class="clip callout" data-start="0.8" data-duration="4.6" data-track-index="2" style="top: 351px"><div class="pill"><span>This week</span><i></i><em></em></div></div>
+    <div id="league-c1" class="clip callout" data-start="6.6" data-duration="4.8" data-track-index="2" style="top: 251px"><div class="pill"><span>Seeker League</span><i></i><em></em></div></div>
+    <div id="league-c2" class="clip callout" data-start="12.6" data-duration="6.6" data-track-index="2" style="top: 311px"><div class="pill"><span>Trending now</span><i></i><em></em></div></div>
+  </div>
+  <script>
+    const tl = gsap.timeline({ paused: true });
+
+    tl.fromTo("#league-kicker", { opacity: 0, filter: "blur(8px)" }, { opacity: 1, filter: "blur(0px)", duration: 0.2, ease: "power4.out" }, 0.15);
+    tl.fromTo("#league-title .w", { opacity: 0, filter: "blur(6px)" }, { opacity: 1, filter: "blur(0px)", duration: 0.14, ease: "power4.out", stagger: 0.067 }, 0.3);
+    tl.fromTo("#league-l0", { opacity: 0, x: -18, filter: "blur(6px)" }, { opacity: 1, x: 0, filter: "blur(0px)", duration: 0.5, ease: "expo.out" }, 1.0);
+    tl.fromTo("#league-l0 .bar", { scaleY: 0 }, { scaleY: 1, duration: 0.35, ease: "expo.out" }, 1.05);
+    tl.fromTo("#league-l1", { opacity: 0, x: -18, filter: "blur(6px)" }, { opacity: 1, x: 0, filter: "blur(0px)", duration: 0.5, ease: "expo.out" }, 6.5);
+    tl.fromTo("#league-l1 .bar", { scaleY: 0 }, { scaleY: 1, duration: 0.35, ease: "expo.out" }, 6.55);
+    tl.fromTo("#league-l2", { opacity: 0, x: -18, filter: "blur(6px)" }, { opacity: 1, x: 0, filter: "blur(0px)", duration: 0.5, ease: "expo.out" }, 12.4);
+    tl.fromTo("#league-l2 .bar", { scaleY: 0 }, { scaleY: 1, duration: 0.35, ease: "expo.out" }, 12.450000000000001);
+    tl.to("#league-txt > *", { opacity: 0, filter: "blur(8px)", duration: 0.22, ease: "power3.in", stagger: 0.03 }, 19.979999999999997);
+    tl.fromTo("#league-c0 .pill", { opacity: 0, x: -30, filter: "blur(6px)" }, { opacity: 1, x: 0, filter: "blur(0px)", duration: 0.45, ease: "expo.out" }, 0.8200000000000001);
+    tl.to("#league-c0 .pill", { opacity: 0, filter: "blur(6px)", duration: 0.18, ease: "power3.in" }, 5.159999999999999);
+    tl.fromTo("#league-c1 .pill", { opacity: 0, x: -30, filter: "blur(6px)" }, { opacity: 1, x: 0, filter: "blur(0px)", duration: 0.45, ease: "expo.out" }, 6.619999999999999);
+    tl.to("#league-c1 .pill", { opacity: 0, filter: "blur(6px)", duration: 0.18, ease: "power3.in" }, 11.159999999999998);
+    tl.fromTo("#league-c2 .pill", { opacity: 0, x: -30, filter: "blur(6px)" }, { opacity: 1, x: 0, filter: "blur(0px)", duration: 0.45, ease: "expo.out" }, 12.62);
+    tl.to("#league-c2 .pill", { opacity: 0, filter: "blur(6px)", duration: 0.18, ease: "power3.in" }, 18.96);
+    tl.to("#league-phone", { y: 90, opacity: 0, filter: "blur(10px)", duration: 0.4, ease: "power3.in" }, 19.95);
+
+    window.__timelines["league"] = tl;
+  </script>
+</template>

@@ -1,0 +1,80 @@
+<template>
+  <style>
+
+    @font-face { font-family: 'BSD'; src: url('assets/fonts/BigShouldersDisplay_900Black.ttf'); font-weight: 900; }
+    @font-face { font-family: 'BSD XB'; src: url('assets/fonts/BigShouldersDisplay_800ExtraBold.ttf'); font-weight: 800; }
+
+
+    #root { position: absolute; inset: 0; font-family: 'Inter', sans-serif; color: #F2F3F5; }
+    .num { position: absolute; right: 40px; top: -70px; font-family: 'BSD'; font-size: 560px; line-height: 1;
+      color: #fff; opacity: 0.035; }
+    .txt { position: absolute; left: 130px; top: 0; width: 690px; height: 1080px; display: flex;
+      flex-direction: column; justify-content: center; gap: 30px; }
+    .kicker { font-family: 'BSD XB'; font-size: 34px; letter-spacing: 0.04em; color: #FFB020; }
+    .title { font-family: 'BSD'; font-size: 100px; line-height: 0.94; letter-spacing: -0.005em; }
+    .title .w { display: inline-block; margin-right: 0.22em; }
+    .lines { display: flex; flex-direction: column; gap: 22px; margin-top: 10px; }
+    .line { display: flex; gap: 20px; align-items: flex-start; font-size: 31px; line-height: 1.34; color: #9AA0AE; }
+    .line b { color: #F2F3F5; font-weight: 700; }
+    .bar { flex: none; width: 6px; height: 34px; margin-top: 5px; border-radius: 3px; background: #2D2AE0; }
+    .phone { position: absolute; left: 1250px; top: 62px; width: 440px;
+      height: 956px; padding: 13px; border-radius: 58px; background: #06070A;
+      box-shadow: 0 0 0 2px #2E3340, 0 50px 120px rgba(0, 0, 0, 0.55); }
+    .screen { position: relative; width: 414px; height: 930px; border-radius: 46px;
+      overflow: hidden; background: #E6E8EC; }
+    .screen video { position: absolute; left: 0; top: 0; width: 100%; height: 100%; object-fit: cover; }
+    .callout { position: absolute; right: 684px; display: flex; align-items: center; gap: 0; }
+    .pill { display: flex; align-items: center; gap: 0; }
+    .pill span { background: #2D2AE0; color: #fff; font-weight: 700; font-size: 28px; padding: 12px 20px;
+      border-radius: 14px; white-space: nowrap; box-shadow: 0 12px 30px rgba(45, 42, 224, 0.35); }
+    .pill i { display: block; width: 22px; height: 3px; background: #2D2AE0; }
+    .pill em { display: block; width: 14px; height: 14px; border-radius: 7px; background: #2D2AE0;
+      box-shadow: 0 0 0 5px rgba(45, 42, 224, 0.3); }
+
+
+    .head { position: absolute; left: 150px; top: 110px; width: 1620px; }
+    .head .kicker { margin-bottom: 18px; }
+    .head .title { font-size: 96px; }
+    .sub { margin-top: 18px; font-size: 31px; color: #9AA0AE; }
+    .grid { position: absolute; left: 150px; top: 430px; width: 1620px; display: grid;
+      grid-template-columns: 1fr 1fr; column-gap: 40px; row-gap: 18px; }
+    .card { background: #1E2129; border: 1px solid #2A2E38; border-radius: 16px; padding: 18px 24px; }
+    .card .f { font-size: 27px; font-weight: 700; color: #F2F3F5; }
+    .card .e { margin-top: 6px; font-family: 'JetBrains Mono', monospace; font-size: 21px; color: #3DDC97; }
+
+  </style>
+  <div id="root" data-composition-id="coingecko" data-width="1920" data-height="1080">
+    <div class="num" data-layout-ignore>08</div>
+    <div id="cg-layer" class="clip" data-start="0" data-duration="12.5" data-track-index="0" style="position:absolute; inset:0">
+      <div class="head" id="cg-head">
+        <div class="kicker" id="cg-kicker">CoinGecko API</div>
+        <div class="title" id="cg-title"><span class="w">Every</span><span class="w">number</span><span class="w">is</span><span class="w">CoinGecko's</span></div>
+        <div class="sub" id="cg-sub">Ten on-chain endpoints drive the app, called from a Cloudflare Worker: the key never ships in the APK.</div>
+      </div>
+      <div class="grid" id="cg-grid">
+        <div class="card" id="cg-k0"><div class="f">Crew feed: every swap, captured</div><div class="e">GET /onchain/networks/solana/wallets/{address}/trades</div></div>
+        <div class="card" id="cg-k1"><div class="f">Trader card: lifetime PnL, best and worst calls</div><div class="e">GET /onchain/wallets/{address}/pnl</div></div>
+        <div class="card" id="cg-k2"><div class="f">Trader card: what they hold now</div><div class="e">GET /onchain/wallets/{address}/balances</div></div>
+        <div class="card" id="cg-k3"><div class="f">"Now +x%" and the league's live marks</div><div class="e">GET /onchain/simple/networks/solana/token_price/{addresses}</div></div>
+        <div class="card" id="cg-k4"><div class="f">Token names, symbols and logos</div><div class="e">GET /onchain/networks/solana/tokens/multi/{addresses}</div></div>
+        <div class="card" id="cg-k5"><div class="f">7-day chart on every token</div><div class="e">GET /onchain/networks/solana/tokens/{address}/ohlcv/hour</div></div>
+        <div class="card" id="cg-k6"><div class="f">Safety strip: trust score, authorities, holders</div><div class="e">GET /onchain/networks/solana/tokens/{address}/info</div></div>
+        <div class="card" id="cg-k7"><div class="f">Deepest pool and price-impact estimate</div><div class="e">GET /onchain/networks/solana/tokens/{address}/pools</div></div>
+        <div class="card" id="cg-k8"><div class="f">Pulse: trending on Solana</div><div class="e">GET /onchain/networks/solana/trending_pools</div></div>
+        <div class="card" id="cg-k9"><div class="f">Scout ideas: who is net buying today</div><div class="e">GET /onchain/networks/solana/pools/{pool}/trades</div></div>
+      </div>
+    </div>
+  </div>
+  <script>
+    const tl = gsap.timeline({ paused: true });
+
+    tl.fromTo("#cg-kicker", { opacity: 0, filter: "blur(8px)" }, { opacity: 1, filter: "blur(0px)", duration: 0.2, ease: "power4.out" }, 0.15);
+    tl.fromTo("#cg-title .w", { opacity: 0, filter: "blur(6px)" }, { opacity: 1, filter: "blur(0px)", duration: 0.14, ease: "power4.out", stagger: 0.067 }, 0.3);
+    tl.fromTo("#cg-sub", { opacity: 0, filter: "blur(8px)" }, { opacity: 1, filter: "blur(0px)", duration: 0.25, ease: "power4.out" }, 1.1);
+    tl.fromTo("#cg-grid .card", { opacity: 0, y: 26, filter: "blur(6px)" }, { opacity: 1, y: 0, filter: "blur(0px)", duration: 0.5, ease: "expo.out", stagger: 0.42 }, 1.8);
+    tl.fromTo("#cg-grid", { scale: 1 }, { scale: 1.025, transformOrigin: "50% 0%", duration: 10.5, ease: "none" }, 1.8);
+    tl.to("#cg-layer > *", { opacity: 0, filter: "blur(10px)", duration: 0.25, ease: "power3.in" }, 12.15);
+
+    window.__timelines["coingecko"] = tl;
+  </script>
+</template>

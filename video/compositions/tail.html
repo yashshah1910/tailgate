@@ -1,0 +1,83 @@
+<template>
+  <style>
+
+    @font-face { font-family: 'BSD'; src: url('assets/fonts/BigShouldersDisplay_900Black.ttf'); font-weight: 900; }
+    @font-face { font-family: 'BSD XB'; src: url('assets/fonts/BigShouldersDisplay_800ExtraBold.ttf'); font-weight: 800; }
+
+
+    #root { position: absolute; inset: 0; font-family: 'Inter', sans-serif; color: #F2F3F5; }
+    .num { position: absolute; right: 40px; top: -70px; font-family: 'BSD'; font-size: 560px; line-height: 1;
+      color: #fff; opacity: 0.035; }
+    .txt { position: absolute; left: 130px; top: 0; width: 690px; height: 1080px; display: flex;
+      flex-direction: column; justify-content: center; gap: 30px; }
+    .kicker { font-family: 'BSD XB'; font-size: 34px; letter-spacing: 0.04em; color: #FFB020; }
+    .title { font-family: 'BSD'; font-size: 100px; line-height: 0.94; letter-spacing: -0.005em; }
+    .title .w { display: inline-block; margin-right: 0.22em; }
+    .lines { display: flex; flex-direction: column; gap: 22px; margin-top: 10px; }
+    .line { display: flex; gap: 20px; align-items: flex-start; font-size: 31px; line-height: 1.34; color: #9AA0AE; }
+    .line b { color: #F2F3F5; font-weight: 700; }
+    .bar { flex: none; width: 6px; height: 34px; margin-top: 5px; border-radius: 3px; background: #2D2AE0; }
+    .phone { position: absolute; left: 1250px; top: 62px; width: 440px;
+      height: 956px; padding: 13px; border-radius: 58px; background: #06070A;
+      box-shadow: 0 0 0 2px #2E3340, 0 50px 120px rgba(0, 0, 0, 0.55); }
+    .screen { position: relative; width: 414px; height: 930px; border-radius: 46px;
+      overflow: hidden; background: #E6E8EC; }
+    .screen video { position: absolute; left: 0; top: 0; width: 100%; height: 100%; object-fit: cover; }
+    .callout { position: absolute; right: 684px; display: flex; align-items: center; gap: 0; }
+    .pill { display: flex; align-items: center; gap: 0; }
+    .pill span { background: #2D2AE0; color: #fff; font-weight: 700; font-size: 28px; padding: 12px 20px;
+      border-radius: 14px; white-space: nowrap; box-shadow: 0 12px 30px rgba(45, 42, 224, 0.35); }
+    .pill i { display: block; width: 22px; height: 3px; background: #2D2AE0; }
+    .pill em { display: block; width: 14px; height: 14px; border-radius: 7px; background: #2D2AE0;
+      box-shadow: 0 0 0 5px rgba(45, 42, 224, 0.3); }
+
+
+  </style>
+  <div id="root" data-composition-id="tail" data-width="1920" data-height="1080">
+    <div class="num" data-layout-ignore>03</div>
+    <div id="tail-layer" class="clip" data-start="0" data-duration="21.9" data-track-index="0" style="position:absolute; inset:0">
+      <div class="txt" id="tail-txt">
+        <div class="kicker" id="tail-kicker">Tail</div>
+        <div class="title" id="tail-title"><span class="w">Copy</span><span class="w">a</span><span class="w">move</span><span class="w">with</span><span class="w">eyes</span><span class="w">open</span></div>
+        <div class="lines">
+          <div class="line" id="tail-l0"><div class="bar"></div><div><b>7-day chart</b> from CoinGecko OHLCV, the crew's entries marked.</div></div>
+          <div class="line" id="tail-l1"><div class="bar"></div><div><b>Safety strip:</b> GeckoTerminal trust score, mint and freeze authority, holders.</div></div>
+          <div class="line" id="tail-l2"><div class="bar"></div><div>A <b>live Jupiter quote</b> you sign in your own wallet. No funds? Practise free.</div></div>
+        </div>
+      </div>
+    </div>
+    <div class="phone" id="tail-phone">
+      <div class="screen">
+        <video id="tail-v-token" class="clip" src="assets/clips/token.mp4" data-start="0.00" data-duration="15" data-media-start="0" data-track-index="1" muted playsinline></video>
+        <video id="tail-v-practise" class="clip" src="assets/clips/practise.mp4" data-start="15.00" data-duration="6.9" data-media-start="0" data-track-index="1" muted playsinline></video>
+      </div>
+    </div>
+    <div id="tail-c0" class="clip callout" data-start="0.9" data-duration="4.6" data-track-index="2" style="top: 291px"><div class="pill"><span>CoinGecko OHLCV</span><i></i><em></em></div></div>
+    <div id="tail-c1" class="clip callout" data-start="8.0" data-duration="4.0" data-track-index="2" style="top: 471px"><div class="pill"><span>Safety checks</span><i></i><em></em></div></div>
+    <div id="tail-c2" class="clip callout" data-start="12.3" data-duration="3.0" data-track-index="2" style="top: 611px"><div class="pill"><span>Live Jupiter quote</span><i></i><em></em></div></div>
+    <div id="tail-c3" class="clip callout" data-start="15.4" data-duration="5.6" data-track-index="2" style="top: 751px"><div class="pill"><span>No money moved</span><i></i><em></em></div></div>
+  </div>
+  <script>
+    const tl = gsap.timeline({ paused: true });
+
+    tl.fromTo("#tail-kicker", { opacity: 0, filter: "blur(8px)" }, { opacity: 1, filter: "blur(0px)", duration: 0.2, ease: "power4.out" }, 0.15);
+    tl.fromTo("#tail-title .w", { opacity: 0, filter: "blur(6px)" }, { opacity: 1, filter: "blur(0px)", duration: 0.14, ease: "power4.out", stagger: 0.067 }, 0.3);
+    tl.fromTo("#tail-l0", { opacity: 0, x: -18, filter: "blur(6px)" }, { opacity: 1, x: 0, filter: "blur(0px)", duration: 0.5, ease: "expo.out" }, 1.0);
+    tl.fromTo("#tail-l0 .bar", { scaleY: 0 }, { scaleY: 1, duration: 0.35, ease: "expo.out" }, 1.05);
+    tl.fromTo("#tail-l1", { opacity: 0, x: -18, filter: "blur(6px)" }, { opacity: 1, x: 0, filter: "blur(0px)", duration: 0.5, ease: "expo.out" }, 6.5);
+    tl.fromTo("#tail-l1 .bar", { scaleY: 0 }, { scaleY: 1, duration: 0.35, ease: "expo.out" }, 6.55);
+    tl.fromTo("#tail-l2", { opacity: 0, x: -18, filter: "blur(6px)" }, { opacity: 1, x: 0, filter: "blur(0px)", duration: 0.5, ease: "expo.out" }, 12.0);
+    tl.fromTo("#tail-l2 .bar", { scaleY: 0 }, { scaleY: 1, duration: 0.35, ease: "expo.out" }, 12.05);
+    tl.to("#tail-txt > *", { opacity: 0, filter: "blur(8px)", duration: 0.22, ease: "power3.in", stagger: 0.03 }, 21.479999999999997);
+    tl.fromTo("#tail-c0 .pill", { opacity: 0, x: -30, filter: "blur(6px)" }, { opacity: 1, x: 0, filter: "blur(0px)", duration: 0.45, ease: "expo.out" }, 0.92);
+    tl.to("#tail-c0 .pill", { opacity: 0, filter: "blur(6px)", duration: 0.18, ease: "power3.in" }, 5.26);
+    tl.fromTo("#tail-c1 .pill", { opacity: 0, x: -30, filter: "blur(6px)" }, { opacity: 1, x: 0, filter: "blur(0px)", duration: 0.45, ease: "expo.out" }, 8.02);
+    tl.to("#tail-c1 .pill", { opacity: 0, filter: "blur(6px)", duration: 0.18, ease: "power3.in" }, 11.76);
+    tl.fromTo("#tail-c2 .pill", { opacity: 0, x: -30, filter: "blur(6px)" }, { opacity: 1, x: 0, filter: "blur(0px)", duration: 0.45, ease: "expo.out" }, 12.32);
+    tl.to("#tail-c2 .pill", { opacity: 0, filter: "blur(6px)", duration: 0.18, ease: "power3.in" }, 15.06);
+    tl.fromTo("#tail-c3 .pill", { opacity: 0, x: -30, filter: "blur(6px)" }, { opacity: 1, x: 0, filter: "blur(0px)", duration: 0.45, ease: "expo.out" }, 15.42);
+    tl.to("#tail-c3 .pill", { opacity: 0, filter: "blur(6px)", duration: 0.18, ease: "power3.in" }, 20.76);
+
+    window.__timelines["tail"] = tl;
+  </script>
+</template>
