@@ -334,13 +334,13 @@ def build():
     scenes = [intro()]
     scenes.append(phone_scene(
         'signin', '01', 'Connect', 'Sign in with your wallet',
-        ['<b>Mobile Wallet Adapter:</b> connect and Sign-in-with-Solana, one prompt.',
+        ['<b>Mobile Wallet Adapter:</b> connect, then Sign-in-with-Solana. Free: no transaction.',
          'The server checks for a <b>Seeker Genesis Token</b>: one Seeker, one athlete.',
-         'Recorded on an Android emulator with the Fake Wallet.'],
-        [1.2, 3.4, 9.5],
-        [('welcome', 4.6), ('wallet', 9), ('privacy', 5)],
-        [('Sign in with Solana', 5.0, 4.4, 120), ('Tap Sign in', 8.4, 2.2, 300),
-         ('Amounts or % only', 14.0, 4.4, 760)],
+         'Phantom on an Android emulator, signing in on Solana mainnet.'],
+        [1.2, 6.8, 12.0],
+        [('phantom', 22.9)],
+        [('Phantom: connect', 6.6, 3.6, 400), ('Sign in with Solana', 11.0, 5.4, 340),
+         ('Amounts or % only', 17.0, 3.8, 760)],
         enter=True))
     scenes.append(phone_scene(
         'scout', '02', 'Day one', 'Useful before your friends join',
