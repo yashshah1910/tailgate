@@ -5,3 +5,4 @@ renders/
 .hyperframes/
 audio_meta.json
 node_modules/
+.media/
